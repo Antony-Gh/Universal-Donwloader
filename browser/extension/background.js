@@ -66,9 +66,9 @@ function dispatchDownload(targetUrl, audioOnly, tabId) {
     try {
       chrome.runtime.sendNativeMessage(NATIVE_HOST, payload, (response) => {
         if (chrome.runtime.lastError || !response || !response.ok) {
-          // Fallback to udloader:// URI protocol handler
+          // Fallback to downloader:// URI protocol handler
           const suffix = audioOnly ? "#mp3" : "#mp4";
-          const protoUrl = "udloader://" + encodeURI(targetUrl + suffix);
+          const protoUrl = "downloader://" + encodeURI(targetUrl + suffix);
           if (tabId) {
             chrome.tabs.update(tabId, { url: protoUrl });
           } else {
@@ -78,7 +78,7 @@ function dispatchDownload(targetUrl, audioOnly, tabId) {
       });
     } catch (_err) {
       const suffix = audioOnly ? "#mp3" : "#mp4";
-      const protoUrl = "udloader://" + encodeURI(targetUrl + suffix);
+      const protoUrl = "downloader://" + encodeURI(targetUrl + suffix);
       chrome.tabs.create({ url: protoUrl });
     }
   });
@@ -96,7 +96,7 @@ function dispatchOpenInApp(targetUrl, tabId) {
     try {
       chrome.runtime.sendNativeMessage(NATIVE_HOST, payload, (response) => {
         if (chrome.runtime.lastError || !response || !response.ok || response.delivered === "fallback_needed") {
-          const protoUrl = "udloader://" + encodeURI(targetUrl);
+          const protoUrl = "downloader://" + encodeURI(targetUrl);
           if (tabId) {
             chrome.tabs.update(tabId, { url: protoUrl });
           } else {
@@ -105,7 +105,7 @@ function dispatchOpenInApp(targetUrl, tabId) {
         }
       });
     } catch (_err) {
-      const protoUrl = "udloader://" + encodeURI(targetUrl);
+      const protoUrl = "downloader://" + encodeURI(targetUrl);
       chrome.tabs.create({ url: protoUrl });
     }
   });

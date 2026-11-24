@@ -177,15 +177,15 @@ def compress_video_to_target_size(
     if not input_path.exists():
         raise FileNotFoundError(f"Input video not found: {input_path}")
 
-    bin_path = ffmpeg_bin or ensure_ffmpeg()
-    if not bin_path:
-        raise DependencyError("FFmpeg is required for video compression.")
-
     curr_mb = input_path.stat().st_size / (1024 * 1024)
     if curr_mb <= target_mb:
         # Already under target limit!
         LOGGER.info(f"File '{input_path.name}' is already {curr_mb:.2f}MB (under {target_mb}MB target).")
         return input_path
+
+    bin_path = ffmpeg_bin or ensure_ffmpeg()
+    if not bin_path:
+        raise DependencyError("FFmpeg is required for video compression.")
 
     if not output_path:
         out_dir = input_path.parent

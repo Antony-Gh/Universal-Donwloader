@@ -23,6 +23,10 @@ def clean_protocol_url(raw: str) -> str:
         return val[13:]
     if val.lower().startswith("downloader:"):
         return val[11:]
+    if val.lower().startswith("udloader://"):
+        return val[11:]
+    if val.lower().startswith("udloader:"):
+        return val[9:]
     return val
 
 
