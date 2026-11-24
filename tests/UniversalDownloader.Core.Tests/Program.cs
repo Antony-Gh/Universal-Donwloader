@@ -570,6 +570,32 @@ RunTest("AntivirusScanner locates Defender and handles non-existent or clean fil
     AssertEqual(false, missingResult.IsClean, "Missing file is not marked clean");
 });
 
+RunTest("HuggingFaceClient parses repo IDs and extracts GGUF quantizations", () =>
+{
+    AssertEqual("Qwen/Qwen2.5-Coder-7B-GGUF", HuggingFaceClient.ParseRepoId("https://huggingface.co/Qwen/Qwen2.5-Coder-7B-GGUF"));
+    AssertEqual("TheBloke/Llama-2-7B-GGUF", HuggingFaceClient.ParseRepoId("TheBloke/Llama-2-7B-GGUF"));
+    AssertEqual(null, HuggingFaceClient.ParseRepoId("invalid"));
+
+    var file = new HuggingFaceModelFile
+    {
+        Path = "qwen2.5-coder-7b-instruct-q4_k_m.gguf",
+        Size = 4600000000,
+        Type = "file"
+    };
+    AssertTrue(file.IsGguf, "IsGguf is true");
+    AssertEqual("Q4_K_M", file.Quantization, "Quantization matches Q4_K_M");
+
+    var model = new HuggingFaceModelInfo
+    {
+        Id = "Qwen/Qwen2.5-Coder-7B-GGUF",
+        Files = new List<HuggingFaceModelFile> { file }
+    };
+    AssertEqual(1, model.GgufQuantizations.Count);
+    AssertEqual("Q4_K_M", model.GgufQuantizations[0]);
+    var dlUrl = model.BuildDownloadUrl(file.Path);
+    AssertTrue(dlUrl.Contains("/resolve/main/"), "dlUrl contains resolve path");
+});
+
 
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;
