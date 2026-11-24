@@ -77,6 +77,7 @@ class AppConfig:
     proxy: Optional[str] = None
     geo_bypass: bool = False
     sponsorblock_remove: Optional[str] = None
+    sponsorblock_mark: Optional[str] = None
     split_chapters: bool = False
     remux_video: Optional[str] = None
     playlist_items: Optional[str] = None

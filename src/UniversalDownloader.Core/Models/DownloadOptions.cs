@@ -35,6 +35,7 @@ public class DownloadOptions
     public bool LiveFromStart { get; set; }
     public string? PlaylistItems { get; set; }
     public string? SponsorBlockRemove { get; set; }
+    public string? SponsorBlockMark { get; set; }
 
     public string? PreferCodec { get; set; }
     public int ConcurrentFragments { get; set; } = 4;
@@ -181,6 +182,12 @@ public class DownloadOptions
         {
             args.Add("--sponsorblock-remove");
             args.Add(SponsorBlockRemove);
+        }
+
+        if (!string.IsNullOrWhiteSpace(SponsorBlockMark))
+        {
+            args.Add("--sponsorblock-mark");
+            args.Add(SponsorBlockMark);
         }
 
         if (!string.IsNullOrWhiteSpace(PreferCodec))

@@ -328,6 +328,11 @@ def build_config(args: argparse.Namespace) -> AppConfig:
         or env_value(dotenv, "SPONSORBLOCK_REMOVE")
         or json_config.get("sponsorblock_remove")
     )
+    sponsorblock_mark = (
+        getattr(args, "sponsorblock_mark", None)
+        or env_value(dotenv, "SPONSORBLOCK_MARK")
+        or json_config.get("sponsorblock_mark")
+    )
 
     split_chapters = (
         getattr(args, "split_chapters", False)
@@ -454,6 +459,7 @@ def build_config(args: argparse.Namespace) -> AppConfig:
         proxy=proxy,
         geo_bypass=geo_bypass,
         sponsorblock_remove=sponsorblock_remove,
+        sponsorblock_mark=sponsorblock_mark,
         split_chapters=split_chapters,
         remux_video=remux_video,
         playlist_items=playlist_items,

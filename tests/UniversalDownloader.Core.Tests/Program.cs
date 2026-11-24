@@ -486,6 +486,19 @@ RunTest("PlatformUtils.PreallocateFile and SetSparseFile instantaneously size fi
     }
 });
 
+RunTest("SponsorBlockClient.GetHashPrefix hashes correctly and DownloadOptions builds mark flags", () =>
+{
+    var prefix = SponsorBlockClient.GetHashPrefix("dQw4w9WgXcQ");
+    AssertEqual("5f6b", prefix, "SHA256 prefix matches 5f6b");
+
+    var opts = new DownloadOptions
+    {
+        SponsorBlockMark = "sponsor,intro"
+    };
+    var args = opts.BuildCliArguments();
+    AssertTrue(args.Contains("--sponsorblock-mark") && args.Contains("sponsor,intro"), "BuildCliArguments includes --sponsorblock-mark");
+});
+
 
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;

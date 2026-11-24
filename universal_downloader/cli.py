@@ -404,6 +404,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Remove segments via SponsorBlock (e.g. 'sponsor,intro,outro').",
     )
     post_group.add_argument(
+        "--sponsorblock-mark",
+        metavar="CATEGORIES",
+        help="Mark segments as chapters via SponsorBlock instead of removing (e.g. 'all' or 'sponsor,intro').",
+    )
+    post_group.add_argument(
         "--preset",
         metavar="PRESET",
         help="Device & social optimization preset ('discord', 'discord_10mb', 'whatsapp', 'car_audio', 'tv_theater').",

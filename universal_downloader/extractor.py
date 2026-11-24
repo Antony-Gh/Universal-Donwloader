@@ -594,7 +594,7 @@ class YTDLPExtractor:
             else:
                 LOGGER.info("FFmpeg not detected; skipping chapter splitting.")
 
-        # SponsorBlock removal
+        # SponsorBlock removal or chapter marking
         if self.config.sponsorblock_remove:
             categories = [
                 c.strip()
@@ -612,6 +612,25 @@ class YTDLPExtractor:
                 {
                     "key": "ModifyChapters",
                     "remove_sponsor_segments": set(categories),
+                }
+            )
+        elif getattr(self.config, "sponsorblock_mark", None):
+            categories = [
+                c.strip()
+                for c in self.config.sponsorblock_mark.split(",")
+                if c.strip()
+            ]
+            postprocessors.append(
+                {
+                    "key": "SponsorBlock",
+                    "categories": set(categories),
+                    "when": "after_filter",
+                }
+            )
+            postprocessors.append(
+                {
+                    "key": "ModifyChapters",
+                    "sponsor_sponsor_segments": set(categories),
                 }
             )
 
