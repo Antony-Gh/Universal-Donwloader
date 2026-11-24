@@ -617,6 +617,43 @@ RunTest("SiteGrabber evaluates scope rules and parses file extensions", () =>
     AssertEqual("gz", file.Extension);
 });
 
+RunTest("AntiHtmlGuard identifies binary file extensions and detects HTML/challenge content", () =>
+{
+    AssertTrue(AntiHtmlGuard.IsBinaryFileName("video.mp4"), "mp4 is binary");
+    AssertTrue(AntiHtmlGuard.IsBinaryFileName("backup.zip"), "zip is binary");
+    AssertTrue(AntiHtmlGuard.IsBinaryFileName("setup.exe"), "exe is binary");
+    AssertTrue(!AntiHtmlGuard.IsBinaryFileName("index.html"), "html is not binary");
+    AssertTrue(!AntiHtmlGuard.IsBinaryFileName("readme.txt"), "txt is not binary");
+
+    var cfHeaders = new Dictionary<string, string> { { "cf-mitigated", "challenge" } };
+    var (isChallenge, cfReason) = AntiHtmlGuard.IsHtmlOrChallenge(cfHeaders, null);
+    AssertTrue(isChallenge, "Cloudflare challenge header detected");
+    AssertTrue(cfReason.Contains("Cloudflare"), "Reason contains Cloudflare");
+
+    var htmlHeaders = new Dictionary<string, string> { { "Content-Type", "text/html; charset=utf-8" } };
+    var (isHtmlHeader, _) = AntiHtmlGuard.IsHtmlOrChallenge(htmlHeaders, null, 1024);
+    AssertTrue(isHtmlHeader, "HTML content-type detected for small file");
+
+    var sampleHtml = System.Text.Encoding.UTF8.GetBytes("<!DOCTYPE html><html><head><title>Access Denied</title></head></html>");
+    var (isHtmlBody, _) = AntiHtmlGuard.IsHtmlOrChallenge(null, sampleHtml);
+    AssertTrue(isHtmlBody, "HTML doctype detected in sample body");
+
+    var tempFile = Path.GetTempFileName();
+    try
+    {
+        var fakeMp4 = Path.ChangeExtension(tempFile, ".mp4");
+        File.WriteAllText(fakeMp4, "<!DOCTYPE html><html><head><title>Just a moment...</title></head></html>");
+        var (isValid, reason) = AntiHtmlGuard.VerifyAntiHtmlGuard(fakeMp4);
+        AssertTrue(!isValid, "False 200 detected for fake mp4");
+        AssertTrue(reason.Contains("Paywall/Challenge"), "Reason notes Paywall/Challenge");
+        File.Delete(fakeMp4);
+    }
+    finally
+    {
+        if (File.Exists(tempFile)) File.Delete(tempFile);
+    }
+});
+
 
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;

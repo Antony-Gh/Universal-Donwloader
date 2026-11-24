@@ -22,6 +22,8 @@ from universal_downloader.formats import quality_to_selector
 from universal_downloader.history import get_db_path, record_download
 from universal_downloader.integrity import (
     compute_sha256,
+    is_html_or_challenge,
+    verify_anti_html_guard,
     verify_media_integrity,
     write_sha256_sidecar,
 )
@@ -507,6 +509,11 @@ class DownloadEngine:
                 path = rename_with_clean_title(path, info_dict.get("title"))
                 ensure_inside_directory(self.config.output_dir, path)
 
+            # Anti-HTML paywall & False-200 check
+            ok_guard, guard_reason = verify_anti_html_guard(path)
+            if not ok_guard:
+                raise DownloadError(f"Anti-HTML guard failed for '{path.name}': {guard_reason}")
+
             if getattr(self.config, "verify_integrity", False):
                 ok_integrity, reason = verify_media_integrity(path)
                 if not ok_integrity:
@@ -607,6 +614,10 @@ class DownloadEngine:
             },
         )
         with urllib.request.urlopen(req, timeout=45) as resp:
+            headers_dict = dict(resp.headers)
+            is_html, reason = is_html_or_challenge(headers=headers_dict)
+            if is_html:
+                raise DownloadError(f"Download server returned HTML/challenge instead of media: {reason}")
             total_size = int(resp.headers.get("Content-Length", 0))
             downloaded = 0
             with open(dest_file, "wb") as f:
