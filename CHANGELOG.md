@@ -2,6 +2,171 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [4.6.0] - 2026-11-24
+
+### 🚀 Major Feature Release: Performance Engine, Remote ZIP Peek, AI Models, In-Page Video Pill & Power Automation
+
+Universal Media Downloader v4.6.0 introduces a massive suite of performance optimizations, media enhancements, and desktop automation tools inspired by modern high-performance download architecture. This release brings zero-lag Windows NTFS sparse file allocation, privacy-preserving SponsorBlock integration, remote ZIP inspection and partial extraction via HTTP Range requests, batch URL bracket pattern expansion, queue scheduler power actions, post-download antivirus scanning, an in-page floating video download pill with Shadow DOM isolation, Hugging Face AI model and GGUF quantization downloading, and a polite recursive site grabber crawler.
+
+### Added
+
+- **Windows NTFS Sparse File Allocation (`FSCTL_SET_SPARSE`)**:
+  - Instantaneous multi-gigabyte disk pre-allocation via Win32 `DeviceIoControl` and `FSCTL_SET_SPARSE` in `PlatformUtils.cs` and `universal_downloader.utils.fs`.
+  - Completely eliminates NTFS zero-filling disk freezes, disk thrashing, and UI stalls on out-of-order segmented writes.
+  - Automatically clears the sparse attribute upon download completion.
+
+- **Privacy-Preserving SponsorBlock Integration & Chapter Marking**:
+  - Direct integration with `https://sponsor.ajay.app` via 4-character SHA-256 hash prefix queries (`SponsorBlockClient.cs` and `universal_downloader.sponsorblock`), ensuring zero video tracking.
+  - Added `--sponsorblock-mark` support alongside `--sponsorblock-remove` in CLI, engine, and `DownloadOptions.cs` to embed sponsor segments as chapters instead of cutting them out.
+  - Full category mapping for sponsors, intro animations, outros/endcards, self-promotion, and interaction reminders.
+
+- **Remote ZIP Peek & Partial Archive Extraction**:
+  - Inspect remote ZIP and ZIP64 Central Directory structures via HTTP Range requests without downloading the archive (`RemoteZipReader.cs` and `universal_downloader.zip_peek`).
+  - View full folder tree, compressed/uncompressed file sizes, and CRC-32 checksums.
+  - Extract and download single stored or deflated files directly from remote ZIP streams.
+
+- **Batch URL Bracket Pattern Expansion**:
+  - Ingest URL patterns with numeric ranges (e.g. `file_[001-050].mp4`) preserving leading zeros and alphabetic ranges (`vol_[a-e].pdf`) via `BatchPatternExpander.cs` and `universal_downloader.batch.expand_url_pattern`.
+  - Multi-bracket Cartesian product expansion (e.g. `s[1-2]e[01-03].mkv`) with safety bounds protection.
+
+- **Queue Scheduler Power Actions**:
+  - Configurable post-download actions: **Lock Computer**, **Sleep**, **Hibernate**, and **Shut Down** upon queue completion (`PlatformUtils.cs` and `universal_downloader.smart_scheduler`).
+  - Cross-platform support for Windows, macOS, and Linux.
+  - Persisted in `UserSettings` with source-generated JSON serialization.
+
+- **Automatic Post-Download Antivirus Scan Hook**:
+  - Automatic detection and invocation of Windows Defender (`MpCmdRun.exe -Scan -ScanType 3 -File "<path>" -DisableRemediation`) in `PlatformUtils.cs` and `universal_downloader.antivirus`.
+  - ClamAV (`clamscan`) support on Linux/macOS and custom external scanner commands with `{file}` expansion.
+
+- **In-Page Floating Video Download Pill in Browser Extension**:
+  - Shadow DOM isolated hover pill in `browser/extension/content.js` over HTML5 `<video>` elements (YouTube, TikTok, Reddit, Instagram, Twitter/X, Facebook, LinkedIn).
+  - Clean glass UI with 1-click actions: **Download Video (MP4)**, **Extract Audio (MP3)**, and **Open in App**.
+  - Social media feed permalink resolver extracts true post URLs instead of generic feed URLs.
+  - Alt-key bypass suppresses pill when interacting with native video controls.
+
+- **Hugging Face AI Model Explorer & GGUF Quantization Downloader**:
+  - Model repository resolver (`HuggingFaceClient.cs` and `universal_downloader.huggingface`) supporting `owner/repo-name`, `huggingface.co`, and `hf-mirror.com` URLs.
+  - Automatic extraction of GGUF quantizations (`Q4_K_M`, `Q5_K_M`, `Q8_0`, `FP16`) and safetensors weights.
+  - Resolves direct download endpoints and exposes metadata (downloads, likes, pipeline tag).
+
+- **Site Grabber / Polite Recursive Web Crawler**:
+  - Recursive asset discovery crawler (`SiteGrabber.cs` and `universal_downloader.grabber`).
+  - Discovers downloadable files (`.pdf`, `.zip`, `.mp4`, `.iso`, etc.) and embedded media elements (`<img>`, `<video>`, `<audio>`, `<source>`).
+  - Configurable depth and scope bounds: `SameHost`, `SameDomain`, `SubPath`, and `Any`.
+
+### Verification
+
+- **223 Python unit and integration tests passing** (`pytest tests/`).
+- **33 C# Core unit tests passing** (`dotnet test tests/UniversalDownloader.Core.Tests`).
+- Full cross-platform compilation clean with 0 errors and 0 warnings across .NET 9 Avalonia Desktop.
+
+---
+
+## [4.5.0] - 2026-11-24
+
+### 🛠️ Engine Stability, FFprobe Auto-Healing, TikTok/Facebook Metadata & Download Size Estimation
+
+Universal Media Downloader v4.5.0 focuses on runtime reliability, automated binary dependency healing, metadata enrichment, and download size transparency.
+
+### Added & Fixed
+
+- **FFprobe Binary Healing & Windows DLL Dependency Fix**:
+  - Resolved system popup error (`avdevice-62.dll was not found`) on Windows by implementing automatic health checks and standalone dependency healing in `ffmpeg_manager.py` and `DownloaderClient.cs`.
+  - Verifies dynamic library loading before running probe operations, automatically restoring required DLLs if corrupted or mismatched.
+
+- **yt-dlp JavaScript Runtime Auto-Detection**:
+  - Resolved `No supported JavaScript runtime could be found` warning on YouTube extraction.
+  - Implemented automatic discovery and binding of Node.js, Deno, Bun, and QuickJS runtimes in `extractor.py`, passing `--js-runtimes` automatically.
+
+- **High-Fidelity TikTok & Facebook Metadata & Thumbnail Extraction**:
+  - Integrated TikWM API fallback and fast OpenGraph scraping in `DownloaderClient.cs`.
+  - Resolves direct uncompressed CDN thumbnails and full video titles for TikTok and Facebook without UI freezing or blocking.
+
+- **Estimated Download Size Card & Total Playlist Size Badge**:
+  - Added "Est. Download Size" card beside "Fragments" in the Avalonia download dashboard.
+  - Displays dynamic approximate total playlist size badge (`PlaylistSizeBadge`) when resolving multi-item playlists.
+
+- **Extension URI Scheme Protocol Alignment**:
+  - Aligned fallback URI protocol in `browser/extension/background.js` and `popup.js` to `downloader://` matching system registry protocol.
+
+---
+
+## [4.4.0] - 2026-11-24
+
+### 🌐 Deep Browser Integration, Rate Limiting, Android Share Sheet & Dual Protocol Handlers
+
+Universal Media Downloader v4.4.0 brings advanced bandwidth controls, full browser companion IPC forwarding with cookie extraction, Android share sheet capture, and dual custom URI protocols.
+
+### Added & Changed
+
+- **Bandwidth Rate Limiter & Download Scheduler**:
+  - Live download speed limiter (`--limit-rate 5M`, `LimitRate`) in `DownloadOptions.cs` and `extractor.py`.
+  - Configurable fragment bandwidth capping.
+
+- **Dual Custom URI Protocol Registration (`downloader://` & `udloader://`)**:
+  - Registered both `downloader://` and `udloader://` URI schemes in Windows Registry (`HKCU\Software\Classes`) and Linux XDG desktop entry.
+  - Single-instance IPC dispatch: clicking web links or desktop shortcuts automatically passes URLs to running instances.
+
+- **Android System Share Sheet & Deep Link Handler**:
+  - Enhanced Android system share sheet receiver to capture URLs shared from YouTube, TikTok, Instagram, and Twitter apps.
+  - Automatic `MediaStore` audio/video library re-indexing upon download completion for immediate gallery visibility.
+
+- **Native Messaging Host Cookie Forwarding**:
+  - Extension extracts active tab session cookies and forwards them via Native Messaging to bypass bot/login restrictions on TikTok, Facebook, and Instagram.
+  - Added Windows Named Pipe IPC forwarding (`\\.\pipe\UniversalDownloader_IPC`) from native host to running desktop app.
+
+- **Windows MSI Installer Builder Enhancements**:
+  - Updated WiX Toolset installer scripts (`Package.wxs`) with dual URL protocol associations, file associations, and automated packaging.
+
+---
+
+## [4.3.0] - 2026-11-24
+
+### 🎨 Windows 11 System Tray, Notification IPC, Dynamic Transcoding & UI Polishing
+
+Universal Media Downloader v4.3.0 enhances Windows 11 desktop integration with tray minimization, notification click actions, hardware transcoding, and UI stability fixes.
+
+### Added & Fixed
+
+- **Windows 11 System Tray Minimization & Background Link Detection**:
+  - Minimized application to Windows notification tray on close, preserving background clipboard monitoring.
+  - Click notification to restore app and automatically paste and load captured media links.
+
+- **Built-In Media Preview Player in History & Streams Tabs**:
+  - Integrated media previewer with seek slider, volume control, timecode readout, and play/pause toggle.
+
+- **Dynamic Extractor Engine Auto-Updater & GPU Acceleration**:
+  - Auto-updates `yt-dlp` in background without user intervention.
+  - Added hardware-accelerated GPU transcoding support (Nvidia NVENC, Intel QSV, AMD AMF).
+
+- **UI Overflow & ComboBox Fixes**:
+  - Fixed `Items collection must be empty before using ItemsSource` ComboBox exception.
+  - Eliminated CS8602 compiler warnings and null reference exceptions across metadata cards.
+  - Full RTL layout optimization preventing text clipping in Arabic locale.
+
+---
+
+## [4.2.0] - 2026-11-22
+
+### ⚡ TikTok Native Impersonation, Preflight Quality Gates & Release Automation
+
+Universal Media Downloader v4.2.0 optimizes social media video extraction, build verification, and asynchronous thumbnail loading.
+
+### Added & Fixed
+
+- **TikTok Native Impersonation & Stream Extraction**:
+  - Optimized native client impersonation to bypass bot detection on TikTok and Instagram Reels.
+  - Added stdout/stderr process buffer flushing preventing subprocess deadlocks on large extraction outputs.
+
+- **Build & Publish Automation (`build_and_publish.ps1`)**:
+  - Added preflight quality gates, stale artifact cleaning, asset synchronization, and root executable mirroring.
+
+- **Decoupled Thumbnail Loading with Transcode Proxy**:
+  - Decoupled image fetching from UI thread to prevent UI freezing on high-latency thumbnail URLs.
+  - Cleaned up Web Login layout and card borders.
+
+---
+
 ## [4.1.0] - 2026-11-20
 
 ### ⚡ Feature Release: Automation, Custom Themes, Built-In Media Player & AI Stems
