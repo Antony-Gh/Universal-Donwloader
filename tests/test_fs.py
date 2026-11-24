@@ -150,3 +150,19 @@ def test_organize_modes_in_choose_output_template(tmp_path):
     eng_date = DownloadEngine(AppConfig(output_dir=tmp_path, organize="date"))
     t_date = eng_date.choose_output_template(target)
     assert "%(upload_date>%Y-%m|Undated)s" in t_date
+
+
+def test_sparse_file_preallocation(tmp_path):
+    from universal_downloader.utils.fs import preallocate_file, set_sparse_file
+    import sys
+
+    target = tmp_path / "large_sparse_test.bin"
+    success = preallocate_file(target, 1024 * 1024 * 10)  # 10 MB
+    assert success is True
+    assert target.exists()
+    assert target.stat().st_size == 1024 * 1024 * 10
+
+    if sys.platform == "win32":
+        # Check setting and unsetting sparse
+        assert set_sparse_file(target, True) is True
+        assert set_sparse_file(target, False) is True

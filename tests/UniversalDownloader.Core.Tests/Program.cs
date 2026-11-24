@@ -462,6 +462,30 @@ RunTest("PlatformUtils.RegisterProtocolHandler registers or cleanly returns on p
     }
 });
 
+RunTest("PlatformUtils.PreallocateFile and SetSparseFile instantaneously size file without zero-fill lag", () =>
+{
+    var tempFile = Path.Combine(Path.GetTempPath(), $"sparse_test_{Guid.NewGuid():N}.bin");
+    try
+    {
+        long targetSize = 10 * 1024 * 1024; // 10 MB
+        bool allocOk = PlatformUtils.PreallocateFile(tempFile, targetSize);
+        AssertTrue(allocOk, "PreallocateFile returned true");
+        AssertTrue(File.Exists(tempFile), "File exists after preallocation");
+        var fi = new FileInfo(tempFile);
+        AssertEqual(targetSize, fi.Length, "File size matches requested length");
+
+        if (PlatformUtils.IsWindows)
+        {
+            bool sparseUnset = PlatformUtils.SetSparseFile(tempFile, false);
+            AssertTrue(sparseUnset, "SetSparseFile to false returned true on Windows");
+        }
+    }
+    finally
+    {
+        if (File.Exists(tempFile)) File.Delete(tempFile);
+    }
+});
+
 
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;

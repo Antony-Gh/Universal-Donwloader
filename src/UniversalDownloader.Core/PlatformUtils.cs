@@ -575,4 +575,108 @@ public static class PlatformUtils
         }
         catch { }
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FILE_SET_SPARSE_BUFFER
+    {
+        [MarshalAs(UnmanagedType.I1)]
+        public bool SetSparse;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Auto)]
+    private static extern bool DeviceIoControl(
+        Microsoft.Win32.SafeHandles.SafeFileHandle hDevice,
+        uint dwIoControlCode,
+        IntPtr lpInBuffer,
+        uint nInBufferSize,
+        IntPtr lpOutBuffer,
+        uint nOutBufferSize,
+        out uint lpBytesReturned,
+        IntPtr lpOverlapped);
+
+    private const uint FSCTL_SET_SPARSE = 0x000900C4;
+
+    /// <summary>
+    /// Sets or clears the sparse file attribute on Windows NTFS/ReFS filesystems using FSCTL_SET_SPARSE.
+    /// This allows instantaneous allocation and out-of-order positioned writes for multi-gigabyte downloads
+    /// without NTFS zero-filling lag.
+    /// </summary>
+    public static bool SetSparseFile(Microsoft.Win32.SafeHandles.SafeFileHandle handle, bool setSparse = true)
+    {
+        if (!IsWindows || handle == null || handle.IsInvalid || handle.IsClosed)
+            return false;
+
+        try
+        {
+            var buffer = new FILE_SET_SPARSE_BUFFER { SetSparse = setSparse };
+            int size = Marshal.SizeOf(buffer);
+            IntPtr pBuffer = Marshal.AllocHGlobal(size);
+            try
+            {
+                Marshal.StructureToPtr(buffer, pBuffer, false);
+                bool success = DeviceIoControl(
+                    handle,
+                    FSCTL_SET_SPARSE,
+                    pBuffer,
+                    (uint)size,
+                    IntPtr.Zero,
+                    0,
+                    out _,
+                    IntPtr.Zero);
+                return success;
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(pBuffer);
+            }
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Sets or clears the sparse file attribute on Windows NTFS/ReFS for a given file path.
+    /// </summary>
+    public static bool SetSparseFile(string filePath, bool setSparse = true)
+    {
+        if (!IsWindows || !File.Exists(filePath)) return false;
+        try
+        {
+            using var fs = new FileStream(filePath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+            return SetSparseFile(fs.SafeFileHandle, setSparse);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Pre-allocates disk space for a file instantaneously without zero-fill freezing using sparse allocation on Windows.
+    /// </summary>
+    public static bool PreallocateFile(string filePath, long lengthBytes)
+    {
+        try
+        {
+            var dir = Path.GetDirectoryName(filePath);
+            if (!string.IsNullOrWhiteSpace(dir) && !Directory.Exists(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            using var fs = new FileStream(filePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
+            if (IsWindows)
+            {
+                SetSparseFile(fs.SafeFileHandle, true);
+            }
+            fs.SetLength(lengthBytes);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
 }

@@ -262,3 +262,79 @@ def rename_media_file(
         metadata_path.replace(unique_path(metadata_destination))
 
     return destination
+
+
+def set_sparse_file(path: Path | str, sparse: bool = True) -> bool:
+    """Mark or unmark a file as sparse on Windows NTFS/ReFS using FSCTL_SET_SPARSE."""
+    import sys
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        target = Path(path).resolve()
+        if not target.exists():
+            return False
+
+        FSCTL_SET_SPARSE = 0x000900C4
+        kernel32 = ctypes.windll.kernel32
+
+        FILE_GENERIC_READ = 0x80000000
+        FILE_GENERIC_WRITE = 0x40000000
+        OPEN_EXISTING = 3
+        FILE_ATTRIBUTE_NORMAL = 0x80
+        FILE_SHARE_READ = 1
+        FILE_SHARE_WRITE = 2
+
+        handle = kernel32.CreateFileW(
+            str(target),
+            FILE_GENERIC_READ | FILE_GENERIC_WRITE,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
+            None,
+            OPEN_EXISTING,
+            FILE_ATTRIBUTE_NORMAL,
+            None,
+        )
+        if handle == -1 or handle == 0:
+            return False
+
+        try:
+            class FILE_SET_SPARSE_BUFFER(ctypes.Structure):
+                _fields_ = [("SetSparse", wintypes.BOOLEAN)]
+
+            buf = FILE_SET_SPARSE_BUFFER(SetSparse=bool(sparse))
+            bytes_returned = wintypes.DWORD(0)
+
+            res = kernel32.DeviceIoControl(
+                handle,
+                FSCTL_SET_SPARSE,
+                ctypes.byref(buf),
+                ctypes.sizeof(buf),
+                None,
+                0,
+                ctypes.byref(bytes_returned),
+                None,
+            )
+            return bool(res)
+        finally:
+            kernel32.CloseHandle(handle)
+    except Exception as exc:
+        LOGGER.debug("Could not set sparse file flag on '%s': %s", path, exc)
+        return False
+
+
+def preallocate_file(path: Path | str, size_bytes: int) -> bool:
+    """Pre-allocate a file to the desired length instantly using sparse file support on Windows."""
+    import sys
+    try:
+        target = Path(path).resolve()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with open(target, "a+b") as f:
+            if sys.platform == "win32":
+                set_sparse_file(target, True)
+            f.truncate(size_bytes)
+        return True
+    except Exception as exc:
+        LOGGER.debug("Failed to preallocate file '%s': %s", path, exc)
+        return False
