@@ -1041,6 +1041,8 @@ def _build_playlist_entries(
                 "duration_string": entry.get("duration_string"),
                 "thumbnail": _pick_thumbnail(entry, platform),
                 "view_count": entry.get("view_count"),
+                "filesize": entry.get("filesize") or entry.get("filesize_approx"),
+                "filesize_approx": entry.get("filesize_approx") or entry.get("filesize"),
                 "qualities": _extract_supported_qualities(entry),
             }
         )
@@ -1908,6 +1910,8 @@ def main(argv: Optional[list[str]] = None) -> int:
                     "thumbnail": thumb,
                     "description": (info_data.get("description") or "")[:500],
                     "view_count": info_data.get("view_count"),
+                    "filesize": info_data.get("filesize") or info_data.get("filesize_approx"),
+                    "filesize_approx": info_data.get("filesize_approx") or info_data.get("filesize"),
                     "is_playlist": is_playlist_result,
                     "playlist_count": len(playlist_entries),
                     "qualities": _extract_supported_qualities(info_data),

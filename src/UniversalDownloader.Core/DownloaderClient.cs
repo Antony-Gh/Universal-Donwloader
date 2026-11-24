@@ -64,6 +64,8 @@ public class DownloaderClient
         }
 
         // 2.5. Check embedded resource (for single-file all-in-one executable distribution)
+        var localBinDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "UniversalDownloader", "bin");
+        HealLocalBinDlls(localBinDir);
         TryExtractEmbeddedBackend(PlatformUtils.IsWindows ? "ffmpeg.exe" : "ffmpeg");
         TryExtractEmbeddedBackend(PlatformUtils.IsWindows ? "ffprobe.exe" : "ffprobe");
 
@@ -345,15 +347,69 @@ public class DownloaderClient
         return trimmed;
     }
 
+    public static string? ExtractHtmlTagContent(string html, string propertyOrName)
+    {
+        if (string.IsNullOrWhiteSpace(html) || string.IsNullOrWhiteSpace(propertyOrName)) return null;
+        var p = Regex.Escape(propertyOrName);
+        var match = Regex.Match(
+            html,
+            $@"(?i)<meta\s+[^>]*(?:property|name)\s*=\s*[""']{p}[""'][^>]*content\s*=\s*[""']([^""']+)[""']|" +
+            $@"(?i)<meta\s+[^>]*content\s*=\s*[""']([^""']+)[""'][^>]*(?:property|name)\s*=\s*[""']{p}[""']",
+            RegexOptions.Singleline
+        );
+        if (match.Success)
+        {
+            var raw = !string.IsNullOrEmpty(match.Groups[1].Value) ? match.Groups[1].Value : match.Groups[2].Value;
+            var decoded = System.Net.WebUtility.HtmlDecode(raw).Trim();
+            return decoded.Replace("&amp;", "&");
+        }
+        return null;
+    }
+
+    private static void HealLocalBinDlls(string binDir)
+    {
+        if (!OperatingSystem.IsWindows() || !Directory.Exists(binDir)) return;
+        var ff = Path.Combine(binDir, "ffmpeg.exe");
+        var probe = Path.Combine(binDir, "ffprobe.exe");
+        if (!File.Exists(ff) && !File.Exists(probe)) return;
+
+        string[] donors = [
+            @"C:\ffmpeg\bin",
+            @"C:\Program Files\ffmpeg\bin",
+            @"C:\Program Files (x86)\ffmpeg\bin",
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "scoop", "apps", "ffmpeg", "current", "bin")
+        ];
+
+        foreach (var donor in donors)
+        {
+            if (Directory.Exists(donor))
+            {
+                var dlls = Directory.GetFiles(donor, "*.dll");
+                if (dlls.Length > 0)
+                {
+                    foreach (var dll in dlls)
+                    {
+                        var dest = Path.Combine(binDir, Path.GetFileName(dll));
+                        if (!File.Exists(dest))
+                        {
+                            try { File.Copy(dll, dest, true); } catch { }
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
     public static async Task<MediaMetadataModel?> FetchTikTokMetadataDirectAsync(string rawUrl, CancellationToken cancellationToken = default)
     {
         var cleanUrl = CleanMediaUrl(rawUrl);
 
-        // 1. Try TikWM API (fastest, ~300ms)
+        // 1. Try TikWM API (provides full video caption, duration, view count, and clean thumbnail)
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-            http.DefaultRequestHeaders.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+            http.DefaultRequestHeaders.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36");
             var encoded = Uri.EscapeDataString(cleanUrl);
             var resp = await http.GetAsync($"https://www.tikwm.com/api/?url={encoded}", cancellationToken);
             if (resp.IsSuccessStatusCode)
@@ -366,13 +422,13 @@ public class DownloaderClient
                     var authorRaw = data.TryGetProperty("author", out var authObj) && authObj.TryGetProperty("nickname", out var nn)
                         ? nn.GetString()
                         : null;
-                    var author = !string.IsNullOrWhiteSpace(authorRaw) ? System.Net.WebUtility.HtmlDecode(authorRaw) : "TikTok Creator";
+                    var author = !string.IsNullOrWhiteSpace(authorRaw) ? System.Net.WebUtility.HtmlDecode(authorRaw).Trim() : "TikTok Creator";
                     var rawTitle = data.TryGetProperty("title", out var tp) ? tp.GetString() : null;
                     var title = !string.IsNullOrWhiteSpace(rawTitle)
-                        ? System.Net.WebUtility.HtmlDecode(rawTitle)
+                        ? System.Net.WebUtility.HtmlDecode(rawTitle).Trim()
                         : $"TikTok Video by {author}";
                     var cover = data.TryGetProperty("cover", out var cp) ? cp.GetString() : null;
-                    if (!string.IsNullOrWhiteSpace(cover)) cover = System.Net.WebUtility.HtmlDecode(cover);
+                    if (!string.IsNullOrWhiteSpace(cover)) cover = System.Net.WebUtility.HtmlDecode(cover).Trim().Replace("&amp;", "&");
 
                     long? views = null;
                     if (data.TryGetProperty("play_count", out var pc) && pc.TryGetInt64(out var pcv) && pcv > 0)
@@ -385,73 +441,86 @@ public class DownloaderClient
                         duration = dv;
                     }
 
-                    return new MediaMetadataModel
+                    if (!string.IsNullOrWhiteSpace(title) && !string.IsNullOrWhiteSpace(cover))
                     {
-                        Url = cleanUrl,
-                        Platform = "tiktok",
-                        Title = title,
-                        Uploader = author,
-                        Thumbnail = cover,
-                        Description = title,
-                        Duration = duration,
-                        ViewCount = views,
-                        Qualities = new List<string> { "Best (HD No Watermark)", "Audio Only (MP3)" },
-                        Codecs = new List<string> { "h264" },
-                        IsPlaylist = false,
-                        PlaylistCount = 0
-                    };
+                        return new MediaMetadataModel
+                        {
+                            Url = cleanUrl,
+                            Platform = "tiktok",
+                            Title = title,
+                            Uploader = author,
+                            Thumbnail = cover,
+                            Description = title,
+                            Duration = duration,
+                            ViewCount = views,
+                            Qualities = new List<string> { "Best (HD No Watermark)", "Audio Only (MP3)" },
+                            Codecs = new List<string> { "h264" },
+                            IsPlaylist = false,
+                            PlaylistCount = 0
+                        };
+                    }
                 }
             }
         }
         catch { }
 
-        // 2. Try TikMate API
+        // 2. OpenGraph / social bot scraping fallback (fast, never blocked)
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-            http.DefaultRequestHeaders.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
-            var content = new FormUrlEncodedContent(new[]
-            {
-                new KeyValuePair<string, string>("url", cleanUrl)
-            });
-            var resp = await http.PostAsync("https://api.tikmate.app/api/lookup", content, cancellationToken);
+            http.DefaultRequestHeaders.Add("User-Agent", "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)");
+            http.DefaultRequestHeaders.Add("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
+            http.DefaultRequestHeaders.Add("Accept-Language", "en-US,en;q=0.9");
+
+            var resp = await http.GetAsync(cleanUrl, cancellationToken);
             if (resp.IsSuccessStatusCode)
             {
-                var json = await resp.Content.ReadAsStringAsync(cancellationToken);
-                using var doc = JsonDocument.Parse(json);
-                var root = doc.RootElement;
-                if (root.TryGetProperty("success", out var succ) && succ.GetBoolean())
+                var htmlContent = await resp.Content.ReadAsStringAsync(cancellationToken);
+                var rawTitle = ExtractHtmlTagContent(htmlContent, "og:title")
+                    ?? ExtractHtmlTagContent(htmlContent, "twitter:title")
+                    ?? ExtractHtmlTagContent(htmlContent, "lark:url:video_title")
+                    ?? Regex.Match(htmlContent, @"<title>(.*?)</title>", RegexOptions.IgnoreCase | RegexOptions.Singleline).Groups[1].Value;
+                var rawImage = ExtractHtmlTagContent(htmlContent, "og:image")
+                    ?? ExtractHtmlTagContent(htmlContent, "twitter:image")
+                    ?? ExtractHtmlTagContent(htmlContent, "lark:url:video_cover_image_url");
+                var rawDesc = ExtractHtmlTagContent(htmlContent, "og:description")
+                    ?? ExtractHtmlTagContent(htmlContent, "twitter:description");
+
+                if (!string.IsNullOrWhiteSpace(rawTitle) || !string.IsNullOrWhiteSpace(rawImage))
                 {
-                    var authorName = root.TryGetProperty("author_name", out var an) ? an.GetString() : null;
-                    var authorId = root.TryGetProperty("author_id", out var ai) ? ai.GetString() : null;
-                    var authorRaw = !string.IsNullOrWhiteSpace(authorName) ? authorName : (!string.IsNullOrWhiteSpace(authorId) ? $"@{authorId}" : "TikTok Creator");
-                    var author = System.Net.WebUtility.HtmlDecode(authorRaw);
+                    var cleanTitle = System.Net.WebUtility.HtmlDecode(rawTitle).Trim();
+                    var cleanImage = !string.IsNullOrWhiteSpace(rawImage) ? System.Net.WebUtility.HtmlDecode(rawImage).Trim().Replace("&amp;", "&") : null;
+                    var cleanDesc = !string.IsNullOrWhiteSpace(rawDesc) ? System.Net.WebUtility.HtmlDecode(rawDesc).Trim() : null;
 
-                    var desc = root.TryGetProperty("desc", out var dp) ? dp.GetString() : null;
-                    var title = !string.IsNullOrWhiteSpace(desc) ? System.Net.WebUtility.HtmlDecode(desc) : $"TikTok Video by {author}";
+                    string author = "TikTok Creator";
+                    string effectiveTitle = cleanTitle;
 
-                    var cover = root.TryGetProperty("cover", out var cp) ? cp.GetString() : null;
-                    if (string.IsNullOrWhiteSpace(cover) && root.TryGetProperty("dynamic_cover", out var dcp))
+                    if (cleanTitle.StartsWith("TikTok · ", StringComparison.OrdinalIgnoreCase))
                     {
-                        cover = dcp.GetString();
+                        author = cleanTitle.Substring("TikTok · ".Length).Trim();
+                        effectiveTitle = !string.IsNullOrWhiteSpace(cleanDesc) ? cleanDesc : cleanTitle;
                     }
-                    if (!string.IsNullOrWhiteSpace(cover)) cover = System.Net.WebUtility.HtmlDecode(cover);
-
-                    long? views = null;
-                    if (root.TryGetProperty("like_count", out var lp) && lp.TryGetInt64(out var lv) && lv > 0)
+                    else if (cleanTitle.Contains(" on TikTok", StringComparison.OrdinalIgnoreCase))
                     {
-                        views = lv;
+                        var idx = cleanTitle.IndexOf(" on TikTok", StringComparison.OrdinalIgnoreCase);
+                        author = cleanTitle[..idx].Trim();
+                        effectiveTitle = !string.IsNullOrWhiteSpace(cleanDesc) ? cleanDesc : cleanTitle;
+                    }
+
+                    if (author == "TikTok Creator" && Uri.TryCreate(cleanUrl, UriKind.Absolute, out var parsedUri))
+                    {
+                        var seg = parsedUri.Segments.FirstOrDefault(s => s.StartsWith("@"))?.Trim('/', '@');
+                        if (!string.IsNullOrWhiteSpace(seg)) author = $"@{seg}";
                     }
 
                     return new MediaMetadataModel
                     {
                         Url = cleanUrl,
                         Platform = "tiktok",
-                        Title = title,
+                        Title = effectiveTitle,
                         Uploader = author,
-                        Thumbnail = cover,
-                        Description = title,
-                        ViewCount = views,
+                        Thumbnail = cleanImage,
+                        Description = cleanDesc ?? effectiveTitle,
                         Qualities = new List<string> { "Best (HD No Watermark)", "Audio Only (MP3)" },
                         Codecs = new List<string> { "h264" },
                         IsPlaylist = false,
@@ -462,7 +531,7 @@ public class DownloaderClient
         }
         catch { }
 
-        // 3. Fallback: try OpenGraph scraping
+        // 3. Fallback: try universal OpenGraph scraping
         return await FetchOpenGraphMetadataDirectAsync(cleanUrl, cancellationToken);
     }
 
@@ -480,15 +549,20 @@ public class DownloaderClient
             if (resp.IsSuccessStatusCode)
             {
                 var htmlContent = await resp.Content.ReadAsStringAsync(cancellationToken);
-                var rawTitle = Regex.Match(htmlContent, @"property=""og:title""\s+content=""([^""]+)""", RegexOptions.IgnoreCase).Groups[1].Value;
-                var rawDesc = Regex.Match(htmlContent, @"property=""og:description""\s+content=""([^""]+)""", RegexOptions.IgnoreCase).Groups[1].Value;
-                var rawImage = Regex.Match(htmlContent, @"property=""og:image""\s+content=""([^""]+)""", RegexOptions.IgnoreCase).Groups[1].Value;
+                var rawTitle = ExtractHtmlTagContent(htmlContent, "og:title")
+                    ?? ExtractHtmlTagContent(htmlContent, "twitter:title")
+                    ?? Regex.Match(htmlContent, @"<title>(.*?)</title>", RegexOptions.IgnoreCase | RegexOptions.Singleline).Groups[1].Value;
+                var rawDesc = ExtractHtmlTagContent(htmlContent, "og:description")
+                    ?? ExtractHtmlTagContent(htmlContent, "twitter:description");
+                var rawImage = ExtractHtmlTagContent(htmlContent, "og:image")
+                    ?? ExtractHtmlTagContent(htmlContent, "twitter:image")
+                    ?? ExtractHtmlTagContent(htmlContent, "og:image:secure_url");
 
                 if (!string.IsNullOrWhiteSpace(rawTitle) || !string.IsNullOrWhiteSpace(rawImage))
                 {
-                    var cleanTitle = System.Net.WebUtility.HtmlDecode(rawTitle);
-                    var cleanDesc = System.Net.WebUtility.HtmlDecode(rawDesc);
-                    var cleanImage = System.Net.WebUtility.HtmlDecode(rawImage);
+                    var cleanTitle = System.Net.WebUtility.HtmlDecode(rawTitle).Trim();
+                    var cleanDesc = !string.IsNullOrWhiteSpace(rawDesc) ? System.Net.WebUtility.HtmlDecode(rawDesc).Trim() : null;
+                    var cleanImage = !string.IsNullOrWhiteSpace(rawImage) ? System.Net.WebUtility.HtmlDecode(rawImage).Trim().Replace("&amp;", "&") : null;
 
                     if (cleanTitle.StartsWith("Log in", StringComparison.OrdinalIgnoreCase) ||
                         cleanTitle.StartsWith("Sign up", StringComparison.OrdinalIgnoreCase) ||
@@ -503,13 +577,30 @@ public class DownloaderClient
                     }
 
                     string author = "Facebook Creator";
+                    string effectiveTitle = cleanTitle;
+
                     if (cleanTitle.Contains('|'))
                     {
-                        var parts = cleanTitle.Split('|');
-                        var lastPart = parts.Last().Trim();
-                        if (!string.IsNullOrWhiteSpace(lastPart) && lastPart.Length < 60)
+                        var parts = cleanTitle.Split('|').Select(p => p.Trim()).Where(p => !string.IsNullOrEmpty(p)).ToArray();
+                        if (parts.Length >= 2)
                         {
-                            author = lastPart;
+                            var lastPart = parts.Last();
+                            if (lastPart.Length < 60)
+                            {
+                                author = lastPart;
+                            }
+                            // If first part has views/reactions, take middle or second part as the title
+                            if (parts[0].Contains("views", StringComparison.OrdinalIgnoreCase) ||
+                                parts[0].Contains("مشاهدة") ||
+                                parts[0].Contains("reactions", StringComparison.OrdinalIgnoreCase) ||
+                                parts[0].Contains("تفاعلاً"))
+                            {
+                                effectiveTitle = parts.Length > 2 ? parts[1] : (parts.Length > 1 ? parts[1] : cleanTitle);
+                            }
+                            else
+                            {
+                                effectiveTitle = parts[0];
+                            }
                         }
                     }
 
@@ -517,10 +608,10 @@ public class DownloaderClient
                     {
                         Url = cleanUrl,
                         Platform = "facebook",
-                        Title = !string.IsNullOrWhiteSpace(cleanTitle) ? cleanTitle : $"Facebook Video by {author}",
+                        Title = !string.IsNullOrWhiteSpace(effectiveTitle) ? effectiveTitle : $"Facebook Video by {author}",
                         Uploader = author,
                         Thumbnail = cleanImage,
-                        Description = cleanDesc,
+                        Description = cleanDesc ?? effectiveTitle,
                         Qualities = new List<string> { "Best (HD)", "Audio Only (MP3)" },
                         Codecs = new List<string> { "h264" },
                         IsPlaylist = false,
@@ -544,17 +635,23 @@ public class DownloaderClient
             if (resp.IsSuccessStatusCode)
             {
                 var htmlContent = await resp.Content.ReadAsStringAsync(cancellationToken);
-                var rawTitle = Regex.Match(htmlContent, @"property=""og:title""\s+content=""([^""]+)""", RegexOptions.IgnoreCase).Groups[1].Value;
-                var rawDesc = Regex.Match(htmlContent, @"property=""og:description""\s+content=""([^""]+)""", RegexOptions.IgnoreCase).Groups[1].Value;
-                var rawImage = Regex.Match(htmlContent, @"property=""og:image""\s+content=""([^""]+)""", RegexOptions.IgnoreCase).Groups[1].Value;
-                var siteName = Regex.Match(htmlContent, @"property=""og:site_name""\s+content=""([^""]+)""", RegexOptions.IgnoreCase).Groups[1].Value;
+                var rawTitle = ExtractHtmlTagContent(htmlContent, "og:title")
+                    ?? ExtractHtmlTagContent(htmlContent, "twitter:title")
+                    ?? Regex.Match(htmlContent, @"<title>(.*?)</title>", RegexOptions.IgnoreCase | RegexOptions.Singleline).Groups[1].Value;
+                var rawDesc = ExtractHtmlTagContent(htmlContent, "og:description")
+                    ?? ExtractHtmlTagContent(htmlContent, "twitter:description");
+                var rawImage = ExtractHtmlTagContent(htmlContent, "og:image")
+                    ?? ExtractHtmlTagContent(htmlContent, "twitter:image")
+                    ?? ExtractHtmlTagContent(htmlContent, "og:image:secure_url");
+                var siteName = ExtractHtmlTagContent(htmlContent, "og:site_name")
+                    ?? ExtractHtmlTagContent(htmlContent, "twitter:site");
 
                 if (!string.IsNullOrWhiteSpace(rawTitle) || !string.IsNullOrWhiteSpace(rawImage))
                 {
-                    var cleanTitle = System.Net.WebUtility.HtmlDecode(rawTitle);
-                    var cleanDesc = System.Net.WebUtility.HtmlDecode(rawDesc);
-                    var cleanImage = System.Net.WebUtility.HtmlDecode(rawImage);
-                    var cleanSite = System.Net.WebUtility.HtmlDecode(siteName);
+                    var cleanTitle = System.Net.WebUtility.HtmlDecode(rawTitle).Trim();
+                    var cleanDesc = !string.IsNullOrWhiteSpace(rawDesc) ? System.Net.WebUtility.HtmlDecode(rawDesc).Trim() : null;
+                    var cleanImage = !string.IsNullOrWhiteSpace(rawImage) ? System.Net.WebUtility.HtmlDecode(rawImage).Trim().Replace("&amp;", "&") : null;
+                    var cleanSite = !string.IsNullOrWhiteSpace(siteName) ? System.Net.WebUtility.HtmlDecode(siteName).Trim() : null;
 
                     return new MediaMetadataModel
                     {
@@ -1342,6 +1439,7 @@ public class DownloaderClient
         psi.EnvironmentVariables["LOG_DIR"] = logsDir;
 
         var localBin = Path.Combine(localAppDataDir, "bin");
+        HealLocalBinDlls(localBin);
         if (Directory.Exists(localBin))
         {
             var curPath = psi.EnvironmentVariables.ContainsKey("PATH") ? psi.EnvironmentVariables["PATH"] : Environment.GetEnvironmentVariable("PATH") ?? "";

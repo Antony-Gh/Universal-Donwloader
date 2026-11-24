@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
 import shutil
+import sys
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -43,11 +45,55 @@ def check_ffprobe() -> bool:
 
 def discover_js_runtimes() -> dict[str, dict[str, str]]:
     """Return installed JS runtimes for yt-dlp challenge solving."""
+    from universal_downloader.ffmpeg_manager import get_local_bin_dir, _ensure_in_path
+
     runtimes: dict[str, dict[str, str]] = {}
-    for name in ("node", "deno"):
+    candidate_names = ("deno", "node", "bun", "quickjs")
+
+    for name in candidate_names:
         executable = shutil.which(name)
+        if not executable and sys.platform == "win32":
+            search_paths: list[Path] = []
+            if name == "node":
+                search_paths = [
+                    Path(r"C:\Program Files\nodejs\node.exe"),
+                    Path(r"C:\Program Files (x86)\nodejs\node.exe"),
+                    Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "node" / "node.exe",
+                    Path(os.environ.get("APPDATA", "")) / "nvm" / "current" / "node.exe",
+                ]
+            elif name == "deno":
+                search_paths = [
+                    Path(os.environ.get("USERPROFILE", "")) / ".deno" / "bin" / "deno.exe",
+                    Path(r"C:\Program Files\deno\deno.exe"),
+                ]
+            elif name == "bun":
+                search_paths = [
+                    Path(os.environ.get("USERPROFILE", "")) / ".bun" / "bin" / "bun.exe",
+                ]
+            elif name == "quickjs":
+                search_paths = [
+                    Path(r"C:\Program Files\quickjs\qjs.exe"),
+                ]
+
+            try:
+                search_paths.append(get_local_bin_dir() / f"{name}.exe")
+            except Exception:
+                pass
+
+            for sp in search_paths:
+                if sp and sp.is_file():
+                    executable = str(sp)
+                    break
+
         if executable:
-            runtimes[name] = {"path": executable}
+            runtimes[name] = {"path": str(executable)}
+            try:
+                _ensure_in_path(Path(executable).parent)
+            except Exception:
+                pass
+        else:
+            runtimes[name] = {}
+
     return runtimes
 
 
@@ -141,6 +187,8 @@ class YTDLPLogger:
         "unable to extract shared data",
         "unable to extract additional data",
         "main webpage is locked behind the login page",
+        "no supported javascript runtime could be found",
+        "youtube extraction without a js runtime has been deprecated",
     )
 
     def __init__(self, config: AppConfig) -> None:

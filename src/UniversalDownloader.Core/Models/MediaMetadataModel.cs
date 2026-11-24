@@ -48,6 +48,12 @@ public record PlaylistEntryModel
     [JsonPropertyName("view_count")]
     public long? ViewCount { get; init; }
 
+    [JsonPropertyName("filesize")]
+    public long? Filesize { get; init; }
+
+    [JsonPropertyName("filesize_approx")]
+    public long? FilesizeApprox { get; init; }
+
     [JsonPropertyName("qualities")]
     public List<string> Qualities { get; init; } = new();
 
@@ -97,6 +103,12 @@ public record MediaMetadataModel
 
     [JsonPropertyName("view_count")]
     public long? ViewCount { get; init; }
+
+    [JsonPropertyName("filesize")]
+    public long? Filesize { get; init; }
+
+    [JsonPropertyName("filesize_approx")]
+    public long? FilesizeApprox { get; init; }
 
     [JsonPropertyName("description")]
     public string? Description { get; init; }

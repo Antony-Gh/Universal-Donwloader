@@ -49,6 +49,7 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _cts;
     private CancellationTokenSource? _metadataCts;
     private string? _lastInspectedMetadataUrl;
+    private MediaMetadataModel? _currentMetadata;
     private string? _currentProfileId;
     private string? _currentProfileBio;
     private List<ProfileInfoChipViewModel> _currentProfileChips = new();
@@ -82,9 +83,11 @@ public partial class MainWindow : Window
 
         QualityComboBox.ItemsSource = new List<string> { "Best Available (Max)", "1080p Full HD", "720p HD", "480p SD", "Audio Only (MP3)" };
         QualityComboBox.SelectedIndex = 0;
+        QualityComboBox.SelectionChanged += (s, e) => UpdateEstimatedDownloadSize();
 
         CodecComboBox.ItemsSource = new List<string> { "Default (Auto)", "H.264 / AVC1 (Universal)", "VP9 (High Quality)", "AV1 (Ultra Compressed)" };
         CodecComboBox.SelectedIndex = 0;
+        CodecComboBox.SelectionChanged += (s, e) => UpdateEstimatedDownloadSize();
 
         AppVersionBadge.Text = $"v{UpdateChecker.GetCurrentVersion()}";
         LoadUserSettings();
@@ -694,6 +697,7 @@ public partial class MainWindow : Window
         QualityHeader.Text = T("Quality");
         CodecHeader.Text = T("Codec");
         FragmentsHeader.Text = T("Fragments");
+        EstimatedSizeHeader.Text = T("EstimatedSize");
         SaveDirHeader.Text = T("SaveDirectory");
         BrowseDirText.Text = T("Browse");
         OpenDirText.Text = T("Open");
@@ -2029,6 +2033,11 @@ public partial class MainWindow : Window
                     }
                 }
 
+                if (!string.IsNullOrWhiteSpace(inspection.Thumbnail) && ThumbnailImage.Source == null)
+                {
+                    _ = LoadThumbnailAsync(inspection.Thumbnail, previewToken);
+                }
+
                 var profileInfo = inspection.ProfileInfo ?? new List<ProfileInfoItemModel>();
                 if (isImageList || !string.IsNullOrWhiteSpace(inspection.ProfileId) || profileInfo.Count > 0 || inspection.ProfileLocked)
                 {
@@ -2047,6 +2056,30 @@ public partial class MainWindow : Window
                 {
                     SingleVideoQualitiesItems.ItemsSource = syncedQualities;
                     SingleVideoQualitiesPanel.IsVisible = true;
+                }
+
+                if (_currentMetadata == null && !string.IsNullOrWhiteSpace(inspection.Title))
+                {
+                    double? parsedSec = null;
+                    if (!string.IsNullOrWhiteSpace(inspection.DurationFormatted))
+                    {
+                        var parts = inspection.DurationFormatted.Split(':');
+                        if (parts.Length == 2 && double.TryParse(parts[0], out var m) && double.TryParse(parts[1], out var s))
+                            parsedSec = m * 60 + s;
+                        else if (parts.Length == 3 && double.TryParse(parts[0], out var h) && double.TryParse(parts[1], out var m2) && double.TryParse(parts[2], out var s2))
+                            parsedSec = h * 3600 + m2 * 60 + s2;
+                    }
+
+                    _currentMetadata = new MediaMetadataModel
+                    {
+                        Title = inspection.Title,
+                        Uploader = inspection.Uploader ?? "",
+                        Thumbnail = inspection.Thumbnail,
+                        Duration = parsedSec,
+                        DurationString = inspection.DurationFormatted,
+                        Qualities = syncedQualities
+                    };
+                    UpdateEstimatedDownloadSize();
                 }
             }
 
@@ -2259,6 +2292,8 @@ public partial class MainWindow : Window
         var rawUrl = UrlTextBox.Text?.Trim()?.Trim('"', '\'');
         if (string.IsNullOrWhiteSpace(rawUrl))
         {
+            _currentMetadata = null;
+            UpdateEstimatedDownloadSize();
             ClearPlaylistCards();
             MetadataCard.IsVisible = false;
             DownloadOptionsCard.IsVisible = false;
@@ -2419,12 +2454,16 @@ public partial class MainWindow : Window
             var entries = meta?.Entries ?? new List<PlaylistEntryModel>();
             if (meta != null && meta.IsPlaylist && entries.Count > 0)
             {
+                _currentMetadata = meta;
+                UpdateEstimatedDownloadSize();
                 DownloadOptionsCard.IsVisible = true;
                 DisplayPlaylistCards(meta, uri, cookiesBrowser, cookiesFile);
                 GlobalStatusText.Text = $"Loaded playlist ({entries.Count} videos): {meta.Title}";
             }
             else if (meta != null && !string.IsNullOrWhiteSpace(meta.Title))
             {
+                _currentMetadata = meta;
+                UpdateEstimatedDownloadSize();
                 var profileInfo = meta.ProfileInfo ?? new List<ProfileInfoItemModel>();
                 var qualities = meta.Qualities ?? new List<string>();
                 var codecs = meta.Codecs ?? new List<string>();
@@ -2486,6 +2525,8 @@ public partial class MainWindow : Window
             }
             else
             {
+                _currentMetadata = null;
+                UpdateEstimatedDownloadSize();
                 MetadataLoadingText.IsVisible = false;
                 MetadataHeaderSpinner.IsVisible = false;
                 ThumbnailSpinner.IsVisible = false;
@@ -2555,6 +2596,107 @@ public partial class MainWindow : Window
         }
     }
 
+    private void UpdateEstimatedDownloadSize()
+    {
+        if (_currentMetadata == null)
+        {
+            EstimatedSizeTextBlock.Text = "—";
+            PlaylistSizeBadge.IsVisible = false;
+            return;
+        }
+
+        var qualityStr = QualityComboBox.SelectedItem?.ToString() ?? "Best";
+        long bytesPerSec = GetEstimatedBitrateBytesPerSecond(qualityStr);
+
+        if (_currentMetadata.IsPlaylist && _currentMetadata.Entries?.Count > 0)
+        {
+            long totalBytes = 0;
+            bool anyCalculated = false;
+            foreach (var entry in _currentMetadata.Entries)
+            {
+                if (entry.Filesize.HasValue && entry.Filesize.Value > 0)
+                {
+                    totalBytes += entry.Filesize.Value;
+                    anyCalculated = true;
+                }
+                else if (entry.FilesizeApprox.HasValue && entry.FilesizeApprox.Value > 0)
+                {
+                    totalBytes += entry.FilesizeApprox.Value;
+                    anyCalculated = true;
+                }
+                else if (entry.Duration.HasValue && entry.Duration.Value > 0)
+                {
+                    totalBytes += (long)entry.Duration.Value * bytesPerSec;
+                    anyCalculated = true;
+                }
+                else
+                {
+                    totalBytes += 210L * bytesPerSec; // Fallback ~3.5 min
+                    anyCalculated = true;
+                }
+            }
+
+            if (anyCalculated && totalBytes > 0)
+            {
+                var formatted = $"~ {PlatformUtils.FormatBytes(totalBytes)}";
+                PlaylistSizeBadgeText.Text = formatted;
+                PlaylistSizeBadge.IsVisible = true;
+                EstimatedSizeTextBlock.Text = $"{formatted} ({_currentMetadata.Entries.Count} items)";
+            }
+            else
+            {
+                PlaylistSizeBadge.IsVisible = false;
+                EstimatedSizeTextBlock.Text = "—";
+            }
+        }
+        else
+        {
+            PlaylistSizeBadge.IsVisible = false;
+
+            if (qualityStr.Contains("Audio", StringComparison.OrdinalIgnoreCase))
+            {
+                if (_currentMetadata.Duration.HasValue && _currentMetadata.Duration.Value > 0)
+                {
+                    long audioBytes = (long)_currentMetadata.Duration.Value * 24_000L;
+                    EstimatedSizeTextBlock.Text = $"~ {PlatformUtils.FormatBytes(audioBytes)}";
+                    return;
+                }
+            }
+
+            if (_currentMetadata.Filesize.HasValue && _currentMetadata.Filesize.Value > 0)
+            {
+                EstimatedSizeTextBlock.Text = PlatformUtils.FormatBytes(_currentMetadata.Filesize.Value);
+            }
+            else if (_currentMetadata.FilesizeApprox.HasValue && _currentMetadata.FilesizeApprox.Value > 0)
+            {
+                EstimatedSizeTextBlock.Text = $"~ {PlatformUtils.FormatBytes(_currentMetadata.FilesizeApprox.Value)}";
+            }
+            else if (_currentMetadata.Duration.HasValue && _currentMetadata.Duration.Value > 0)
+            {
+                long estBytes = (long)_currentMetadata.Duration.Value * bytesPerSec;
+                EstimatedSizeTextBlock.Text = $"~ {PlatformUtils.FormatBytes(estBytes)}";
+            }
+            else
+            {
+                EstimatedSizeTextBlock.Text = "—";
+            }
+        }
+    }
+
+    private static long GetEstimatedBitrateBytesPerSecond(string quality)
+    {
+        var q = quality.ToLowerInvariant();
+        if (q.Contains("audio") || q.Contains("mp3")) return 24_000L;
+        if (q.Contains("4320") || q.Contains("8k")) return 5_000_000L;
+        if (q.Contains("2160") || q.Contains("4k")) return 2_500_000L;
+        if (q.Contains("1440") || q.Contains("2k")) return 1_250_000L;
+        if (q.Contains("1080")) return 562_500L;
+        if (q.Contains("720")) return 275_000L;
+        if (q.Contains("480")) return 137_500L;
+        if (q.Contains("360")) return 75_000L;
+        return 562_500L;
+    }
+
     private async Task LoadThumbnailAsync(string thumbnailUrl, CancellationToken token)
     {
         if (string.IsNullOrWhiteSpace(thumbnailUrl))
@@ -2563,7 +2705,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        thumbnailUrl = System.Net.WebUtility.HtmlDecode(thumbnailUrl).Trim();
+        thumbnailUrl = System.Net.WebUtility.HtmlDecode(thumbnailUrl).Trim().Replace("&amp;", "&");
 
         // 1. Try direct fetch
         try
@@ -2813,6 +2955,7 @@ public partial class MainWindow : Window
         _playlistQualityCts?.Dispose();
         _playlistQualityCts = null;
         _playlistCards.Clear();
+        PlaylistSizeBadge.IsVisible = false;
         PlaylistCardsPanel.IsVisible = false;
         PlaylistScanSpinner.IsVisible = false;
         PlaylistScanStatusLabel.Text = string.Empty;
@@ -2821,6 +2964,8 @@ public partial class MainWindow : Window
 
     private void DisplayPlaylistCards(MediaMetadataModel meta, Uri uri, string? cookiesBrowser, string? cookiesFile)
     {
+        _currentMetadata = meta;
+        UpdateEstimatedDownloadSize();
         MetadataCard.IsVisible = false;
         _playlistCards.Clear();
 
