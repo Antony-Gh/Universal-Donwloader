@@ -130,4 +130,9 @@ chrome.runtime.onMessage.addListener((req, sender, sendResponse) => {
     sendResponse({ ok: true });
     return true;
   }
+  if (req && req.action === "download_media" && req.url) {
+    dispatchDownload(req.url, Boolean(req.audio_only), sender && sender.tab ? sender.tab.id : undefined);
+    sendResponse({ ok: true });
+    return true;
+  }
 });

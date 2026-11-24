@@ -21,13 +21,16 @@ def test_extension_manifest_v3_structure() -> None:
     assert "activeTab" in manifest["permissions"]
     assert "scripting" in manifest["permissions"]
 
-    # Service worker and popup files exist
+    # Service worker, popup, and content script files exist
     bg_script = EXT_DIR / manifest["background"]["service_worker"]
     popup_html = EXT_DIR / manifest["action"]["default_popup"]
     popup_js = EXT_DIR / "popup.js"
+    content_js = EXT_DIR / "content.js"
     assert bg_script.is_file()
     assert popup_html.is_file()
     assert popup_js.is_file()
+    assert content_js.is_file()
+    assert "content_scripts" in manifest
 
     # Firefox gecko extension ID matches DEFAULT_FIREFOX_EXTENSIONS in native_host.py
     gecko_id = manifest["browser_specific_settings"]["gecko"]["id"]
