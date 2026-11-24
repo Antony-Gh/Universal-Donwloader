@@ -596,6 +596,27 @@ RunTest("HuggingFaceClient parses repo IDs and extracts GGUF quantizations", () 
     AssertTrue(dlUrl.Contains("/resolve/main/"), "dlUrl contains resolve path");
 });
 
+RunTest("SiteGrabber evaluates scope rules and parses file extensions", () =>
+{
+    var baseUri = new Uri("https://example.com/blog/");
+    var sameHostUri = new Uri("https://example.com/downloads/manual.pdf");
+    var subPathUri = new Uri("https://example.com/blog/posts/photo.jpg");
+    var diffHostUri = new Uri("https://cdn.example.com/file.zip");
+
+    AssertTrue(SiteGrabber.IsWithinScope(baseUri, sameHostUri, GrabberScope.SameHost), "SameHost scope matches same host");
+    AssertTrue(SiteGrabber.IsWithinScope(baseUri, diffHostUri, GrabberScope.SameDomain), "SameDomain scope matches subdomains");
+    AssertTrue(!SiteGrabber.IsWithinScope(baseUri, sameHostUri, GrabberScope.SubPath), "SubPath rejects outside subpath");
+    AssertTrue(SiteGrabber.IsWithinScope(baseUri, subPathUri, GrabberScope.SubPath), "SubPath accepts within subpath");
+
+    var file = new GrabbedFile
+    {
+        Url = "https://example.com/files/release-v2.0.tar.gz",
+        SourcePageUrl = "https://example.com/downloads"
+    };
+    AssertEqual("release-v2.0.tar.gz", file.FileName);
+    AssertEqual("gz", file.Extension);
+});
+
 
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;
