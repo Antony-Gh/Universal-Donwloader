@@ -517,6 +517,30 @@ RunTest("RemoteZipEntry models file hierarchy and format sizes", () =>
     AssertEqual(true, dirEntry.IsDirectory);
 });
 
+RunTest("BatchPatternExpander expands numeric and alphabetic ranges correctly", () =>
+{
+    var numericPattern = "https://example.com/item_[01-03].mp4";
+    AssertTrue(BatchPatternExpander.HasPattern(numericPattern), "HasPattern true for numeric range");
+    var expandedNum = BatchPatternExpander.ExpandPattern(numericPattern);
+    AssertEqual(3, expandedNum.Count);
+    AssertEqual("https://example.com/item_01.mp4", expandedNum[0]);
+    AssertEqual("https://example.com/item_02.mp4", expandedNum[1]);
+    AssertEqual("https://example.com/item_03.mp4", expandedNum[2]);
+
+    var alphaPattern = "https://example.com/doc_[a-c].pdf";
+    var expandedAlpha = BatchPatternExpander.ExpandPattern(alphaPattern);
+    AssertEqual(3, expandedAlpha.Count);
+    AssertEqual("https://example.com/doc_a.pdf", expandedAlpha[0]);
+    AssertEqual("https://example.com/doc_b.pdf", expandedAlpha[1]);
+    AssertEqual("https://example.com/doc_c.pdf", expandedAlpha[2]);
+
+    var multiPattern = "https://example.com/s[1-2]e[01-02].mkv";
+    var expandedMulti = BatchPatternExpander.ExpandPattern(multiPattern);
+    AssertEqual(4, expandedMulti.Count);
+    AssertEqual("https://example.com/s1e01.mkv", expandedMulti[0]);
+    AssertEqual("https://example.com/s2e02.mkv", expandedMulti[3]);
+});
+
 
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;

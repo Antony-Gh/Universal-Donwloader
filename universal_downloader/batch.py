@@ -5,6 +5,7 @@ from __future__ import annotations
 import concurrent.futures
 import logging
 import random
+import re
 import threading
 import time
 from pathlib import Path
@@ -35,9 +36,69 @@ def read_batch_file(path: Path) -> list[str]:
         value = line.strip()
         if not value or value.startswith("#"):
             continue
-        urls.append(value)
+        # Also expand pattern if the line contains bracket expressions like [01-10]
+        expanded = expand_url_pattern(value)
+        urls.extend(expanded)
 
     return urls
+
+
+PATTERN_REGEX = re.compile(r"\[(?:(\d+)-(\d+)|([a-zA-Z])-([a-zA-Z]))\]")
+
+
+def expand_url_pattern(pattern: str, max_items: int = 2000) -> list[str]:
+    """Expand numeric [001-050] and alphabetic [a-z] bracket ranges in URL strings."""
+    template = pattern.strip()
+    matches = list(PATTERN_REGEX.finditer(template))
+    if not matches:
+        return [template]
+
+    results = [template]
+    for match in matches:
+        opts: list[str] = []
+        if match.group(1) is not None and match.group(2) is not None:
+            s_str, e_str = match.group(1), match.group(2)
+            start, end = int(s_str), int(e_str)
+            width = max(len(s_str), len(e_str))
+            pad = s_str.startswith("0") or e_str.startswith("0")
+            step = 1 if start <= end else -1
+
+            cur = start
+            while True:
+                token = f"{cur:0{width}d}" if pad else str(cur)
+                opts.append(token)
+                if cur == end:
+                    break
+                cur += step
+        elif match.group(3) is not None and match.group(4) is not None:
+            s_char, e_char = match.group(3), match.group(4)
+            start, end = ord(s_char), ord(e_char)
+            step = 1 if start <= end else -1
+            cur = start
+            while True:
+                opts.append(chr(cur))
+                if cur == end:
+                    break
+                cur += step
+
+        if not opts:
+            continue
+
+        new_results = []
+        token_str = match.group(0)
+        for cur_url in results:
+            idx = cur_url.find(token_str)
+            if idx >= 0:
+                for opt in opts:
+                    if len(new_results) >= max_items:
+                        raise ValueError(f"Expanded pattern exceeds maximum limit of {max_items} URLs.")
+                    new_results.append(cur_url[:idx] + opt + cur_url[idx + len(token_str):])
+            else:
+                new_results.append(cur_url)
+
+        results = new_results
+
+    return results
 
 
 def run_batch(
