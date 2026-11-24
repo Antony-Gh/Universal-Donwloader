@@ -30,6 +30,7 @@ public class UserSettings
     public int SpeedLimitIndex { get; set; } = 0;
     public bool UseAria2 { get; set; } = false;
     public PostCompletionAction PostCompletionAction { get; set; } = PostCompletionAction.None;
+    public bool AutoScanDownloads { get; set; } = false;
 
     public static string SettingsFilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),

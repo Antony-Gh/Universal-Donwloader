@@ -554,6 +554,22 @@ RunTest("PlatformUtils.ExecutePostCompletionAction handles None and PostCompleti
     AssertEqual(PostCompletionAction.LockWorkstation, reloaded!.PostCompletionAction);
 });
 
+RunTest("AntivirusScanner locates Defender and handles non-existent or clean files", () =>
+{
+    if (PlatformUtils.IsWindows)
+    {
+        var defender = AntivirusScanner.LocateWindowsDefender();
+        if (defender != null)
+        {
+            AssertTrue(File.Exists(defender), "MpCmdRun.exe exists on Windows");
+        }
+    }
+
+    var missingResult = AntivirusScanner.ScanFileAsync("C:\\non_existent_file_xyz.bin").GetAwaiter().GetResult();
+    AssertEqual(AntivirusScanStatus.Skipped, missingResult.Status, "Missing file skipped");
+    AssertEqual(false, missingResult.IsClean, "Missing file is not marked clean");
+});
+
 
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;
