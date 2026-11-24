@@ -499,6 +499,24 @@ RunTest("SponsorBlockClient.GetHashPrefix hashes correctly and DownloadOptions b
     AssertTrue(args.Contains("--sponsorblock-mark") && args.Contains("sponsor,intro"), "BuildCliArguments includes --sponsorblock-mark");
 });
 
+RunTest("RemoteZipEntry models file hierarchy and format sizes", () =>
+{
+    var entry = new RemoteZipEntry
+    {
+        Path = "subfolder/archive_file.tar.gz",
+        UncompressedSize = 104857600, // 100 MB
+        CompressedSize = 52428800,   // 50 MB
+        CompressionMethod = 8,
+        Crc32 = 0x12345678,
+    };
+    AssertEqual("archive_file.tar.gz", entry.Name);
+    AssertEqual(false, entry.IsDirectory);
+    AssertTrue(entry.SizeFormatted.Contains("100"), "Formatted size contains 100");
+
+    var dirEntry = new RemoteZipEntry { Path = "subfolder/assets/" };
+    AssertEqual(true, dirEntry.IsDirectory);
+});
+
 
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;
