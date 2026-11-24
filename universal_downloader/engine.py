@@ -107,17 +107,27 @@ class DownloadEngine:
                 return str(routed_base / tmpl)
             return tmpl
 
+        sec_suffix = ""
+        sec_spec = getattr(self.config, "section", None) or getattr(self.config, "download_sections", None)
+        if sec_spec:
+            try:
+                from universal_downloader.section import VideoSection
+                sec = VideoSection.parse(sec_spec)
+                sec_suffix = sec.file_suffix()
+            except Exception:
+                pass
+
         if target.content_type == ContentType.PLAYLIST:
-            return str(routed_base / "%(playlist_title)s" / "%(playlist_index)02d - %(title).150B [%(id)s].%(ext)s")
+            return str(routed_base / "%(playlist_title)s" / f"%(playlist_index)02d - %(title).150B{sec_suffix} [%(id)s].%(ext)s")
 
         if self.config.audio_only:
             if organize == "uploader":
-                return str(routed_base / "%(title).150B.%(ext)s")
-            return str(routed_base / "%(uploader)s - %(title).150B.%(ext)s")
+                return str(routed_base / f"%(title).150B{sec_suffix}.%(ext)s")
+            return str(routed_base / f"%(uploader)s - %(title).150B{sec_suffix}.%(ext)s")
 
         if organize == "uploader":
-            return str(routed_base / "%(title).150B [%(id)s].%(ext)s")
-        return str(routed_base / "%(uploader)s - %(title).150B [%(id)s].%(ext)s")
+            return str(routed_base / f"%(title).150B{sec_suffix} [%(id)s].%(ext)s")
+        return str(routed_base / f"%(uploader)s - %(title).150B{sec_suffix} [%(id)s].%(ext)s")
 
     def inspect(
         self,

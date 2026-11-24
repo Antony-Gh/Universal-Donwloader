@@ -654,6 +654,32 @@ RunTest("AntiHtmlGuard identifies binary file extensions and detects HTML/challe
     }
 });
 
+RunTest("VideoSection parses clock strings, generates compact time and file suffixes", () =>
+{
+    AssertEqual(83.0, VideoSection.ParseTime("1:23"));
+    AssertEqual(3723.0, VideoSection.ParseTime("01:02:03"));
+    AssertEqual("1m23s", VideoSection.CompactTime(83));
+    AssertEqual("1h02m03s", VideoSection.CompactTime(3723));
+
+    var sec = VideoSection.Parse("1:23-2:45");
+    AssertEqual(83.0, sec.Start);
+    AssertEqual(165.0, sec.End);
+    AssertEqual(" (1m23s–2m45s)", sec.FileSuffix());
+    AssertEqual("*83-165", sec.ToYtDlpArg());
+
+    var secFrom = VideoSection.Parse("00:05:00-");
+    AssertEqual(300.0, secFrom.Start);
+    AssertTrue(secFrom.End == null, "End is null");
+    AssertEqual(" (from 5m00s)", secFrom.FileSuffix());
+    AssertEqual("*300-", secFrom.ToYtDlpArg());
+
+    var opts = new DownloadOptions { Section = "1:23-2:45" };
+    AssertEqual("1:23-2:45", opts.DownloadSections);
+    var args = opts.BuildCliArguments();
+    AssertTrue(args.Contains("--download-sections"), "Arguments contain --download-sections");
+    AssertTrue(args.Contains("1:23-2:45"), "Arguments contain 1:23-2:45");
+});
+
 
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;

@@ -263,8 +263,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     post_group.add_argument(
         "--download-sections",
+        "--section",
+        "--clip",
+        dest="download_sections",
         metavar="RANGE",
-        help="Download specific time range (e.g. '*00:01:30-00:03:00' or '90-180').",
+        help="Download specific time range or clip (e.g. '1:23-2:45', '*00:01:30-00:03:00' or '90-180').",
     )
     post_group.add_argument(
         "--start-time",

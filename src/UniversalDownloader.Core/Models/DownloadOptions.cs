@@ -29,6 +29,7 @@ public class DownloadOptions
     public bool WriteChecksum { get; set; }
 
     public string? DownloadSections { get; set; }
+    public string? Section { get => DownloadSections; set => DownloadSections = value; }
     public string? StartTime { get; set; }
     public string? EndTime { get; set; }
     public string? RecordDuration { get; set; }
