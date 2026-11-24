@@ -535,6 +535,13 @@ class DownloadEngine:
                 info_dict["sha256"] = digest
                 downloaded_info["sha256"] = digest
 
+            if getattr(self.config, "shrink_to", None):
+                try:
+                    from universal_downloader.shrink import shrink_media
+                    path = shrink_media(path, self.config.shrink_to)
+                except Exception as exc:
+                    LOGGER.warning("Media shrink failed: %s", exc)
+
             unique_files.append(path)
 
             if self.config.write_metadata:

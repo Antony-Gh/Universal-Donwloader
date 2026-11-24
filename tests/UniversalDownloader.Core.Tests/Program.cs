@@ -680,6 +680,33 @@ RunTest("VideoSection parses clock strings, generates compact time and file suff
     AssertTrue(args.Contains("1:23-2:45"), "Arguments contain 1:23-2:45");
 });
 
+RunTest("MediaShrinker parses presets and computes bitrate budgets and FFmpeg arguments", () =>
+{
+    AssertEqual(25L * 1024 * 1024, MediaShrinker.ParseTargetSize("discord"));
+    AssertEqual(16L * 1024 * 1024, MediaShrinker.ParseTargetSize("whatsapp"));
+    AssertEqual(10L * 1024 * 1024, MediaShrinker.ParseTargetSize("10M"));
+
+    var alreadySmall = MediaShrinker.CalculatePlan(5000, 10.0, 10L * 1024 * 1024);
+    AssertEqual(ShrinkVerdict.AlreadySmall, alreadySmall.Verdict);
+
+    var tooLong = MediaShrinker.CalculatePlan(30L * 1024 * 1024, 7200.0, 10L * 1024 * 1024);
+    AssertEqual(ShrinkVerdict.TooLong, tooLong.Verdict);
+
+    var planOk = MediaShrinker.CalculatePlan(50L * 1024 * 1024, 60.0, 25L * 1024 * 1024);
+    AssertEqual(ShrinkVerdict.Ok, planOk.Verdict);
+    AssertEqual(ShrinkGrade.Good, planOk.Grade);
+    AssertTrue(planOk.VideoKbps.HasValue && planOk.VideoKbps.Value > 1500, "Video bitrate > 1500 kbps");
+
+    var ffmpegArgs = MediaShrinker.BuildFfmpegArguments("input.mp4", "output.mp4", planOk);
+    AssertTrue(ffmpegArgs.Contains("libx264"), "FFmpeg args specify libx264");
+    AssertTrue(ffmpegArgs.Contains("-b:v"), "FFmpeg args specify -b:v");
+
+    var opts = new DownloadOptions { ShrinkTo = "discord" };
+    var cliArgs = opts.BuildCliArguments();
+    AssertTrue(cliArgs.Contains("--shrink-to"), "CLI args include --shrink-to");
+    AssertTrue(cliArgs.Contains("discord"), "CLI args include discord");
+});
+
 
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;

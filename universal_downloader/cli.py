@@ -318,6 +318,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Convert video (local file or downloaded) to high-quality animated GIF.",
     )
     post_group.add_argument(
+        "--shrink-to",
+        metavar="TARGET",
+        help="Compress/shrink media to fit target byte limit (e.g. '25M', '10MB', '16M', 'discord', 'whatsapp').",
+    )
+    post_group.add_argument(
         "--gif-fps",
         type=int,
         default=15,

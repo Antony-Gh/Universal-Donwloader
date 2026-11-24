@@ -30,6 +30,7 @@ public class DownloadOptions
 
     public string? DownloadSections { get; set; }
     public string? Section { get => DownloadSections; set => DownloadSections = value; }
+    public string? ShrinkTo { get; set; }
     public string? StartTime { get; set; }
     public string? EndTime { get; set; }
     public string? RecordDuration { get; set; }
@@ -151,6 +152,12 @@ public class DownloadOptions
         {
             args.Add("--download-sections");
             args.Add(DownloadSections);
+        }
+
+        if (!string.IsNullOrWhiteSpace(ShrinkTo))
+        {
+            args.Add("--shrink-to");
+            args.Add(ShrinkTo);
         }
 
         if (!string.IsNullOrWhiteSpace(StartTime))
