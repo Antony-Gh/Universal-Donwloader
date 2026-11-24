@@ -541,6 +541,19 @@ RunTest("BatchPatternExpander expands numeric and alphabetic ranges correctly", 
     AssertEqual("https://example.com/s2e02.mkv", expandedMulti[3]);
 });
 
+RunTest("PlatformUtils.ExecutePostCompletionAction handles None and PostCompletionAction enum serialization", () =>
+{
+    AssertTrue(PlatformUtils.ExecutePostCompletionAction(PostCompletionAction.None), "None action returns true");
+    var settings = new UserSettings
+    {
+        PostCompletionAction = PostCompletionAction.LockWorkstation
+    };
+    var json = JsonSerializer.Serialize(settings, DownloaderJsonContext.Default.UserSettings);
+    AssertTrue(json.Contains("LockWorkstation") || json.Contains("2"), "json includes PostCompletionAction");
+    var reloaded = JsonSerializer.Deserialize(json, DownloaderJsonContext.Default.UserSettings);
+    AssertEqual(PostCompletionAction.LockWorkstation, reloaded!.PostCompletionAction);
+});
+
 
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;

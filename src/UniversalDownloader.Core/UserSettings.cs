@@ -29,6 +29,7 @@ public class UserSettings
     public string ThemePreset { get; set; } = "default";
     public int SpeedLimitIndex { get; set; } = 0;
     public bool UseAria2 { get; set; } = false;
+    public PostCompletionAction PostCompletionAction { get; set; } = PostCompletionAction.None;
 
     public static string SettingsFilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),

@@ -679,4 +679,130 @@ public static class PlatformUtils
             return false;
         }
     }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool LockWorkStation();
+
+    [DllImport("PowrProf.dll", SetLastError = true)]
+    private static extern bool SetSuspendState(bool hibernate, bool forceCritical, bool disableWakeEvent);
+
+    /// <summary>
+    /// Locks the current user's desktop session.
+    /// </summary>
+    public static bool LockScreen()
+    {
+        try
+        {
+            if (IsWindows) return LockWorkStation();
+            if (IsMacOS)
+            {
+                Process.Start("/System/Library/CoreServices/Menu Extras/User.menu/Contents/Resources/CGSession", "-suspend");
+                return true;
+            }
+            if (IsLinux)
+            {
+                Process.Start("xdg-screensaver", "lock");
+                return true;
+            }
+        }
+        catch { }
+        return false;
+    }
+
+    /// <summary>
+    /// Suspends system into standby/sleep mode.
+    /// </summary>
+    public static bool SleepSystem()
+    {
+        try
+        {
+            if (IsWindows) return SetSuspendState(false, true, false);
+            if (IsMacOS)
+            {
+                Process.Start("pmset", "sleepnow");
+                return true;
+            }
+            if (IsLinux)
+            {
+                Process.Start("systemctl", "suspend");
+                return true;
+            }
+        }
+        catch { }
+        return false;
+    }
+
+    /// <summary>
+    /// Hibernates the system to disk.
+    /// </summary>
+    public static bool HibernateSystem()
+    {
+        try
+        {
+            if (IsWindows) return SetSuspendState(true, true, false);
+            if (IsLinux)
+            {
+                Process.Start("systemctl", "hibernate");
+                return true;
+            }
+        }
+        catch { }
+        return false;
+    }
+
+    /// <summary>
+    /// Schedules or executes system shutdown.
+    /// </summary>
+    public static bool ShutdownSystem(int countdownSeconds = 60)
+    {
+        try
+        {
+            if (IsWindows)
+            {
+                Process.Start(new ProcessStartInfo("shutdown", $"/s /t {countdownSeconds} /c \"Universal Downloader completed queue.\"")
+                {
+                    CreateNoWindow = true,
+                    UseShellExecute = false
+                });
+                return true;
+            }
+            if (IsMacOS)
+            {
+                Process.Start("osascript", "-e \"tell application \\\"System Events\\\" to shut down\"");
+                return true;
+            }
+            if (IsLinux)
+            {
+                Process.Start("shutdown", "-h +1");
+                return true;
+            }
+        }
+        catch { }
+        return false;
+    }
+
+    /// <summary>
+    /// Executes a post-download power or session action.
+    /// </summary>
+    public static bool ExecutePostCompletionAction(PostCompletionAction action)
+    {
+        return action switch
+        {
+            PostCompletionAction.LockWorkstation => LockScreen(),
+            PostCompletionAction.Sleep => SleepSystem(),
+            PostCompletionAction.Hibernate => HibernateSystem(),
+            PostCompletionAction.Shutdown => ShutdownSystem(),
+            _ => true
+        };
+    }
+}
+
+public enum PostCompletionAction
+{
+    None = 0,
+    ExitApp = 1,
+    LockWorkstation = 2,
+    Sleep = 3,
+    Hibernate = 4,
+    Shutdown = 5
 }

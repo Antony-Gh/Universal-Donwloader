@@ -142,3 +142,60 @@ def wait_until_schedule(
         sleep_chunk = min(secs, poll_interval)
         time_mod.sleep(sleep_chunk)
         secs = seconds_until_schedule(target_time_str)
+
+
+def execute_power_action(action: str) -> bool:
+    """Execute a post-completion power action (lock, sleep, hibernate, shutdown)."""
+    clean_action = (action or "").strip().lower()
+    os_name = platform.system().lower()
+
+    if clean_action in ("none", ""):
+        return True
+
+    logger.info("Executing post-completion action: %s", clean_action)
+
+    try:
+        if clean_action == "lock":
+            if os_name == "windows":
+                return bool(ctypes.windll.user32.LockWorkStation())
+            elif os_name == "darwin":
+                subprocess.Popen(["/System/Library/CoreServices/Menu Extras/User.menu/Contents/Resources/CGSession", "-suspend"])
+                return True
+            else:
+                subprocess.Popen(["xdg-screensaver", "lock"])
+                return True
+
+        elif clean_action == "sleep":
+            if os_name == "windows":
+                # SetSuspendState(0, 1, 0)
+                return bool(ctypes.windll.PowrProf.SetSuspendState(0, 1, 0))
+            elif os_name == "darwin":
+                subprocess.Popen(["pmset", "sleepnow"])
+                return True
+            else:
+                subprocess.Popen(["systemctl", "suspend"])
+                return True
+
+        elif clean_action == "hibernate":
+            if os_name == "windows":
+                # SetSuspendState(1, 1, 0)
+                return bool(ctypes.windll.PowrProf.SetSuspendState(1, 1, 0))
+            else:
+                subprocess.Popen(["systemctl", "hibernate"])
+                return True
+
+        elif clean_action == "shutdown":
+            if os_name == "windows":
+                subprocess.Popen(["shutdown", "/s", "/t", "60", "/c", "Universal Downloader completed queue."])
+                return True
+            elif os_name == "darwin":
+                subprocess.Popen(["osascript", "-e", 'tell application "System Events" to shut down'])
+                return True
+            else:
+                subprocess.Popen(["shutdown", "-h", "+1"])
+                return True
+
+        return False
+    except Exception as exc:
+        logger.warning("Failed to execute power action '%s': %s", clean_action, exc)
+        return False

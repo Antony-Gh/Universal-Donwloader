@@ -23,6 +23,7 @@ namespace UniversalDownloader.Core;
 [JsonSerializable(typeof(List<SubscriptionModel>))]
 [JsonSerializable(typeof(SubscriptionSyncResult))]
 [JsonSerializable(typeof(UserSettings))]
+[JsonSerializable(typeof(PostCompletionAction))]
 public partial class DownloaderJsonContext : JsonSerializerContext
 {
 }

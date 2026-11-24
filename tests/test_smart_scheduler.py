@@ -71,3 +71,12 @@ def test_check_smart_download_conditions_ac_connected():
     with patch("universal_downloader.smart_scheduler.get_power_status", return_value=mock_power):
         can_proceed, _ = check_smart_download_conditions(pause_on_battery=True)
         assert can_proceed is True
+
+
+def test_execute_power_action_none_and_safe():
+    from universal_downloader.smart_scheduler import execute_power_action
+
+    assert execute_power_action("none") is True
+    assert execute_power_action("") is True
+    # Unknown action returns False
+    assert execute_power_action("invalid_action") is False
