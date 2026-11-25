@@ -170,7 +170,7 @@
                                               ToolTip.Tip="Enter or paste any media URL, playlist, or public post from 1,000+ supported platforms (YouTube, TikTok, Instagram, Facebook, X/Twitter, SoundCloud, Vimeo, Reddit, Twitch, etc.)."/>
                                 </StackPanel>
                                 <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
-                                    <TextBox x:Name="UrlTextBox" Grid.Column="0" FlowDirection="LeftToRight" Watermark="Paste video/playlist URL or type a YouTube search query..." TextChanged="UrlTextBox_TextChanged"/>
+                                    <TextBox x:Name="UrlTextBox" Grid.Column="0" FlowDirection="LeftToRight" Watermark="Paste video/playlist URL, search query, or magnet link (magnet:?xt=...)..." TextChanged="UrlTextBox_TextChanged"/>
                                     <Button x:Name="PasteButton" Grid.Column="1" Margin="8,0,0,0" Padding="12,8" Click="PasteButton_Click">
                                         <StackPanel Orientation="Horizontal" Spacing="6">
                                             <PathIcon Data="{StaticResource PasteIcon}" Width="13" Height="13" Foreground="#94A3B8"/>

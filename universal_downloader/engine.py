@@ -388,6 +388,14 @@ class DownloadEngine:
             LOGGER.info("Applying refreshed download URL: %s -> %s", target.normalized_url, self.config.refresh_url)
             target.normalized_url = self.config.refresh_url
 
+        if target.platform == Platform.TORRENT or target.content_type == ContentType.TORRENT:
+            from universal_downloader.torrent import download_torrent
+            return download_torrent(
+                target.normalized_url,
+                self.config.output_dir,
+                limit_rate=self.config.limit_rate,
+            )
+
         if target.platform == Platform.WHATSAPP:
             raise UnsupportedPlatformError(
                 "WhatsApp is not implemented as a private-client downloader. "

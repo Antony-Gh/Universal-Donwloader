@@ -448,6 +448,17 @@ def detect_target(url: str, timeout: int = 30) -> DetectedTarget:
     cleaned_url, format_hint = parse_url_format_hint(url)
     target_url = cleaned_url if cleaned_url else url
 
+    from universal_downloader.torrent import is_torrent_target
+    if is_torrent_target(target_url):
+        return DetectedTarget(
+            original_url=url,
+            normalized_url=target_url.strip(),
+            platform=Platform.TORRENT,
+            content_type=ContentType.TORRENT,
+            is_profile_candidate=False,
+            format_hint=format_hint,
+        )
+
     normalized = normalize_url(target_url)
     platform = detect_platform(normalized)
 

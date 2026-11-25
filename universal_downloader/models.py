@@ -31,6 +31,7 @@ class Platform(Enum):
     BLUESKY = "bluesky"
     BANDCAMP = "bandcamp"
     LOOM = "loom"
+    TORRENT = "torrent"
     OTHER = "other"
     UNKNOWN = "unknown"
 
@@ -42,6 +43,7 @@ class ContentType(Enum):
     PLAYLIST = "playlist"
     PROFILE = "profile"
     POST = "post"
+    TORRENT = "torrent"
     UNKNOWN = "unknown"
 
 

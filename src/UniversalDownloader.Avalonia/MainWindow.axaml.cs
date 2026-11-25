@@ -2371,6 +2371,24 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (TorrentHelper.IsTorrentOrMagnet(rawUrl))
+        {
+            var torrentTitle = TorrentHelper.ExtractTorrentName(rawUrl);
+            SuggestionsCard.IsVisible = false;
+            DownloadOptionsCard.IsVisible = true;
+            MetadataCard.IsVisible = true;
+            MetadataLoadingText.IsVisible = false;
+            MetadataHeaderSpinner.IsVisible = false;
+            MetadataProgressBar.IsVisible = false;
+            ThumbnailSpinner.IsVisible = false;
+            VideoTitleLabel.Text = torrentTitle;
+            UploaderLabel.Text = "BitTorrent P2P Swarm";
+            PlatformBadge.Text = "TORRENT";
+            GlobalStatusText.Text = $"BitTorrent link recognized: {torrentTitle}";
+            _lastInspectedMetadataUrl = rawUrl;
+            return;
+        }
+
         // Validate HTTP / HTTPS URL
         if (!Uri.TryCreate(rawUrl, UriKind.Absolute, out var uri) ||
             (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))

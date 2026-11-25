@@ -39,7 +39,7 @@ public static class Localization
 
         // Download Tab
         ["MediaUrl"] = "Media URL",
-        ["UrlWatermark"] = "Paste video, audio, or playlist URL here...",
+        ["UrlWatermark"] = "Paste video, audio, playlist URL, or BitTorrent magnet link (magnet:?xt=...)...",
         ["Paste"] = "Paste",
         ["InspectStreams"] = "Inspect Streams",
         ["DownloadOptions"] = "Download Options",
@@ -207,7 +207,7 @@ public static class Localization
 
         // Download Tab
         ["MediaUrl"] = "رابط الفيديو أو القائمة",
-        ["UrlWatermark"] = "الصق رابط الفيديو أو الصوت أو قائمة التشغيل هنا...",
+        ["UrlWatermark"] = "الصق رابط الفيديو أو الصوت أو قائمة التشغيل أو رابط التورنت (magnet:?xt=...)...",
         ["Paste"] = "لصق",
         ["InspectStreams"] = "فحص الجودات",
         ["DownloadOptions"] = "خيارات التحميل",

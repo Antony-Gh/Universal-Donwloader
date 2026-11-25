@@ -919,6 +919,20 @@ RunTest("SpeedScheduleRule evaluates daytime and overnight peak windows and limi
     AssertTrue(nightRule.GetEffectiveRate(new TimeOnly(14, 0)) == null, "Off-peak rate is null/unlimited");
 });
 
+RunTest("TorrentHelper detects magnet URIs, extracts display name and BTIH hash", () =>
+{
+    var magnet = "magnet:?xt=urn:btih:d540fc48eb12f2833163eed6421d449dd7f58d77&dn=Ubuntu_24.04_Desktop";
+    AssertTrue(TorrentHelper.IsTorrentOrMagnet(magnet), "Magnet URI recognized");
+    AssertTrue(TorrentHelper.IsTorrentOrMagnet("https://releases.ubuntu.com/ubuntu.iso.torrent"), ".torrent URL recognized");
+    AssertTrue(!TorrentHelper.IsTorrentOrMagnet("https://youtube.com/watch?v=123"), "HTTP YouTube URL is not torrent");
+
+    var name = TorrentHelper.ExtractTorrentName(magnet);
+    AssertEqual("Ubuntu_24.04_Desktop", name);
+
+    var btih = TorrentHelper.ExtractBtih(magnet);
+    AssertEqual("d540fc48eb12f2833163eed6421d449dd7f58d77", btih);
+});
+
 
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;
