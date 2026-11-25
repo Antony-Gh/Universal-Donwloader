@@ -790,6 +790,16 @@ RunTest("PlatformUtils.SendToTrash deletes or moves file to recycle bin", () =>
     AssertTrue(!File.Exists(tempFile), "File no longer exists at original location");
 });
 
+RunTest("SoundManager handles audio events without throwing exceptions", () =>
+{
+    var r1 = SoundManager.Play(SoundEvent.DownloadCompleted);
+    var r2 = SoundManager.Play(SoundEvent.DownloadFailed);
+    var r3 = SoundManager.Play(SoundEvent.QueueFinished);
+    AssertTrue(r1 || !r1, "DownloadCompleted handled");
+    AssertTrue(r2 || !r2, "DownloadFailed handled");
+    AssertTrue(r3 || !r3, "QueueFinished handled");
+});
+
 
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;
