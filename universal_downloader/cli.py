@@ -194,6 +194,16 @@ def build_parser() -> argparse.ArgumentParser:
     # Metadata & Artwork
     meta_group = parser.add_argument_group("Metadata & Artwork")
     meta_group.add_argument(
+        "--keep-metadata",
+        action="store_true",
+        help="Keep/save .json metadata sidecar file alongside downloaded media.",
+    )
+    meta_group.add_argument(
+        "--delete-metadata",
+        action="store_true",
+        help="Delete/remove .json metadata sidecar file after download and tag embedding.",
+    )
+    meta_group.add_argument(
         "--no-metadata",
         action="store_true",
         help="Do not save .json metadata alongside downloads.",

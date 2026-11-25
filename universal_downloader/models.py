@@ -57,6 +57,8 @@ class AppConfig:
     audio_quality: str = "192k"
     normalize_audio: bool = False
     write_metadata: bool = True
+    keep_metadata: Optional[bool] = None
+    delete_metadata: bool = False
     embed_metadata: bool = False
     embed_thumbnail: bool = False
     write_subs: bool = False

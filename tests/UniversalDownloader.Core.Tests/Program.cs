@@ -800,6 +800,37 @@ RunTest("SoundManager handles audio events without throwing exceptions", () =>
     AssertTrue(r3 || !r3, "QueueFinished handled");
 });
 
+RunTest("DownloadOptions and UserSettings support KeepMetadata option", () =>
+{
+    var optsKeep = new DownloadOptions { KeepMetadata = true };
+    var argsKeep = optsKeep.BuildCliArguments();
+    AssertTrue(argsKeep.Contains("--keep-metadata"), "Contains --keep-metadata flag");
+    AssertTrue(!argsKeep.Contains("--delete-metadata"), "Does not contain --delete-metadata flag");
+
+    var optsDelete = new DownloadOptions { KeepMetadata = false };
+    var argsDelete = optsDelete.BuildCliArguments();
+    AssertTrue(argsDelete.Contains("--delete-metadata"), "Contains --delete-metadata flag");
+    AssertTrue(!argsDelete.Contains("--keep-metadata"), "Does not contain --keep-metadata flag");
+
+    var optsUnset = new DownloadOptions { KeepMetadata = null };
+    var argsUnset = optsUnset.BuildCliArguments();
+    AssertTrue(!argsUnset.Contains("--keep-metadata"), "Unset does not contain --keep-metadata");
+    AssertTrue(!argsUnset.Contains("--delete-metadata"), "Unset does not contain --delete-metadata");
+
+    var settings = new UserSettings { KeepMetadata = true };
+    var tmpPath = Path.Combine(Path.GetTempPath(), $"ud_settings_meta_{Guid.NewGuid():N}.json");
+    try
+    {
+        settings.Save(tmpPath);
+        var loaded = UserSettings.Load(tmpPath);
+        AssertEqual(true, loaded.KeepMetadata);
+    }
+    finally
+    {
+        if (File.Exists(tmpPath)) File.Delete(tmpPath);
+    }
+});
+
 
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;

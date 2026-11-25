@@ -600,6 +600,7 @@ public partial class MainWindow : Window
         CookiesBrowserComboBox.SelectedIndex = Math.Clamp(_settings.CookiesBrowserIndex, 0, Math.Max(0, CookiesBrowserComboBox.ItemCount - 1));
         CookiesFileBox.Text = _settings.CookiesFilePath;
         EmbedMetadataCheck.IsChecked = _settings.EmbedMetadata;
+        KeepMetadataCheck.IsChecked = _settings.KeepMetadata;
         EmbedThumbnailCheck.IsChecked = _settings.EmbedThumbnail;
         EmbedSubsCheck.IsChecked = _settings.EmbedSubs;
         WriteThumbnailCheck.IsChecked = _settings.WriteThumbnail;
@@ -707,6 +708,7 @@ public partial class MainWindow : Window
         PasteCookiesButton.Content = T("PasteCookies");
 
         EmbedMetadataCheck.Content = T("EmbedMetadata");
+        KeepMetadataCheck.Content = T("KeepMetadata");
         EmbedThumbnailCheck.Content = T("EmbedCoverArt");
         EmbedSubsCheck.Content = T("EmbedSubtitles");
         WriteThumbnailCheck.Content = T("SaveThumbnail");
@@ -826,6 +828,7 @@ public partial class MainWindow : Window
         _settings.CookiesBrowserIndex = CookiesBrowserComboBox.SelectedIndex;
         _settings.CookiesFilePath = CookiesFileBox.Text?.Trim() ?? string.Empty;
         _settings.EmbedMetadata = EmbedMetadataCheck.IsChecked ?? true;
+        _settings.KeepMetadata = KeepMetadataCheck.IsChecked ?? false;
         _settings.EmbedThumbnail = EmbedThumbnailCheck.IsChecked ?? true;
         _settings.EmbedSubs = EmbedSubsCheck.IsChecked ?? false;
         _settings.WriteThumbnail = WriteThumbnailCheck.IsChecked ?? false;
@@ -1322,6 +1325,7 @@ public partial class MainWindow : Window
         var options = new DownloadOptions
         {
             EmbedMetadata = EmbedMetadataCheck.IsChecked ?? true,
+            KeepMetadata = KeepMetadataCheck.IsChecked ?? false,
             EmbedThumbnail = EmbedThumbnailCheck.IsChecked ?? true,
             EmbedSubs = EmbedSubsCheck.IsChecked ?? false,
             WriteThumbnail = WriteThumbnailCheck.IsChecked ?? false,

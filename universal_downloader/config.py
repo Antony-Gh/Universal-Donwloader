@@ -184,6 +184,18 @@ def build_config(args: argparse.Namespace) -> AppConfig:
     )
 
     # Metadata & Artwork
+    keep_metadata = (
+        getattr(args, "keep_metadata", False)
+        or parse_config_bool(env_value(dotenv, "KEEP_METADATA"))
+        or parse_config_bool(json_config.get("keep_metadata"))
+    )
+    delete_metadata = (
+        getattr(args, "delete_metadata", False)
+        or getattr(args, "no_metadata", False)
+        or parse_config_bool(env_value(dotenv, "DELETE_METADATA"))
+        or parse_config_bool(json_config.get("delete_metadata"))
+    )
+
     write_metadata = (
         not getattr(args, "no_metadata", False)
         if getattr(args, "no_metadata", False)
@@ -192,6 +204,10 @@ def build_config(args: argparse.Namespace) -> AppConfig:
             json_config.get("write_metadata", True),
         )
     )
+    if delete_metadata:
+        write_metadata = False
+    elif keep_metadata:
+        write_metadata = True
 
     embed_metadata = (
         getattr(args, "embed_metadata", False)
@@ -439,6 +455,8 @@ def build_config(args: argparse.Namespace) -> AppConfig:
         audio_quality=audio_quality,
         normalize_audio=normalize_audio,
         write_metadata=write_metadata,
+        keep_metadata=keep_metadata,
+        delete_metadata=delete_metadata,
         embed_metadata=embed_metadata,
         embed_thumbnail=embed_thumbnail,
         write_subs=write_subs,

@@ -12,6 +12,7 @@ public class UserSettings
     public int ConcurrentFragments { get; set; } = 4;
     public string OutputDirectory { get; set; } = string.Empty;
     public bool EmbedMetadata { get; set; } = true;
+    public bool KeepMetadata { get; set; } = false;
     public bool EmbedThumbnail { get; set; } = true;
     public bool EmbedSubs { get; set; } = false;
     public bool WriteThumbnail { get; set; } = false;

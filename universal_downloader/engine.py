@@ -544,8 +544,25 @@ class DownloadEngine:
 
             unique_files.append(path)
 
-            if self.config.write_metadata:
+            should_keep = getattr(self.config, "keep_metadata", None)
+            if should_keep is None:
+                should_keep = getattr(self.config, "write_metadata", True) and not getattr(self.config, "delete_metadata", False)
+            elif getattr(self.config, "delete_metadata", False):
+                should_keep = False
+
+            if should_keep:
                 write_metadata_file(path, info_dict, target.normalized_url)
+            else:
+                for sidecar in [
+                    path.with_suffix(path.suffix + ".json"),
+                    path.with_suffix(".json"),
+                    path.with_suffix(".info.json"),
+                ]:
+                    if sidecar.exists() and sidecar.is_file():
+                        try:
+                            sidecar.unlink()
+                        except OSError as e:
+                            LOGGER.debug("Could not delete metadata file %s: %s", sidecar, e)
 
         if (getattr(self.config, "bundle_zip", False) or getattr(self.config, "zip_output", None)) and unique_files:
             try:

@@ -12,6 +12,7 @@ public class DownloadOptions
     public bool NormalizeAudio { get; set; }
 
     public bool EmbedMetadata { get; set; } = true;
+    public bool? KeepMetadata { get; set; }
     public bool EmbedThumbnail { get; set; } = true;
     public bool WriteThumbnail { get; set; }
 
@@ -114,6 +115,10 @@ public class DownloadOptions
         }
 
         if (EmbedMetadata) args.Add("--embed-metadata");
+        if (KeepMetadata.HasValue)
+        {
+            args.Add(KeepMetadata.Value ? "--keep-metadata" : "--delete-metadata");
+        }
         if (EmbedThumbnail) args.Add("--embed-thumbnail");
         if (WriteThumbnail) args.Add("--write-thumbnail");
         if (NormalizeAudio) args.Add("--normalize-audio");

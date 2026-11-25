@@ -597,6 +597,12 @@
                                     </StackPanel>
 
                                     <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,16,0" VerticalAlignment="Center">
+                                        <CheckBox x:Name="KeepMetadataCheck" Content="Keep Metadata (.json)" IsChecked="False"/>
+                                        <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                                                  ToolTip.Tip="When checked, keeps the raw JSON metadata file alongside downloaded media. When unchecked, deletes the JSON metadata file after download."/>
+                                    </StackPanel>
+
+                                    <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,16,0" VerticalAlignment="Center">
                                         <CheckBox x:Name="EmbedThumbnailCheck" Content="Embed Cover Art" IsChecked="True"/>
                                         <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
                                                   ToolTip.Tip="Embeds the high-resolution thumbnail or cover image directly into the audio or video file as embedded album artwork."/>
