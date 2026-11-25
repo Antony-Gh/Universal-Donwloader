@@ -102,6 +102,102 @@ public static class PlatformUtils
 
         return string.IsNullOrEmpty(outStr) ? fallback : outStr;
     }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern int SHFileOperation(ref SHFILEOPSTRUCT FileOp);
+
+    private const int FO_DELETE = 0x0003;
+    private const int FOF_ALLOWUNDO = 0x0040;
+    private const int FOF_NOCONFIRMATION = 0x0010;
+    private const int FOF_SILENT = 0x0004;
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct SHFILEOPSTRUCT
+    {
+        public IntPtr hwnd;
+        public int wFunc;
+        [MarshalAs(UnmanagedType.LPWStr)]
+        public string pFrom;
+        [MarshalAs(UnmanagedType.LPWStr)]
+        public string? pTo;
+        public short fFlags;
+        [MarshalAs(UnmanagedType.Bool)]
+        public bool fAnyOperationsAborted;
+        public IntPtr hNameMappings;
+        [MarshalAs(UnmanagedType.LPWStr)]
+        public string? lpszProgressTitle;
+    }
+
+    /// <summary>
+    /// Moves a file to the system Recycle Bin or Trash instead of permanently deleting it.
+    /// </summary>
+    public static bool SendToTrash(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+            return false;
+
+        try
+        {
+            if (IsWindows)
+            {
+                var shf = new SHFILEOPSTRUCT
+                {
+                    hwnd = IntPtr.Zero,
+                    wFunc = FO_DELETE,
+                    pFrom = filePath + "\0\0",
+                    pTo = null,
+                    fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT,
+                    fAnyOperationsAborted = false,
+                    hNameMappings = IntPtr.Zero,
+                    lpszProgressTitle = null
+                };
+                return SHFileOperation(ref shf) == 0;
+            }
+
+            if (IsMacOS)
+            {
+                var psi = new ProcessStartInfo("osascript", $"-e 'tell application \"Finder\" to delete POSIX file \"{filePath}\"'")
+                {
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+                using var p = Process.Start(psi);
+                p?.WaitForExit(5000);
+                return p?.ExitCode == 0;
+            }
+
+            if (IsLinux)
+            {
+                var psi = new ProcessStartInfo("gio", $"trash \"{filePath}\"")
+                {
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+                using var p = Process.Start(psi);
+                p?.WaitForExit(5000);
+                return p?.ExitCode == 0;
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"SendToTrash error: {ex.Message}");
+        }
+
+        try
+        {
+            File.Delete(filePath);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public static bool IsWindows => RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
     public static bool IsLinux => RuntimeInformation.IsOSPlatform(OSPlatform.Linux);
     public static bool IsMacOS => RuntimeInformation.IsOSPlatform(OSPlatform.OSX);

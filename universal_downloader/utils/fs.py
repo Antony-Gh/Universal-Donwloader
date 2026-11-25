@@ -6,6 +6,8 @@ import html
 import json
 import logging
 import re
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any, Optional
 
@@ -175,6 +177,70 @@ def unique_path(path: Path) -> Path:
             return candidate
 
     raise DownloadError(f"Could not create a unique filename for: {path.name}")
+
+
+def send_to_trash(file_path: Path | str) -> bool:
+    """Send a file or directory to the OS Recycle Bin / Trash rather than permanently deleting."""
+    path = Path(file_path).resolve()
+    if not path.exists():
+        return False
+
+    # 1. Try send2trash if available
+    try:
+        import send2trash
+        send2trash.send2trash(str(path))
+        return True
+    except ImportError:
+        pass
+    except Exception as exc:
+        LOGGER.debug("send2trash library error: %s", exc)
+
+    # 2. Windows shell Recycle Bin via PowerShell / VisualBasic FileSystem
+    if sys.platform.startswith("win"):
+        try:
+            cmd = [
+                "powershell.exe",
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                f'Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile("{path}", "OnlyErrorDialogs", "SendToRecycleBin")',
+            ]
+            res = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=10)
+            if res.returncode == 0:
+                return True
+        except Exception as exc:
+            LOGGER.debug("Windows PowerShell trash failed: %s", exc)
+
+    # 3. macOS Finder trash
+    elif sys.platform == "darwin":
+        try:
+            cmd = ["osascript", "-e", f'tell application "Finder" to delete POSIX file "{path}"']
+            res = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=10)
+            if res.returncode == 0:
+                return True
+        except Exception as exc:
+            LOGGER.debug("macOS trash failed: %s", exc)
+
+    # 4. Linux gio trash
+    else:
+        try:
+            cmd = ["gio", "trash", str(path)]
+            res = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=10)
+            if res.returncode == 0:
+                return True
+        except Exception as exc:
+            LOGGER.debug("Linux gio trash failed: %s", exc)
+
+    # Fallback to standard deletion
+    try:
+        if path.is_dir():
+            import shutil
+            shutil.rmtree(path)
+        else:
+            path.unlink()
+        return True
+    except OSError:
+        return False
 
 
 def platform_directory(platform: Platform) -> str:

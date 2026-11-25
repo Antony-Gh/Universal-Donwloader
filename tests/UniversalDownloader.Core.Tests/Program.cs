@@ -779,6 +779,17 @@ RunTest("HostLimits normalizes hosts, records throttling limits, and respects TT
     AssertTrue(!HostLimits.IsThrottled("https://example.com"), "Throttling expired after TTL");
 });
 
+RunTest("PlatformUtils.SendToTrash deletes or moves file to recycle bin", () =>
+{
+    var tempFile = Path.GetTempFileName();
+    File.WriteAllText(tempFile, "Testing trash bin");
+    AssertTrue(File.Exists(tempFile), "Temp file exists before trash");
+
+    var trashed = PlatformUtils.SendToTrash(tempFile);
+    AssertTrue(trashed, "SendToTrash returned true");
+    AssertTrue(!File.Exists(tempFile), "File no longer exists at original location");
+});
+
 
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;

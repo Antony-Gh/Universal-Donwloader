@@ -167,3 +167,51 @@ def clear_history(db_path: Path) -> int:
     except Exception as exc:
         LOGGER.warning("Could not clear download history: %s", exc)
         return 0
+
+
+def purge_missing_files(db_path: Path, delete_entry: bool = True) -> int:
+    """Scan history and clean up entries whose files were deleted or moved outside the app."""
+    if not db_path.exists():
+        return 0
+
+    purged_count = 0
+    try:
+        conn = init_db(db_path)
+        with conn:
+            cursor = conn.execute("SELECT id, primary_filepath, all_filepaths FROM downloads WHERE status = 'completed'")
+            rows = cursor.fetchall()
+            ids_to_purge: list[int] = []
+            ids_to_mark_missing: list[int] = []
+
+            for row in rows:
+                row_id = row["id"]
+                p_path = row["primary_filepath"]
+                if p_path and not Path(p_path).exists():
+                    all_exist = False
+                    raw_all = row["all_filepaths"]
+                    if raw_all:
+                        try:
+                            fpaths = json.loads(raw_all)
+                            if any(Path(p).exists() for p in fpaths):
+                                all_exist = True
+                        except Exception:
+                            pass
+                    if not all_exist:
+                        if delete_entry:
+                            ids_to_purge.append(row_id)
+                        else:
+                            ids_to_mark_missing.append(row_id)
+
+            if ids_to_purge:
+                conn.executemany("DELETE FROM downloads WHERE id = ?", [(i,) for i in ids_to_purge])
+                purged_count += len(ids_to_purge)
+
+            if ids_to_mark_missing:
+                conn.executemany("UPDATE downloads SET status = 'missing' WHERE id = ?", [(i,) for i in ids_to_mark_missing])
+                purged_count += len(ids_to_mark_missing)
+
+        conn.close()
+        return purged_count
+    except Exception as exc:
+        LOGGER.warning("Could not purge missing files from history: %s", exc)
+        return 0
