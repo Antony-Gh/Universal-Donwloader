@@ -743,6 +743,25 @@ RunTest("ZipBundler detects lossless stream copy and packs files to ZIP archive"
     }
 });
 
+RunTest("PlatformUtils.SanitizeFilenameUnicode replaces forbidden chars with full-width characters", () =>
+{
+    var raw = "Movie: Chapter 1? *Special* <Clip> | \"HD\"";
+    var sanitized = PlatformUtils.SanitizeFilenameUnicode(raw);
+
+    AssertTrue(sanitized.Contains('：'), "Contains fullwidth colon");
+    AssertTrue(sanitized.Contains('？'), "Contains fullwidth question mark");
+    AssertTrue(sanitized.Contains('＊'), "Contains fullwidth asterisk");
+    AssertTrue(sanitized.Contains('＜'), "Contains fullwidth less-than");
+    AssertTrue(sanitized.Contains('＞'), "Contains fullwidth greater-than");
+    AssertTrue(sanitized.Contains('｜'), "Contains fullwidth vertical line");
+    AssertTrue(sanitized.Contains('＂'), "Contains fullwidth quote");
+
+    AssertTrue(sanitized.IndexOfAny(new[] { ':', '?', '*', '<', '>', '|', '"', '/', '\\' }) == -1, "No illegal chars remaining");
+    AssertEqual("_CON", PlatformUtils.SanitizeFilenameUnicode("CON"));
+    AssertEqual("_com1.mp4", PlatformUtils.SanitizeFilenameUnicode("com1.mp4"));
+    AssertEqual("download", PlatformUtils.SanitizeFilenameUnicode(""));
+});
+
 
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;

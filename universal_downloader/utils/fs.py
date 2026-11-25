@@ -25,8 +25,53 @@ WINDOWS_RESERVED_NAMES = {
 }
 
 
-def sanitize_filename(name: str, fallback: str = "download") -> str:
+UNICODE_WINDOWS_REPLACEMENTS: dict[str, str] = {
+    '"': "＂",  # U+FF02 Fullwidth Quotation Mark
+    ":": "：",  # U+FF1A Fullwidth Colon
+    "?": "？",  # U+FF1F Fullwidth Question Mark
+    "*": "＊",  # U+FF0A Fullwidth Asterisk
+    "|": "｜",  # U+FF5C Fullwidth Vertical Line
+    "<": "＜",  # U+FF1C Fullwidth Less-Than Sign
+    ">": "＞",  # U+FF1E Fullwidth Greater-Than Sign
+    "/": "⧸",  # U+29F8 Big Solidus
+    "\\": "⧹",  # U+29F9 Big Reverse Solidus
+}
+
+
+def sanitize_filename_unicode(name: str, fallback: str = "download", max_length: int = 180) -> str:
+    """Sanitize arbitrary strings into safe Windows filesystem basenames using visual full-width Unicode characters.
+
+    Preserves exact human readability instead of destructive underscores:
+    e.g. 'Episode 1: Who Are You? [1080p]' -> 'Episode 1： Who Are You？ [1080p]'
+    """
+    raw = html.unescape(name or "")
+    out_chars: list[str] = []
+    for c in raw:
+        if c in UNICODE_WINDOWS_REPLACEMENTS:
+            out_chars.append(UNICODE_WINDOWS_REPLACEMENTS[c])
+        elif ord(c) < 0x20 or ord(c) == 0x7F:
+            out_chars.append(" ")
+        else:
+            out_chars.append(c)
+    out = "".join(out_chars)
+    while "  " in out:
+        out = out.replace("  ", " ")
+    out = out.strip(" .")
+    if len(out) > max_length:
+        out = out[:max_length].rstrip(" .")
+
+    stem = out.split(".")[0].upper()
+    if stem in WINDOWS_RESERVED_NAMES or any(
+        stem.startswith(prefix) and len(stem) == 4 and stem[3].isdigit() for prefix in ("COM", "LPT")
+    ):
+        out = "_" + out
+    return out or fallback
+
+
+def sanitize_filename(name: str, fallback: str = "download", unicode_replace: bool = False) -> str:
     """Sanitize arbitrary strings into safe filesystem basenames."""
+    if unicode_replace:
+        return sanitize_filename_unicode(name, fallback=fallback)
     name = html.unescape(name or "")
     name = INVALID_FILENAME_CHARS.sub("_", name)
     name = re.sub(r"\s+", " ", name)

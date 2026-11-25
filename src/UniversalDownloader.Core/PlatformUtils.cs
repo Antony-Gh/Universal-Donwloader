@@ -9,6 +9,99 @@ namespace UniversalDownloader.Core;
 /// </summary>
 public static class PlatformUtils
 {
+    private static readonly Dictionary<char, char> UnicodeWindowsReplacements = new()
+    {
+        { '"', '＂' }, // U+FF02 Fullwidth Quotation Mark
+        { ':', '：' }, // U+FF1A Fullwidth Colon
+        { '?', '？' }, // U+FF1F Fullwidth Question Mark
+        { '*', '＊' }, // U+FF0A Fullwidth Asterisk
+        { '|', '｜' }, // U+FF5C Fullwidth Vertical Line
+        { '<', '＜' }, // U+FF1C Fullwidth Less-Than Sign
+        { '>', '＞' }, // U+FF1E Fullwidth Greater-Than Sign
+        { '/', '⧸' }, // U+29F8 Big Solidus
+        { '\\', '⧹' }  // U+29F9 Big Reverse Solidus
+    };
+
+    private static readonly HashSet<string> WindowsReservedNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+    };
+
+    /// <summary>
+    /// Sanitizes arbitrary strings into safe Windows filesystem basenames using visual full-width Unicode characters.
+    /// Preserves exact human readability instead of destructive underscores.
+    /// </summary>
+    public static string SanitizeFilenameUnicode(string name, string fallback = "download", int maxLength = 180)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return fallback;
+
+        var sb = new System.Text.StringBuilder();
+        foreach (var c in name)
+        {
+            if (UnicodeWindowsReplacements.TryGetValue(c, out var rep))
+            {
+                sb.Append(rep);
+            }
+            else if (c < 0x20 || c == 0x7F)
+            {
+                sb.Append(' ');
+            }
+            else
+            {
+                sb.Append(c);
+            }
+        }
+
+        var outStr = System.Text.RegularExpressions.Regex.Replace(sb.ToString(), @"\s+", " ").Trim(' ', '.');
+        if (outStr.Length > maxLength)
+        {
+            outStr = outStr.Substring(0, maxLength).TrimEnd(' ', '.');
+        }
+
+        var stem = outStr.Split('.')[0].ToUpperInvariant();
+        if (WindowsReservedNames.Contains(stem))
+        {
+            outStr = "_" + outStr;
+        }
+
+        return string.IsNullOrEmpty(outStr) ? fallback : outStr;
+    }
+
+    /// <summary>
+    /// Sanitizes arbitrary strings into safe filesystem basenames with optional Unicode preservation.
+    /// </summary>
+    public static string SanitizeFilename(string name, string fallback = "download", bool unicodeReplace = false)
+    {
+        if (unicodeReplace)
+        {
+            return SanitizeFilenameUnicode(name, fallback);
+        }
+
+        if (string.IsNullOrWhiteSpace(name)) return fallback;
+
+        var invalid = new HashSet<char>(Path.GetInvalidFileNameChars()) { '/', '\\', ':', '*', '?', '"', '<', '>', '|' };
+        var sb = new System.Text.StringBuilder();
+        foreach (var c in name)
+        {
+            sb.Append(invalid.Contains(c) ? '_' : c);
+        }
+
+        var outStr = System.Text.RegularExpressions.Regex.Replace(sb.ToString(), @"\s+", " ").Trim(' ', '.');
+        if (outStr.Length > 180)
+        {
+            outStr = outStr.Substring(0, 180).TrimEnd(' ', '.');
+        }
+
+        var stem = outStr.Split('.')[0].ToUpperInvariant();
+        if (WindowsReservedNames.Contains(stem))
+        {
+            outStr = "_" + outStr;
+        }
+
+        return string.IsNullOrEmpty(outStr) ? fallback : outStr;
+    }
     public static bool IsWindows => RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
     public static bool IsLinux => RuntimeInformation.IsOSPlatform(OSPlatform.Linux);
     public static bool IsMacOS => RuntimeInformation.IsOSPlatform(OSPlatform.OSX);
