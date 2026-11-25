@@ -241,4 +241,42 @@
       positionPill(activeVideo);
     }
   }, { passive: true });
+
+  // Bypass modifier tracking (holding Alt or Shift allows native browser download)
+  let lastBypassSent = "";
+  let lastBypassAt = 0;
+
+  function isBypassHeld(e) {
+    return Boolean(e && (e.altKey || e.shiftKey));
+  }
+
+  function getLinkFromEvent(e) {
+    const path = e.composedPath ? e.composedPath() : [];
+    for (const el of path) {
+      if (el && (el.nodeName === "A" || el.nodeName === "AREA") && el.href) {
+        return el.href;
+      }
+    }
+    return undefined;
+  }
+
+  function handleBypassPointer(e) {
+    if (!isBypassHeld(e)) return;
+    const linkUrl = getLinkFromEvent(e);
+    const now = Date.now();
+    const sig = linkUrl || "";
+    if (sig === lastBypassSent && now - lastBypassAt < 1000) return;
+    lastBypassSent = sig;
+    lastBypassAt = now;
+    if (chrome && chrome.runtime && chrome.runtime.sendMessage) {
+      chrome.runtime.sendMessage({
+        action: "register_bypass",
+        url: linkUrl,
+        timestamp: now,
+      });
+    }
+  }
+
+  window.addEventListener("mousedown", handleBypassPointer, { capture: true, passive: true });
+  window.addEventListener("click", handleBypassPointer, { capture: true, passive: true });
 })();

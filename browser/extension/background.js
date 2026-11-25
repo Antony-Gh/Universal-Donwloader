@@ -2,6 +2,20 @@
 
 const NATIVE_HOST = "com.universaldownloader.coapp";
 
+const bypassedUrls = new Map();
+
+function isBypassed(url) {
+  if (!url) return false;
+  const ts = bypassedUrls.get(url);
+  if (!ts) return false;
+  if (Date.now() - ts < 4000) {
+    bypassedUrls.delete(url);
+    return true;
+  }
+  bypassedUrls.delete(url);
+  return false;
+}
+
 function registerContextMenus() {
   if (!chrome.contextMenus) return;
   chrome.contextMenus.removeAll(() => {
@@ -53,7 +67,7 @@ function getCookiesForUrl(url, callback) {
 }
 
 function dispatchDownload(targetUrl, audioOnly, tabId) {
-  if (!targetUrl) return;
+  if (!targetUrl || isBypassed(targetUrl)) return;
   getCookiesForUrl(targetUrl, (cookies) => {
     const payload = {
       action: "download",
@@ -85,7 +99,7 @@ function dispatchDownload(targetUrl, audioOnly, tabId) {
 }
 
 function dispatchOpenInApp(targetUrl, tabId) {
-  if (!targetUrl) return;
+  if (!targetUrl || isBypassed(targetUrl)) return;
   getCookiesForUrl(targetUrl, (cookies) => {
     const payload = {
       action: "open_in_gui",
@@ -125,6 +139,11 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 });
 
 chrome.runtime.onMessage.addListener((req, sender, sendResponse) => {
+  if (req && req.action === "register_bypass" && req.url) {
+    bypassedUrls.set(req.url, req.timestamp || Date.now());
+    sendResponse({ ok: true, bypassed: true });
+    return true;
+  }
   if (req && req.action === "open_in_app" && req.url) {
     dispatchOpenInApp(req.url, sender && sender.tab ? sender.tab.id : undefined);
     sendResponse({ ok: true });

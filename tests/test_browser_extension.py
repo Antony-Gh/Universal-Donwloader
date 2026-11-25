@@ -45,3 +45,13 @@ def test_extension_scripts_reference_matching_native_host() -> None:
     assert HOST_NAME in popup_text
     assert "downloader://" in bg_text
     assert "downloader://" in popup_text
+
+
+def test_extension_bypass_modifier_support() -> None:
+    bg_text = (EXT_DIR / "background.js").read_text(encoding="utf-8")
+    content_text = (EXT_DIR / "content.js").read_text(encoding="utf-8")
+
+    assert "register_bypass" in bg_text
+    assert "isBypassed" in bg_text
+    assert "isBypassHeld" in content_text
+    assert "register_bypass" in content_text
