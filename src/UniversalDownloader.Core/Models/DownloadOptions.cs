@@ -40,6 +40,8 @@ public class DownloadOptions
     public string? SponsorBlockMark { get; set; }
 
     public string? PreferCodec { get; set; }
+    public bool BundleZip { get; set; }
+    public string? ZipOutput { get; set; }
     public int ConcurrentFragments { get; set; } = 4;
     public int Concurrency { get; set; } = 1;
 
@@ -158,6 +160,13 @@ public class DownloadOptions
         {
             args.Add("--shrink-to");
             args.Add(ShrinkTo);
+        }
+
+        if (BundleZip) args.Add("--bundle-zip");
+        if (!string.IsNullOrWhiteSpace(ZipOutput))
+        {
+            args.Add("--zip-output");
+            args.Add(ZipOutput);
         }
 
         if (!string.IsNullOrWhiteSpace(StartTime))

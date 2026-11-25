@@ -707,6 +707,42 @@ RunTest("MediaShrinker parses presets and computes bitrate budgets and FFmpeg ar
     AssertTrue(cliArgs.Contains("discord"), "CLI args include discord");
 });
 
+RunTest("ZipBundler detects lossless stream copy and packs files to ZIP archive", () =>
+{
+    AssertTrue(ZipBundler.CanStreamCopy("mp4", "mkv"), "mp4 to mkv stream copy supported");
+    AssertTrue(ZipBundler.CanStreamCopy("mkv", "mp4"), "mkv to mp4 stream copy supported");
+    AssertTrue(ZipBundler.CanStreamCopy("m4a", "aac"), "m4a to aac stream copy supported");
+    AssertTrue(!ZipBundler.CanStreamCopy("flac", "mp3"), "flac to mp3 requires transcode");
+
+    var tempDir = Path.Combine(Path.GetTempPath(), "ZipBundlerTest_" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(tempDir);
+    try
+    {
+        var f1 = Path.Combine(tempDir, "f1.txt");
+        var f2 = Path.Combine(tempDir, "f2.txt");
+        File.WriteAllText(f1, "Hello File 1");
+        File.WriteAllText(f2, "Hello File 2");
+
+        var zipDest = Path.Combine(tempDir, "out.zip");
+        ZipBundler.PackFilesToZip(new[] { f1, f2 }, zipDest);
+
+        AssertTrue(File.Exists(zipDest), "Zip file exists");
+        using var archive = System.IO.Compression.ZipFile.OpenRead(zipDest);
+        AssertEqual(2, archive.Entries.Count);
+        AssertTrue(archive.GetEntry("f1.txt") != null, "f1.txt is present in zip");
+        AssertTrue(archive.GetEntry("f2.txt") != null, "f2.txt is present in zip");
+
+        var opts = new DownloadOptions { BundleZip = true, ZipOutput = "bundle.zip" };
+        var cliArgs = opts.BuildCliArguments();
+        AssertTrue(cliArgs.Contains("--bundle-zip"), "CLI args include --bundle-zip");
+        AssertTrue(cliArgs.Contains("--zip-output"), "CLI args include --zip-output");
+    }
+    finally
+    {
+        if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+    }
+});
+
 
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;

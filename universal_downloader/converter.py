@@ -7,8 +7,11 @@ requiring external tools or yt-dlp.
 
 from __future__ import annotations
 
+import json
 import logging
+import re
 import subprocess
+import zipfile
 from pathlib import Path
 from typing import Optional
 
@@ -457,3 +460,112 @@ def create_clip(
         raise DownloadError(f"Clip extraction failed: {err}")
 
     return dest.resolve()
+
+
+def probe_codecs(file_path: Path, ffprobe_bin: Optional[Path] = None) -> tuple[Optional[str], Optional[str]]:
+    """Probe (video_codec, audio_codec) of a media file via ffprobe or ffmpeg."""
+    from universal_downloader.ffmpeg_manager import find_ffprobe
+    probe = ffprobe_bin or find_ffprobe()
+    if probe:
+        try:
+            cmd = [
+                str(probe),
+                "-v", "error",
+                "-show_entries", "stream=codec_type,codec_name",
+                "-of", "json",
+                str(file_path),
+            ]
+            res = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=10)
+            if res.returncode == 0 and res.stdout:
+                data = json.loads(res.stdout)
+                v_codec = None
+                a_codec = None
+                for stream in data.get("streams", []):
+                    ctype = stream.get("codec_type")
+                    cname = stream.get("codec_name")
+                    if ctype == "video" and not v_codec:
+                        v_codec = cname.lower() if cname else None
+                    elif ctype == "audio" and not a_codec:
+                        a_codec = cname.lower() if cname else None
+                return v_codec, a_codec
+        except Exception as e:
+            LOGGER.debug("ffprobe codec probe failed: %s", e)
+
+    # Fallback to file extension heuristic
+    ext = file_path.suffix.lower().lstrip(".")
+    if ext in {"mp4", "m4v"}:
+        return "h264", "aac"
+    if ext == "mp3":
+        return None, "mp3"
+    if ext in {"m4a", "aac"}:
+        return None, "aac"
+    if ext == "flac":
+        return None, "flac"
+    return None, None
+
+
+def can_stream_copy(
+    input_path: Path,
+    target_format: str,
+    video_codec: Optional[str] = None,
+    audio_codec: Optional[str] = None,
+) -> bool:
+    """Return True if source codecs are compatible with target container without re-encoding."""
+    fmt = (target_format or "").strip().lower().lstrip(".")
+    v_enc = video_codec
+    a_enc = audio_codec
+    if v_enc is None and a_enc is None:
+        v_enc, a_enc = probe_codecs(input_path)
+
+    # Audio extraction stream copy
+    if fmt in AUDIO_FORMATS:
+        if fmt == "aac" and a_enc == "aac":
+            return True
+        if fmt == "mp3" and a_enc == "mp3":
+            return True
+        if fmt == "flac" and a_enc == "flac":
+            return True
+        if fmt == "opus" and a_enc == "opus":
+            return True
+        return False
+
+    # Video container remuxing stream copy
+    if fmt in {"mp4", "mov"}:
+        v_ok = v_enc in {"h264", "hevc", "av1", "mpeg4"}
+        a_ok = a_enc in {"aac", "mp3", "ac3", "eac3", None}
+        return v_ok and a_ok
+
+    if fmt == "mkv":
+        # Matroska accepts virtually all common video and audio codecs
+        return True
+
+    if fmt == "webm":
+        v_ok = v_enc in {"vp8", "vp9", "av1"}
+        a_ok = a_enc in {"opus", "vorbis", None}
+        return v_ok and a_ok
+
+    return False
+
+
+def pack_to_zip(sources: list[Path] | Path, zip_output_path: Path) -> Path:
+    """Pack a directory or a list of files into a compressed ZIP archive."""
+    dest = Path(zip_output_path).resolve()
+    dest.parent.mkdir(parents=True, exist_ok=True)
+
+    items: list[Path] = [sources] if isinstance(sources, Path) else sources
+    with zipfile.ZipFile(dest, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for item in items:
+            p = Path(item).resolve()
+            if not p.exists():
+                continue
+            if p.is_dir():
+                for root, _, files in p.walk() if hasattr(p, "walk") else [(r, d, f) for r, d, f in __import__("os").walk(p)]:
+                    for f in files:
+                        file_path = Path(root) / f
+                        arcname = file_path.relative_to(p.parent)
+                        zf.write(file_path, arcname)
+            else:
+                zf.write(p, p.name)
+
+    return dest
+

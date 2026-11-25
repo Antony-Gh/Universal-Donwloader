@@ -547,6 +547,15 @@ class DownloadEngine:
             if self.config.write_metadata:
                 write_metadata_file(path, info_dict, target.normalized_url)
 
+        if (getattr(self.config, "bundle_zip", False) or getattr(self.config, "zip_output", None)) and unique_files:
+            try:
+                from universal_downloader.converter import pack_to_zip
+                zip_target = Path(self.config.zip_output) if getattr(self.config, "zip_output", None) else unique_files[0].with_suffix(".zip")
+                pack_to_zip(unique_files, zip_target)
+                unique_files.append(zip_target)
+            except Exception as exc:
+                LOGGER.warning("ZIP bundling failed: %s", exc)
+
         return DownloadResult(
             success=True,
             url=target.normalized_url,

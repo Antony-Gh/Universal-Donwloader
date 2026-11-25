@@ -323,6 +323,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="Compress/shrink media to fit target byte limit (e.g. '25M', '10MB', '16M', 'discord', 'whatsapp').",
     )
     post_group.add_argument(
+        "--bundle-zip",
+        action="store_true",
+        help="Bundle downloaded files into a compressed ZIP archive upon completion.",
+    )
+    post_group.add_argument(
+        "--zip-output",
+        metavar="PATH",
+        help="Custom destination path for ZIP bundle archive.",
+    )
+    post_group.add_argument(
         "--gif-fps",
         type=int,
         default=15,
