@@ -762,6 +762,23 @@ RunTest("PlatformUtils.SanitizeFilenameUnicode replaces forbidden chars with ful
     AssertEqual("download", PlatformUtils.SanitizeFilenameUnicode(""));
 });
 
+RunTest("HostLimits normalizes hosts, records throttling limits, and respects TTL", () =>
+{
+    HostLimits.Clear();
+    AssertEqual("example.com", HostLimits.NormalizeHost("https://example.com/video/123"));
+    AssertEqual("cdn.example.com", HostLimits.NormalizeHost("http://cdn.example.com/path"));
+
+    AssertTrue(!HostLimits.IsThrottled("https://example.com"), "Initially not throttled");
+    HostLimits.RecordRateLimit("https://example.com/video", safeConcurrency: 2, ttl: TimeSpan.FromMilliseconds(80));
+
+    AssertTrue(HostLimits.IsThrottled("https://example.com/other"), "Host is now throttled");
+    AssertEqual(2, HostLimits.GetLimit("https://example.com/other"));
+    AssertTrue(!HostLimits.IsThrottled("https://different.com"), "Other host is unaffected");
+
+    System.Threading.Thread.Sleep(120);
+    AssertTrue(!HostLimits.IsThrottled("https://example.com"), "Throttling expired after TTL");
+});
+
 
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;

@@ -975,6 +975,11 @@ class DownloadEngine:
                     and ("http error 403" in lowered_err or "403: forbidden" in lowered_err)
                 )
 
+                if "429" in lowered_err or "too many requests" in lowered_err or "rate limit" in lowered_err:
+                    from universal_downloader.host_limits import HOST_LIMITS
+                    HOST_LIMITS.record_rate_limit(target.normalized_url, safe_concurrency=1, ttl_seconds=300.0)
+                    LOGGER.info("Rate limit detected for %s; recorded host throttle limit.", target.normalized_url)
+
                 if is_youtube_403 and attempt <= self.config.retries:
                     LOGGER.info(
                         "YouTube returned HTTP 403 on attempt %d; rotating player client and retrying...",
