@@ -30,6 +30,10 @@ public class UserSettings
     public bool WatchClipboard { get; set; } = true;
     public string ThemePreset { get; set; } = "default";
     public int SpeedLimitIndex { get; set; } = 0;
+    public bool SpeedScheduleEnabled { get; set; } = false;
+    public string PeakWindow { get; set; } = "09:00-18:00";
+    public string PeakRate { get; set; } = "2M";
+    public string? OffPeakRate { get; set; } = null;
     public bool UseAria2 { get; set; } = false;
     public PostCompletionAction PostCompletionAction { get; set; } = PostCompletionAction.None;
     public bool AutoScanDownloads { get; set; } = false;

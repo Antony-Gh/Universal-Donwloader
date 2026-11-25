@@ -630,6 +630,29 @@ def build_parser() -> argparse.ArgumentParser:
     # Smart Scheduling & Power Conditions
     sched_group = parser.add_argument_group("Smart Scheduling & Power Conditions")
     sched_group.add_argument(
+        "--speed-schedule",
+        action="store_true",
+        help="Enable time-of-day dynamic bandwidth limiting (peak vs. off-peak hours).",
+    )
+    sched_group.add_argument(
+        "--peak-window",
+        default="09:00-18:00",
+        metavar="HH:MM-HH:MM",
+        help="Peak hours window during which download speed is constrained (e.g. 09:00-18:00).",
+    )
+    sched_group.add_argument(
+        "--peak-rate",
+        default="2M",
+        metavar="RATE",
+        help="Bandwidth limit during peak hours (e.g. 1M, 2M, 500K). Default: 2M.",
+    )
+    sched_group.add_argument(
+        "--offpeak-rate",
+        default=None,
+        metavar="RATE",
+        help="Bandwidth limit during off-peak hours (e.g. 10M, or 0/unlimited). Default: unlimited.",
+    )
+    sched_group.add_argument(
         "--schedule",
         type=str,
         default=None,

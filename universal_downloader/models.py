@@ -76,6 +76,10 @@ class AppConfig:
     download_archive: Optional[Path] = None
     concurrency: int = 1
     limit_rate: Optional[str] = None
+    speed_schedule: bool = False
+    peak_window: str = "09:00-18:00"
+    peak_rate: str = "2M"
+    offpeak_rate: Optional[str] = None
     sleep_interval: int = 0
     max_sleep_interval: Optional[int] = None
     proxy: Optional[str] = None

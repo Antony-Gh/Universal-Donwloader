@@ -49,6 +49,10 @@ public class DownloadOptions
     public int Concurrency { get; set; } = 1;
 
     public string? LimitRate { get; set; }
+    public bool SpeedSchedule { get; set; }
+    public string? PeakWindow { get; set; }
+    public string? PeakRate { get; set; }
+    public string? OffPeakRate { get; set; }
     public string? MinFilesize { get; set; }
     public string? MaxFilesize { get; set; }
 
@@ -237,6 +241,26 @@ public class DownloadOptions
         {
             args.Add("--limit-rate");
             args.Add(LimitRate);
+        }
+
+        if (SpeedSchedule)
+        {
+            args.Add("--speed-schedule");
+            if (!string.IsNullOrWhiteSpace(PeakWindow))
+            {
+                args.Add("--peak-window");
+                args.Add(PeakWindow);
+            }
+            if (!string.IsNullOrWhiteSpace(PeakRate))
+            {
+                args.Add("--peak-rate");
+                args.Add(PeakRate);
+            }
+            if (!string.IsNullOrWhiteSpace(OffPeakRate))
+            {
+                args.Add("--offpeak-rate");
+                args.Add(OffPeakRate);
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(Proxy))

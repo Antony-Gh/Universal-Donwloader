@@ -888,6 +888,37 @@ RunTest("ChecksumValidator detects hashes, computes digests, and validates files
     }
 });
 
+RunTest("SpeedScheduleRule evaluates daytime and overnight peak windows and limits", () =>
+{
+    var opts = new DownloadOptions
+    {
+        SpeedSchedule = true,
+        PeakWindow = "09:00-18:00",
+        PeakRate = "2M",
+        OffPeakRate = "10M"
+    };
+    var args = opts.BuildCliArguments();
+    AssertTrue(args.Contains("--speed-schedule"), "Contains --speed-schedule flag");
+    AssertTrue(args.Contains("--peak-window") && args.Contains("09:00-18:00"), "Contains peak window");
+    AssertTrue(args.Contains("--peak-rate") && args.Contains("2M"), "Contains peak rate");
+    AssertTrue(args.Contains("--offpeak-rate") && args.Contains("10M"), "Contains offpeak rate");
+
+    var dayRule = SpeedScheduleRule.FromWindowString("09:00-18:00", "2M", "10M");
+    AssertTrue(dayRule.IsPeak(new TimeOnly(9, 0)), "09:00 is peak");
+    AssertTrue(dayRule.IsPeak(new TimeOnly(14, 0)), "14:00 is peak");
+    AssertTrue(!dayRule.IsPeak(new TimeOnly(18, 0)), "18:00 is off-peak");
+    AssertTrue(!dayRule.IsPeak(new TimeOnly(21, 0)), "21:00 is off-peak");
+    AssertEqual("2M", dayRule.GetEffectiveRate(new TimeOnly(12, 0)));
+    AssertEqual("10M", dayRule.GetEffectiveRate(new TimeOnly(22, 0)));
+
+    var nightRule = SpeedScheduleRule.FromWindowString("22:00-06:00", "500K", null);
+    AssertTrue(nightRule.IsPeak(new TimeOnly(23, 0)), "23:00 is peak");
+    AssertTrue(nightRule.IsPeak(new TimeOnly(3, 0)), "03:00 is peak");
+    AssertTrue(!nightRule.IsPeak(new TimeOnly(7, 0)), "07:00 is off-peak");
+    AssertEqual("500K", nightRule.GetEffectiveRate(new TimeOnly(1, 0)));
+    AssertTrue(nightRule.GetEffectiveRate(new TimeOnly(14, 0)) == null, "Off-peak rate is null/unlimited");
+});
+
 
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;

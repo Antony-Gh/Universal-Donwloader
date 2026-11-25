@@ -608,6 +608,7 @@ public partial class MainWindow : Window
         MinimizeToTrayCheck.IsChecked = _settings.MinimizeToTray;
         SponsorBlockCheck.IsChecked = _settings.SponsorBlockEnabled;
         SpeedLimitComboBox.SelectedIndex = Math.Clamp(_settings.SpeedLimitIndex, 0, Math.Max(0, SpeedLimitComboBox.ItemCount - 1));
+        SpeedScheduleCheck.IsChecked = _settings.SpeedScheduleEnabled;
         Aria2Check.IsChecked = _settings.UseAria2;
         ThemeComboBox.SelectedIndex = _settings.ThemePreset switch
         {
@@ -714,6 +715,7 @@ public partial class MainWindow : Window
         EmbedSubsCheck.Content = T("EmbedSubtitles");
         WriteThumbnailCheck.Content = T("SaveThumbnail");
         AutoChecksumCheck.Content = T("AutoChecksum");
+        SpeedScheduleCheck.Content = T("SpeedSchedule");
         MinimizeToTrayCheck.Content = T("MinimizeToTray");
         AdvancedExpanderHeader.Text = T("AdvancedHeader");
         StartTimeHeader.Text = T("StartTime");
@@ -838,6 +840,7 @@ public partial class MainWindow : Window
         _settings.MinimizeToTray = MinimizeToTrayCheck.IsChecked ?? false;
         _settings.SponsorBlockEnabled = SponsorBlockCheck.IsChecked ?? false;
         _settings.SpeedLimitIndex = SpeedLimitComboBox.SelectedIndex;
+        _settings.SpeedScheduleEnabled = SpeedScheduleCheck.IsChecked ?? false;
         _settings.UseAria2 = Aria2Check.IsChecked ?? false;
         _settings.TelemetryEnabled = !(OptOutTelemetryCheckBox.IsChecked ?? false);
         _settings.Save();
@@ -1337,6 +1340,10 @@ public partial class MainWindow : Window
             Quality = GetSelectedQualityString(),
             PreferCodec = GetSelectedCodecString(),
             PauseOnBattery = QueueBatterySaverCheck?.IsChecked == true,
+            SpeedSchedule = SpeedScheduleCheck?.IsChecked == true,
+            PeakWindow = _settings.PeakWindow,
+            PeakRate = _settings.PeakRate,
+            OffPeakRate = _settings.OffPeakRate,
             ScheduleTime = QueueScheduleCheck?.IsChecked == true && !string.IsNullOrWhiteSpace(QueueScheduleTimeBox?.Text)
                 ? QueueScheduleTimeBox.Text.Trim()
                 : null,

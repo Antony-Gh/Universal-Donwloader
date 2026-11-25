@@ -323,6 +323,37 @@ def build_config(args: argparse.Namespace) -> AppConfig:
         or json_config.get("limit_rate")
     )
 
+    speed_schedule = (
+        getattr(args, "speed_schedule", False)
+        or parse_config_bool(env_value(dotenv, "SPEED_SCHEDULE"))
+        or parse_config_bool(json_config.get("speed_schedule"))
+    )
+    peak_window = (
+        getattr(args, "peak_window", "09:00-18:00")
+        or env_value(dotenv, "PEAK_WINDOW")
+        or json_config.get("peak_window", "09:00-18:00")
+    )
+    peak_rate = (
+        getattr(args, "peak_rate", "2M")
+        or env_value(dotenv, "PEAK_RATE")
+        or json_config.get("peak_rate", "2M")
+    )
+    offpeak_rate = (
+        getattr(args, "offpeak_rate", None)
+        or env_value(dotenv, "OFFPEAK_RATE")
+        or json_config.get("offpeak_rate")
+    )
+
+    if speed_schedule and not getattr(args, "limit_rate", None):
+        try:
+            from universal_downloader.speed_schedule import SpeedScheduleRule
+            rule = SpeedScheduleRule.from_window_string(peak_window, peak_rate, offpeak_rate)
+            computed_limit = rule.get_effective_rate()
+            if computed_limit:
+                limit_rate = computed_limit
+        except Exception:
+            pass
+
     sleep_interval_val = (
         args.sleep_interval
         if getattr(args, "sleep_interval", None) is not None
@@ -486,6 +517,10 @@ def build_config(args: argparse.Namespace) -> AppConfig:
         download_archive=Path(download_archive_val).expanduser() if download_archive_val else None,
         concurrency=max(1, min(16, concurrency_val)),
         limit_rate=limit_rate,
+        speed_schedule=speed_schedule,
+        peak_window=peak_window,
+        peak_rate=peak_rate,
+        offpeak_rate=offpeak_rate,
         sleep_interval=max(0, sleep_interval_val),
         max_sleep_interval=max_sleep_interval_val,
         proxy=proxy,

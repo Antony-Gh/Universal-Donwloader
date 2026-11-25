@@ -727,6 +727,8 @@
                                             <StackPanel Grid.Column="2" Spacing="5" VerticalAlignment="Bottom">
                                                 <CheckBox x:Name="Aria2Check" Content="Aria2c Multi-Connection Engine" IsChecked="False"
                                                           ToolTip.Tip="Use aria2c external downloader with 16 parallel connections per file for multi-gigabit speeds."/>
+                                                <CheckBox x:Name="SpeedScheduleCheck" Content="Peak / Off-Peak Speed Schedule" IsChecked="False"
+                                                          ToolTip.Tip="Restricts download bandwidth to 2 MB/s during peak daytime hours (09:00–18:00) and unthrottles to maximum speed at night."/>
                                             </StackPanel>
                                         </Grid>
 
