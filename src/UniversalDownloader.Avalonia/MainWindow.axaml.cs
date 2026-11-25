@@ -1917,6 +1917,60 @@ public partial class MainWindow : Window
             _queueItems.Remove(item);
             UpdateQueueSummary();
         }
+        else if (sender is MenuItem mi && mi.DataContext is QueueItemModel mItem && mItem.Status != QueueItemStatus.Downloading)
+        {
+            _queueItems.Remove(mItem);
+            UpdateQueueSummary();
+        }
+    }
+
+    private async void RefreshQueueItemUrl_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.DataContext is QueueItemModel item)
+        {
+            var dialog = new RefreshUrlWindow(item.Url, item.Title);
+            var result = await dialog.ShowDialog<bool>(this);
+            if (result && !string.IsNullOrWhiteSpace(dialog.NewUrl))
+            {
+                UrlRefresher.UpdateQueueItemUrl(item, dialog.NewUrl);
+                GlobalStatusText.Text = $"Download address refreshed for: {item.Title}";
+            }
+        }
+    }
+
+    private async void RefreshQueueItemContextMenu_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem mi && mi.DataContext is QueueItemModel item)
+        {
+            var dialog = new RefreshUrlWindow(item.Url, item.Title);
+            var result = await dialog.ShowDialog<bool>(this);
+            if (result && !string.IsNullOrWhiteSpace(dialog.NewUrl))
+            {
+                UrlRefresher.UpdateQueueItemUrl(item, dialog.NewUrl);
+                GlobalStatusText.Text = $"Download address refreshed for: {item.Title}";
+            }
+        }
+    }
+
+    private async void RefreshHistoryItemUrl_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.DataContext is HistoryRecordModel rec)
+        {
+            var dialog = new RefreshUrlWindow(rec.Url, rec.Title);
+            var result = await dialog.ShowDialog<bool>(this);
+            if (result && !string.IsNullOrWhiteSpace(dialog.NewUrl))
+            {
+                _queueItems.Add(new QueueItemModel
+                {
+                    Url = dialog.NewUrl,
+                    Title = rec.Title,
+                    Status = QueueItemStatus.Queued,
+                    StatusDetail = "Address refreshed - ready to download"
+                });
+                UpdateQueueSummary();
+                GlobalStatusText.Text = $"Added to queue with refreshed URL: {rec.Title}";
+            }
+        }
     }
 
     private void MoveQueueItemUp_Click(object? sender, RoutedEventArgs e)

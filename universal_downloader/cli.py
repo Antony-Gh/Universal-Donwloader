@@ -553,6 +553,13 @@ def build_parser() -> argparse.ArgumentParser:
     # Performance & Networking
     net_group = parser.add_argument_group("Networking & Performance")
     net_group.add_argument(
+        "--refresh-url",
+        type=str,
+        default=None,
+        metavar="URL",
+        help="Refresh/replace the expired download source URL to resume interrupted downloads.",
+    )
+    net_group.add_argument(
         "--concurrency",
         type=int,
         default=None,

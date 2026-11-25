@@ -20,7 +20,7 @@ public class QueueItemModel : INotifyPropertyChanged
     private string _statusDetail = "Waiting in queue";
 
     public string Id { get; init; } = Guid.NewGuid().ToString("N")[..8];
-    public string Url { get; init; } = string.Empty;
+    public string Url { get; set; } = string.Empty;
     public DownloadOptions Options { get; init; } = new();
 
     public string Title

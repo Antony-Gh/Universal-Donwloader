@@ -51,6 +51,7 @@ public class DownloadOptions
     public string? MaxFilesize { get; set; }
 
     public string? Proxy { get; set; }
+    public string? RefreshUrl { get; set; }
     public bool GeoBypass { get; set; }
 
     public string? CookiesFile { get; set; }
@@ -234,6 +235,12 @@ public class DownloadOptions
         {
             args.Add("--proxy");
             args.Add(Proxy);
+        }
+
+        if (!string.IsNullOrWhiteSpace(RefreshUrl))
+        {
+            args.Add("--refresh-url");
+            args.Add(RefreshUrl.Contains(' ') ? $"\"{RefreshUrl}\"" : RefreshUrl);
         }
 
         if (GeoBypass) args.Add("--geo-bypass");

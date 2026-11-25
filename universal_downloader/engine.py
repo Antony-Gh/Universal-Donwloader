@@ -381,6 +381,10 @@ class DownloadEngine:
         return None
 
     def download_once(self, target: DetectedTarget, attempt: int = 1) -> DownloadResult:
+        if getattr(self.config, "refresh_url", None):
+            LOGGER.info("Applying refreshed download URL: %s -> %s", target.normalized_url, self.config.refresh_url)
+            target.normalized_url = self.config.refresh_url
+
         if target.platform == Platform.WHATSAPP:
             raise UnsupportedPlatformError(
                 "WhatsApp is not implemented as a private-client downloader. "

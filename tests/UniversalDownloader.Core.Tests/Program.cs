@@ -831,6 +831,29 @@ RunTest("DownloadOptions and UserSettings support KeepMetadata option", () =>
     }
 });
 
+RunTest("UrlRefresher updates queue items and DownloadOptions emits --refresh-url", () =>
+{
+    var opts = new DownloadOptions { RefreshUrl = "https://cdn.example.com/fresh.mp4" };
+    var args = opts.BuildCliArguments();
+    AssertTrue(args.Contains("--refresh-url"), "Contains --refresh-url flag");
+    AssertTrue(args.Contains("https://cdn.example.com/fresh.mp4"), "Contains refreshed URL argument");
+
+    var item = new QueueItemModel
+    {
+        Url = "https://expired.example.com/old.mp4",
+        Title = "Big Movie",
+        Status = QueueItemStatus.Failed
+    };
+    var updated = UrlRefresher.UpdateQueueItemUrl(item, "https://fresh.example.com/new.mp4");
+    AssertTrue(updated, "UpdateQueueItemUrl returned true");
+    AssertEqual("https://fresh.example.com/new.mp4", item.Url);
+    AssertEqual(QueueItemStatus.Queued, item.Status);
+    AssertTrue(item.StatusDetail.Contains("Address refreshed"), "StatusDetail updated");
+
+    var probe = UrlRefresher.ProbeNewUrlAsync("not-a-valid-url").GetAwaiter().GetResult();
+    AssertTrue(!probe.IsValid, "Invalid URL probe returns invalid");
+});
+
 
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;
