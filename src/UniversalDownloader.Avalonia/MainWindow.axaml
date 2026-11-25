@@ -620,6 +620,12 @@
                                                   ToolTip.Tip="Saves the original thumbnail image file (JPG/PNG/WebP) alongside the downloaded media in your destination folder."/>
                                     </StackPanel>
 
+                                    <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,16,0" VerticalAlignment="Center">
+                                        <CheckBox x:Name="AutoChecksumCheck" Content="Auto-Verify Checksum" IsChecked="False"/>
+                                        <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                                                  ToolTip.Tip="Automatically verifies file integrity against clipboard hashes or remote .sha256/.md5 sidecars upon download completion."/>
+                                    </StackPanel>
+
                                     <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                                         <CheckBox x:Name="MinimizeToTrayCheck" Content="Minimize to System Tray on Close" IsChecked="True"/>
                                         <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"

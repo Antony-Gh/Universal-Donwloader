@@ -28,6 +28,8 @@ public class DownloadOptions
     public bool CleanFilenames { get; set; }
     public bool VerifyIntegrity { get; set; }
     public bool WriteChecksum { get; set; }
+    public string? Checksum { get; set; }
+    public bool AutoChecksum { get; set; }
 
     public string? DownloadSections { get; set; }
     public string? Section { get => DownloadSections; set => DownloadSections = value; }
@@ -155,6 +157,12 @@ public class DownloadOptions
         if (CleanFilenames) args.Add("--clean-filenames");
         if (VerifyIntegrity) args.Add("--verify");
         if (WriteChecksum) args.Add("--write-checksum");
+        if (!string.IsNullOrWhiteSpace(Checksum))
+        {
+            args.Add("--checksum");
+            args.Add(Checksum);
+        }
+        if (AutoChecksum) args.Add("--auto-checksum");
 
         if (!string.IsNullOrWhiteSpace(DownloadSections))
         {

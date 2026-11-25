@@ -854,6 +854,40 @@ RunTest("UrlRefresher updates queue items and DownloadOptions emits --refresh-ur
     AssertTrue(!probe.IsValid, "Invalid URL probe returns invalid");
 });
 
+RunTest("ChecksumValidator detects hashes, computes digests, and validates files", () =>
+{
+    var opts = new DownloadOptions { Checksum = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", AutoChecksum = true };
+    var args = opts.BuildCliArguments();
+    AssertTrue(args.Contains("--checksum"), "Contains --checksum flag");
+    AssertTrue(args.Contains("--auto-checksum"), "Contains --auto-checksum flag");
+
+    AssertEqual("SHA256", ChecksumValidator.DeduceAlgorithm("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"));
+    AssertEqual("MD5", ChecksumValidator.DeduceAlgorithm("d41d8cd98f00b204e9800998ecf8427e"));
+
+    var (clipHash, clipAlgo) = ChecksumValidator.DetectClipboardHash("Download hash: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 (verified)");
+    AssertEqual("SHA256", clipAlgo);
+    AssertEqual("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", clipHash);
+
+    var tmpFile = Path.GetTempFileName();
+    try
+    {
+        File.WriteAllBytes(tmpFile, System.Text.Encoding.UTF8.GetBytes("Universal Downloader 2026"));
+        using var sha = System.Security.Cryptography.SHA256.Create();
+        var expectedSha = Convert.ToHexString(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes("Universal Downloader 2026"))).ToLowerInvariant();
+
+        var res = ChecksumValidator.VerifyFileHash(tmpFile, expectedSha);
+        AssertTrue(res.Matches, "SHA256 hash matches");
+        AssertEqual("SHA256", res.Algorithm);
+
+        var badRes = ChecksumValidator.VerifyFileHash(tmpFile, new string('0', 64));
+        AssertTrue(!badRes.Matches, "Mismatched hash fails validation");
+    }
+    finally
+    {
+        if (File.Exists(tmpFile)) File.Delete(tmpFile);
+    }
+});
+
 
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;

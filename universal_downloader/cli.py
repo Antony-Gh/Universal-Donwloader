@@ -727,6 +727,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="Send a native desktop notification upon download completion.",
     )
     integ_group.add_argument(
+        "--checksum",
+        type=str,
+        default=None,
+        metavar="HASH",
+        help="Expected SHA-256, SHA-512, or MD5 checksum to verify downloaded file against.",
+    )
+    integ_group.add_argument(
+        "--auto-checksum",
+        action="store_true",
+        help="Automatically probe remote .sha256/.md5 sidecar or clipboard for expected hash and verify upon completion.",
+    )
+    integ_group.add_argument(
         "--watch-clipboard",
         action="store_true",
         help="Run clipboard monitor daemon to automatically download copied media URLs.",

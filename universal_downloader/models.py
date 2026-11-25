@@ -71,6 +71,8 @@ class AppConfig:
     clean_filenames: bool = False
     verify_integrity: bool = False
     write_checksum: bool = False
+    checksum: Optional[str] = None
+    auto_checksum: bool = False
     download_archive: Optional[Path] = None
     concurrency: int = 1
     limit_rate: Optional[str] = None

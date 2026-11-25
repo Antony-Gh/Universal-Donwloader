@@ -22,8 +22,11 @@ from universal_downloader.formats import quality_to_selector
 from universal_downloader.history import get_db_path, record_download
 from universal_downloader.integrity import (
     compute_sha256,
+    detect_clipboard_checksum,
     is_html_or_challenge,
+    probe_remote_checksum_sidecar,
     verify_anti_html_guard,
+    verify_file_checksum,
     verify_media_integrity,
     write_sha256_sidecar,
 )
@@ -538,6 +541,31 @@ class DownloadEngine:
                 write_sha256_sidecar(path, digest=digest)
                 info_dict["sha256"] = digest
                 downloaded_info["sha256"] = digest
+
+            if getattr(self.config, "checksum", None) or getattr(self.config, "auto_checksum", False):
+                expected_hash = getattr(self.config, "checksum", None)
+                algo = None
+                if not expected_hash and getattr(self.config, "auto_checksum", False):
+                    sidecar_res = probe_remote_checksum_sidecar(target.normalized_url, path.name)
+                    if sidecar_res:
+                        expected_hash, algo = sidecar_res
+                        LOGGER.info("Discovered remote checksum sidecar (%s): %s", algo, expected_hash)
+                    else:
+                        clip_res = detect_clipboard_checksum()
+                        if clip_res:
+                            expected_hash, algo = clip_res
+                            LOGGER.info("Detected checksum in clipboard (%s): %s", algo, expected_hash)
+
+                if expected_hash:
+                    matches, computed, deduced_algo = verify_file_checksum(path, expected_hash, algo)
+                    if matches:
+                        LOGGER.info("[CHECKSUM VERIFIED] %s matched %s digest: %s", path.name, deduced_algo.upper(), computed)
+                        if not self.config.json_output:
+                            info(f"[Checksum] VERIFIED: {deduced_algo.upper()} matched ({computed[:16]}...)", self.config)
+                    else:
+                        LOGGER.warning("[CHECKSUM MISMATCH] %s failed %s validation! Expected %s, got %s", path.name, deduced_algo.upper(), expected_hash, computed)
+                        if not self.config.json_output:
+                            warning(f"[Checksum] MISMATCH: Expected {expected_hash[:16]}..., computed {computed[:16]}...", self.config)
 
             if getattr(self.config, "shrink_to", None):
                 try:

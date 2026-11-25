@@ -31,6 +31,168 @@ def compute_sha256(file_path: Path) -> str:
     return hasher.hexdigest()
 
 
+def compute_file_hash(file_path: Path, algo: str = "sha256") -> str:
+    """Compute lowercase hexadecimal digest of a file for the specified algorithm."""
+    path = Path(file_path)
+    if not path.exists() or not path.is_file():
+        raise FileNotFoundError(f"File not found for hashing: {path}")
+
+    algo_norm = algo.lower().replace("-", "")
+    if algo_norm in {"sha256", "sha-256"}:
+        hasher = hashlib.sha256()
+    elif algo_norm in {"sha512", "sha-512"}:
+        hasher = hashlib.sha512()
+    elif algo_norm in {"md5"}:
+        hasher = hashlib.md5()
+    elif algo_norm in {"sha1", "sha-1"}:
+        hasher = hashlib.sha1()
+    else:
+        raise ValueError(f"Unsupported hash algorithm: {algo}")
+
+    with path.open("rb") as handle:
+        while True:
+            chunk = handle.read(HASH_CHUNK_BYTES)
+            if not chunk:
+                break
+            hasher.update(chunk)
+    return hasher.hexdigest()
+
+
+def deduce_hash_algorithm(hash_str: str) -> Optional[str]:
+    """Deduce algorithm name from clean hexadecimal hash length."""
+    h = hash_str.strip().lower()
+    if len(h) == 64 and all(c in "0123456789abcdef" for c in h):
+        return "sha256"
+    if len(h) == 32 and all(c in "0123456789abcdef" for c in h):
+        return "md5"
+    if len(h) == 40 and all(c in "0123456789abcdef" for c in h):
+        return "sha1"
+    if len(h) == 128 and all(c in "0123456789abcdef" for c in h):
+        return "sha512"
+    return None
+
+
+def detect_clipboard_checksum() -> Optional[tuple[str, str]]:
+    """Inspect clipboard for valid hexadecimal hash strings (SHA-256, MD5, SHA-1, SHA-512)."""
+    import re
+
+    text = ""
+    # Try ctypes Windows clipboard first
+    try:
+        import ctypes
+        import ctypes.wintypes
+
+        CF_UNICODETEXT = 13
+        if ctypes.windll.user32.OpenClipboard(None):
+            h_data = ctypes.windll.user32.GetClipboardData(CF_UNICODETEXT)
+            if h_data:
+                p_data = ctypes.windll.kernel32.GlobalLock(h_data)
+                text = ctypes.c_wchar_p(p_data).value or ""
+                ctypes.windll.kernel32.GlobalUnlock(h_data)
+            ctypes.windll.user32.CloseClipboard()
+    except Exception:
+        pass
+
+    if not text:
+        try:
+            import tkinter as tk
+            root = tk.Tk()
+            root.withdraw()
+            text = root.clipboard_get()
+            root.destroy()
+        except Exception:
+            pass
+
+    if not text or len(text.strip()) > 500:
+        return None
+
+    # Search for isolated hex strings
+    patterns = [
+        (r"\b([a-fA-F0-9]{128})\b", "sha512"),
+        (r"\b([a-fA-F0-9]{64})\b", "sha256"),
+        (r"\b([a-fA-F0-9]{40})\b", "sha1"),
+        (r"\b([a-fA-F0-9]{32})\b", "md5"),
+    ]
+    for pat, algo in patterns:
+        match = re.search(pat, text)
+        if match:
+            return match.group(1).lower(), algo
+
+    return None
+
+
+def probe_remote_checksum_sidecar(
+    url: str,
+    target_filename: Optional[str] = None,
+    timeout: float = 5.0,
+) -> Optional[tuple[str, str]]:
+    """Probe remote server for companion .sha256 or .md5 sidecar files."""
+    import re
+    import urllib.parse
+    import urllib.request
+
+    sidecar_suffixes = [
+        (".sha256", "sha256"),
+        (".sha256sum", "sha256"),
+        (".md5", "md5"),
+        (".md5sum", "md5"),
+    ]
+
+    base_url = url.split("?")[0]
+    expected_name = target_filename or Path(urllib.parse.urlparse(base_url).path).name
+
+    req_headers = {"User-Agent": "UniversalDownloader/4.7.0", "Accept": "*/*"}
+
+    for suffix, algo in sidecar_suffixes:
+        sidecar_url = f"{base_url}{suffix}"
+        try:
+            req = urllib.request.Request(sidecar_url, headers=req_headers)
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                if getattr(resp, "status", 200) == 200:
+                    body = resp.read(16384).decode("utf-8", errors="ignore")
+                    for line in body.splitlines():
+                        line = line.strip()
+                        if not line or line.startswith("#"):
+                            continue
+                        parts = line.split()
+                        if parts:
+                            candidate_hash = parts[0].strip().lower()
+                            if deduce_hash_algorithm(candidate_hash) == algo:
+                                if len(parts) > 1 and expected_name:
+                                    entry_name = Path(parts[1].lstrip("*")).name
+                                    if entry_name.lower() == expected_name.lower():
+                                        return candidate_hash, algo
+                                elif len(parts) == 1:
+                                    return candidate_hash, algo
+                    # Fallback regex in body
+                    hex_len = 64 if algo == "sha256" else 32
+                    m = re.search(rf"\b([a-fA-F0-9]{{{hex_len}}})\b", body)
+                    if m:
+                        return m.group(1).lower(), algo
+        except Exception:
+            continue
+
+    return None
+
+
+def verify_file_checksum(
+    file_path: Path,
+    expected_hash: str,
+    algo: Optional[str] = None,
+) -> tuple[bool, str, str]:
+    """Verify that file matches the expected checksum in constant time."""
+    import hmac
+
+    clean_expected = expected_hash.strip().lower()
+    algorithm = algo or deduce_hash_algorithm(clean_expected)
+    if not algorithm:
+        return False, "", "Unknown hash format"
+
+    actual_hash = compute_file_hash(file_path, algorithm)
+    matches = hmac.compare_digest(actual_hash, clean_expected)
+    return matches, actual_hash, algorithm
+
+
 def write_sha256_sidecar(file_path: Path, digest: Optional[str] = None) -> Path:
     """Write a standard sha256sum-compatible `<file>.sha256` sidecar file."""
     path = Path(file_path)

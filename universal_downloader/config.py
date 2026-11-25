@@ -287,6 +287,18 @@ def build_config(args: argparse.Namespace) -> AppConfig:
         or parse_config_bool(json_config.get("write_checksum"))
     )
 
+    checksum = (
+        getattr(args, "checksum", None)
+        or env_value(dotenv, "CHECKSUM")
+        or json_config.get("checksum")
+    )
+
+    auto_checksum = (
+        getattr(args, "auto_checksum", False)
+        or parse_config_bool(env_value(dotenv, "AUTO_CHECKSUM"))
+        or parse_config_bool(json_config.get("auto_checksum"))
+    )
+
     download_archive_val = (
         getattr(args, "download_archive", None)
         or env_value(dotenv, "DOWNLOAD_ARCHIVE")
@@ -469,6 +481,8 @@ def build_config(args: argparse.Namespace) -> AppConfig:
         clean_filenames=clean_filenames,
         verify_integrity=verify_integrity,
         write_checksum=write_checksum,
+        checksum=checksum,
+        auto_checksum=auto_checksum,
         download_archive=Path(download_archive_val).expanduser() if download_archive_val else None,
         concurrency=max(1, min(16, concurrency_val)),
         limit_rate=limit_rate,

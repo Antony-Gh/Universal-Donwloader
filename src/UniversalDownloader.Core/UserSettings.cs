@@ -16,6 +16,7 @@ public class UserSettings
     public bool EmbedThumbnail { get; set; } = true;
     public bool EmbedSubs { get; set; } = false;
     public bool WriteThumbnail { get; set; } = false;
+    public bool AutoChecksum { get; set; } = false;
     public int CookiesBrowserIndex { get; set; } = 0;
     public string CookiesFilePath { get; set; } = string.Empty;
     public bool SponsorBlockEnabled { get; set; } = false;

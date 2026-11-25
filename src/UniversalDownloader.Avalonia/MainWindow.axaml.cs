@@ -604,6 +604,7 @@ public partial class MainWindow : Window
         EmbedThumbnailCheck.IsChecked = _settings.EmbedThumbnail;
         EmbedSubsCheck.IsChecked = _settings.EmbedSubs;
         WriteThumbnailCheck.IsChecked = _settings.WriteThumbnail;
+        AutoChecksumCheck.IsChecked = _settings.AutoChecksum;
         MinimizeToTrayCheck.IsChecked = _settings.MinimizeToTray;
         SponsorBlockCheck.IsChecked = _settings.SponsorBlockEnabled;
         SpeedLimitComboBox.SelectedIndex = Math.Clamp(_settings.SpeedLimitIndex, 0, Math.Max(0, SpeedLimitComboBox.ItemCount - 1));
@@ -712,6 +713,7 @@ public partial class MainWindow : Window
         EmbedThumbnailCheck.Content = T("EmbedCoverArt");
         EmbedSubsCheck.Content = T("EmbedSubtitles");
         WriteThumbnailCheck.Content = T("SaveThumbnail");
+        AutoChecksumCheck.Content = T("AutoChecksum");
         MinimizeToTrayCheck.Content = T("MinimizeToTray");
         AdvancedExpanderHeader.Text = T("AdvancedHeader");
         StartTimeHeader.Text = T("StartTime");
@@ -832,6 +834,7 @@ public partial class MainWindow : Window
         _settings.EmbedThumbnail = EmbedThumbnailCheck.IsChecked ?? true;
         _settings.EmbedSubs = EmbedSubsCheck.IsChecked ?? false;
         _settings.WriteThumbnail = WriteThumbnailCheck.IsChecked ?? false;
+        _settings.AutoChecksum = AutoChecksumCheck.IsChecked ?? false;
         _settings.MinimizeToTray = MinimizeToTrayCheck.IsChecked ?? false;
         _settings.SponsorBlockEnabled = SponsorBlockCheck.IsChecked ?? false;
         _settings.SpeedLimitIndex = SpeedLimitComboBox.SelectedIndex;
@@ -1329,6 +1332,7 @@ public partial class MainWindow : Window
             EmbedThumbnail = EmbedThumbnailCheck.IsChecked ?? true,
             EmbedSubs = EmbedSubsCheck.IsChecked ?? false,
             WriteThumbnail = WriteThumbnailCheck.IsChecked ?? false,
+            AutoChecksum = AutoChecksumCheck.IsChecked ?? false,
             ConcurrentFragments = (int)(FragmentsNumeric.Value ?? 4),
             Quality = GetSelectedQualityString(),
             PreferCodec = GetSelectedCodecString(),
