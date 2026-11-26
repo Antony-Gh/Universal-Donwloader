@@ -115,6 +115,12 @@
                         <TextBlock x:Name="QuickHudText" Text="Quick HUD" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
+                <Button x:Name="DropZoneButton" Padding="10,6" Background="#1E293B" Foreground="#38BDF8" FontWeight="Bold" FontSize="12" Click="DropZoneButton_Click" ToolTip.Tip="Toggle floating desktop Drop Zone widget">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <PathIcon Data="{StaticResource DownloadArrowIcon}" Width="12" Height="12" Foreground="#38BDF8"/>
+                        <TextBlock x:Name="DropZoneText" Text="Drop Zone" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
                 <Button x:Name="LanguageToggleButton" Padding="10,6" Background="#27272A" Foreground="#38BDF8" FontWeight="Bold" FontSize="12" Content="عربي" Click="LanguageToggleButton_Click" ToolTip.Tip="Switch interface language between English (LTR) and Arabic (RTL)"/>
                 <Button x:Name="UpdateEngineButton" Padding="10,6" Background="#27272A" Foreground="#E2E8F0" Click="UpdateEngineButton_Click" ToolTip.Tip="Download and update the latest yt-dlp &amp; media extraction engine">
                     <StackPanel Orientation="Horizontal" Spacing="6">

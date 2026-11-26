@@ -1,0 +1,52 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="UniversalDownloader.Avalonia.DropZoneWindow"
+        Title="Universal Downloader Drop Target"
+        Width="160" Height="140"
+        WindowStartupLocation="Manual"
+        CanResize="False"
+        Topmost="True"
+        ShowInTaskbar="False"
+        SystemDecorations="None"
+        Background="Transparent">
+
+    <Window.Resources>
+        <StreamGeometry x:Key="CloseIcon">M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z</StreamGeometry>
+        <StreamGeometry x:Key="DownloadIcon">M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z</StreamGeometry>
+    </Window.Resources>
+
+    <Border x:Name="RootBorder"
+            Background="#E610111A"
+            BorderBrush="#3B82F6"
+            BorderThickness="1.5"
+            CornerRadius="14"
+            Padding="8"
+            PointerPressed="Border_PointerPressed"
+            DragDrop.AllowDrop="True">
+        <Border.ContextMenu>
+            <ContextMenu>
+                <MenuItem Header="Open Universal Downloader" Click="OpenApp_Click"/>
+                <MenuItem Header="Hide Drop Zone" Click="Close_Click"/>
+            </ContextMenu>
+        </Border.ContextMenu>
+
+        <Grid RowDefinitions="Auto,*">
+            <!-- Header with close button -->
+            <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+                <TextBlock Text="DROP ZONE" FontSize="9" FontWeight="Bold" Foreground="#60A5FA" Margin="4,2,0,0"/>
+                <Button Grid.Column="1" Padding="4,2" Background="Transparent" Foreground="#64748B" Click="Close_Click" ToolTip.Tip="Hide Drop Zone">
+                    <PathIcon Data="{StaticResource CloseIcon}" Width="9" Height="9" Foreground="#64748B"/>
+                </Button>
+            </Grid>
+
+            <!-- Center drop target icon and labels -->
+            <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="4">
+                <Border Background="#1E293B" CornerRadius="20" Width="40" Height="40" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <PathIcon x:Name="DropIcon" Data="{StaticResource DownloadIcon}" Width="18" Height="18" Foreground="#38BDF8" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <TextBlock x:Name="DropText" Text="Drop Link Here" FontSize="11" FontWeight="SemiBold" Foreground="#F8FAFC" HorizontalAlignment="Center"/>
+                <TextBlock Text="Media or Magnet" FontSize="9" Foreground="#94A3B8" HorizontalAlignment="Center"/>
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

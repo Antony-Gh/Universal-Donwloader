@@ -46,6 +46,7 @@ public partial class MainWindow : Window
     public void ForceExit() => _isExiting = true;
     private long _lastProgressUpdateMs = 0;
     private LogWindow? _logWindow;
+    private DropZoneWindow? _dropZoneWindow;
     private CancellationTokenSource? _cts;
     private CancellationTokenSource? _metadataCts;
     private string? _lastInspectedMetadataUrl;
@@ -673,6 +674,7 @@ public partial class MainWindow : Window
         CheckUpdatesText.Text = T("CheckUpdates");
         UpdateEngineText.Text = T("UpdateEngine");
         QuickHudText.Text = T("QuickHud");
+        DropZoneText.Text = T("DropZone");
 
         ThemeDefaultItem.Content = T("ThemeDefault");
         ThemeAmoledItem.Content = T("ThemeAmoled");
@@ -905,6 +907,47 @@ public partial class MainWindow : Window
     private void QuickHudButton_Click(object? sender, RoutedEventArgs e)
     {
         OpenQuickHud();
+    }
+
+    private void DropZoneButton_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_dropZoneWindow == null)
+        {
+            _dropZoneWindow = new DropZoneWindow();
+            _dropZoneWindow.UrlDropped += HandleDropZoneUrl;
+            _dropZoneWindow.OpenAppRequested += () =>
+            {
+                WindowState = WindowState.Normal;
+                Activate();
+            };
+        }
+
+        if (_dropZoneWindow.IsVisible)
+        {
+            _dropZoneWindow.Hide();
+        }
+        else
+        {
+            var area = Screens.Primary?.WorkingArea;
+            if (area.HasValue)
+            {
+                _dropZoneWindow.Position = new global::Avalonia.PixelPoint(
+                    Math.Max(50, area.Value.X + area.Value.Width - 200),
+                    Math.Max(50, area.Value.Y + 80)
+                );
+            }
+            _dropZoneWindow.Show();
+        }
+    }
+
+    private void HandleDropZoneUrl(string url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return;
+        WindowState = WindowState.Normal;
+        Activate();
+        MainTabControl.SelectedIndex = 0;
+        UrlTextBox.Text = url;
+        GlobalStatusText.Text = $"Link received from Drop Zone: {url}";
     }
 
     private void OpenQuickHud()

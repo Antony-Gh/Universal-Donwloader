@@ -17,6 +17,7 @@ public static class Localization
         ["EngineUpdated"] = "Engine updated successfully!",
         ["EngineUpdateFailed"] = "Engine update failed",
         ["QuickHud"] = "Quick HUD",
+        ["DropZone"] = "Drop Zone",
         ["LangToggle"] = "عربي",
 
         // Theme Names
@@ -185,6 +186,7 @@ public static class Localization
         ["EngineUpdated"] = "تم تحديث المحرك بنجاح!",
         ["EngineUpdateFailed"] = "فشل تحديث المحرك",
         ["QuickHud"] = "التحميل السريع",
+        ["DropZone"] = "منطقة الإسقاط",
         ["LangToggle"] = "EN",
 
         // Theme Names
