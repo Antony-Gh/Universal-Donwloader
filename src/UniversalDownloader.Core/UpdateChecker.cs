@@ -404,21 +404,29 @@ public static class UpdateChecker
         resp.EnsureSuccessStatusCode();
 
         var totalBytes = resp.Content.Headers.ContentLength ?? info.AssetSizeBytes;
-        await using (var remoteStream = await resp.Content.ReadAsStreamAsync(cancellationToken))
-        await using (var localStream = File.Create(destPath))
+        try
         {
-            var buffer = new byte[81920];
-            long totalRead = 0;
-            int read;
-            while ((read = await remoteStream.ReadAsync(buffer, cancellationToken)) > 0)
+            await using (var remoteStream = await resp.Content.ReadAsStreamAsync(cancellationToken))
+            await using (var localStream = File.Create(destPath))
             {
-                await localStream.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-                totalRead += read;
-                if (totalBytes > 0)
+                var buffer = new byte[81920];
+                long totalRead = 0;
+                int read;
+                while ((read = await remoteStream.ReadAsync(buffer, cancellationToken)) > 0)
                 {
-                    progress?.Report(Math.Clamp(totalRead * 100.0 / totalBytes, 0, 100));
+                    await localStream.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                    totalRead += read;
+                    if (totalBytes > 0)
+                    {
+                        progress?.Report(Math.Clamp(totalRead * 100.0 / totalBytes, 0, 100));
+                    }
                 }
             }
+        }
+        catch (OperationCanceledException)
+        {
+            try { if (File.Exists(destPath)) File.Delete(destPath); } catch { }
+            throw;
         }
 
         // Verify SHA-256 checksum if SHA256SUMS.txt was published alongside the release
@@ -666,6 +674,11 @@ del "%~f0"
 
             progress?.Report(100);
             return (true, $"Extraction engine updated successfully to {finalPath}", "latest");
+        }
+        catch (OperationCanceledException)
+        {
+            try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+            return (false, "Engine update cancelled by user.", string.Empty);
         }
         catch (Exception ex)
         {

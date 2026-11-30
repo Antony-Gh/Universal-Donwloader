@@ -49,6 +49,8 @@ public partial class MainWindow : Window
     private DropZoneWindow? _dropZoneWindow;
     private CancellationTokenSource? _cts;
     private CancellationTokenSource? _metadataCts;
+    private CancellationTokenSource? _appUpdateCts;
+    private CancellationTokenSource? _engineUpdateCts;
     private string? _lastInspectedMetadataUrl;
     private MediaMetadataModel? _currentMetadata;
     private List<FormatInfoModel>? _currentFormats;
@@ -674,6 +676,9 @@ public partial class MainWindow : Window
         LanguageToggleButton.Content = T("LangToggle");
         CheckUpdatesText.Text = T("CheckUpdates");
         UpdateEngineText.Text = T("UpdateEngine");
+        CancelEngineUpdateText.Text = T("StopUpdate");
+        DownloadUpdateText.Text = T("DownloadUpdate");
+        CancelUpdateText.Text = T("StopDownload");
         QuickHudText.Text = T("QuickHud");
         DropZoneText.Text = T("DropZone");
 
@@ -1023,10 +1028,12 @@ public partial class MainWindow : Window
     private async void UpdateEngineButton_Click(object? sender, RoutedEventArgs e)
     {
         var lang = _settings.Language;
-        UpdateEngineButton.IsEnabled = false;
-        UpdateEngineIcon.IsVisible = false;
-        UpdateEngineSpinner.IsVisible = true;
-        UpdateEngineText.Text = Localization.Get(lang, "UpdatingEngine");
+        UpdateEngineButton.IsVisible = false;
+        CancelEngineUpdateButton.IsVisible = true;
+        _engineUpdateCts?.Dispose();
+        _engineUpdateCts = new CancellationTokenSource();
+        var token = _engineUpdateCts.Token;
+
         BeginGlobalActivity(Localization.Get(lang, "UpdatingEngine"));
 
         try
@@ -1039,7 +1046,7 @@ public partial class MainWindow : Window
                 });
             });
 
-            var result = await UpdateChecker.CheckAndDownloadEngineUpdateAsync(progress);
+            var result = await UpdateChecker.CheckAndDownloadEngineUpdateAsync(progress, token);
             if (result.Success)
             {
                 UpdateEngineText.Text = Localization.Get(lang, "EngineUpdated");
@@ -1053,6 +1060,11 @@ public partial class MainWindow : Window
                 OnRawOutputReceived(this, $"[Engine] Error: {result.Message}");
             }
         }
+        catch (OperationCanceledException)
+        {
+            GlobalStatusText.Text = Localization.Get(lang, "UpdateStopped");
+            OnRawOutputReceived(this, "[Engine] Update stopped by user.");
+        }
         catch (Exception ex)
         {
             UpdateEngineText.Text = Localization.Get(lang, "EngineUpdateFailed");
@@ -1062,11 +1074,23 @@ public partial class MainWindow : Window
         finally
         {
             EndGlobalActivity();
+            CancelEngineUpdateButton.IsVisible = false;
+            UpdateEngineButton.IsVisible = true;
             UpdateEngineSpinner.IsVisible = false;
             UpdateEngineIcon.IsVisible = true;
             UpdateEngineButton.IsEnabled = true;
             DispatcherTimer.RunOnce(() => UpdateEngineText.Text = Localization.Get(_settings.Language, "UpdateEngine"), TimeSpan.FromSeconds(4));
         }
+    }
+
+    private void CancelEngineUpdateButton_Click(object? sender, RoutedEventArgs e)
+    {
+        _engineUpdateCts?.Cancel();
+        CancelEngineUpdateButton.IsVisible = false;
+        UpdateEngineButton.IsVisible = true;
+        GlobalStatusText.Text = Localization.Get(_settings.Language, "UpdateStopped");
+        OnRawOutputReceived(this, "[Engine] Update stopped by user.");
+        EndGlobalActivity();
     }
 
     private async void CheckUpdatesButton_Click(object? sender, RoutedEventArgs e)
@@ -1151,7 +1175,14 @@ public partial class MainWindow : Window
             return;
         }
 
-        DownloadUpdateButton.IsEnabled = false;
+        _appUpdateCts?.Dispose();
+        _appUpdateCts = new CancellationTokenSource();
+        var token = _appUpdateCts.Token;
+
+        DownloadUpdateButton.IsVisible = false;
+        CancelUpdateButton.IsVisible = true;
+        UpdateBannerProgress.IsVisible = true;
+        UpdateBannerProgress.Value = 0;
         BeginGlobalActivity($"Downloading update v{info.LatestVersion}...");
         try
         {
@@ -1159,13 +1190,17 @@ public partial class MainWindow : Window
             {
                 Dispatcher.UIThread.Post(() =>
                 {
+                    UpdateBannerProgress.Value = pct;
                     UpdateBannerMessage.Text = $"Downloading v{info.LatestVersion}... {pct:F1}%";
                     GlobalStatusText.Text = $"Downloading update v{info.LatestVersion}: {pct:F1}%";
                 });
             });
 
-            var downloadedPath = await UpdateChecker.DownloadAndVerifyUpdateAsync(info, progress);
+            var downloadedPath = await UpdateChecker.DownloadAndVerifyUpdateAsync(info, progress, token);
+            token.ThrowIfCancellationRequested();
+
             UpdateBannerMessage.Text = $"Verified v{info.LatestVersion} (SHA-256 OK). Installing...";
+            UpdateBannerProgress.IsVisible = false;
 
             if (UpdateChecker.TryLaunchWindowsSelfReplace(downloadedPath))
             {
@@ -1177,6 +1212,12 @@ public partial class MainWindow : Window
             UpdateBannerMessage.Text = $"Update v{info.LatestVersion} downloaded and verified!";
             GlobalStatusText.Text = $"Update ready at: {downloadedPath}";
         }
+        catch (OperationCanceledException)
+        {
+            UpdateBannerMessage.Text = Localization.Get(_settings.Language, "UpdateStopped");
+            GlobalStatusText.Text = Localization.Get(_settings.Language, "UpdateStopped");
+            OnRawOutputReceived(this, "[Update] Download stopped by user.");
+        }
         catch (Exception ex)
         {
             UpdateBannerMessage.Text = $"Auto-download failed ({ex.Message}) — opening browser...";
@@ -1184,9 +1225,24 @@ public partial class MainWindow : Window
         }
         finally
         {
+            CancelUpdateButton.IsVisible = false;
+            DownloadUpdateButton.IsVisible = true;
             DownloadUpdateButton.IsEnabled = true;
+            UpdateBannerProgress.IsVisible = false;
             EndGlobalActivity();
         }
+    }
+
+    private void CancelUpdateButton_Click(object? sender, RoutedEventArgs e)
+    {
+        _appUpdateCts?.Cancel();
+        CancelUpdateButton.IsVisible = false;
+        DownloadUpdateButton.IsVisible = true;
+        DownloadUpdateButton.IsEnabled = true;
+        UpdateBannerProgress.IsVisible = false;
+        UpdateBannerMessage.Text = Localization.Get(_settings.Language, "UpdateStopped");
+        GlobalStatusText.Text = Localization.Get(_settings.Language, "UpdateStopped");
+        EndGlobalActivity();
     }
 
     private void ViewReleaseNotesButton_Click(object? sender, RoutedEventArgs e)
