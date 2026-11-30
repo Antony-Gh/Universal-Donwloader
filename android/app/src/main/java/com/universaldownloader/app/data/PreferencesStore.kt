@@ -70,6 +70,12 @@ class PreferencesStore(context: Context) {
         prefs.edit().putString(KEY_FRIEND_TAG, tag?.trim()?.lowercase()).apply()
     }
 
+    fun getLastSeenVersion(): String = prefs.getString(KEY_LAST_SEEN_VERSION, "") ?: ""
+
+    fun setLastSeenVersion(version: String) {
+        prefs.edit().putString(KEY_LAST_SEEN_VERSION, version).apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "universal_downloader_prefs"
         private const val KEY_QUALITY = "quality"
@@ -85,5 +91,6 @@ class PreferencesStore(context: Context) {
         private const val KEY_INSTALL_ID = "install_id"
         private const val KEY_TELEMETRY_ENABLED = "telemetry_enabled"
         private const val KEY_FRIEND_TAG = "friend_tag"
+        private const val KEY_LAST_SEEN_VERSION = "last_seen_version"
     }
 }

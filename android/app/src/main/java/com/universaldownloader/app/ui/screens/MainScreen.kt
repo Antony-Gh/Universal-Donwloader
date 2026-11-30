@@ -277,6 +277,13 @@ fun MainScreen(viewModel: MainViewModel) {
                                         showCreditsDialog = true
                                     },
                                 )
+                                DropdownMenuItem(
+                                    text = { Text(strings.whatsNew) },
+                                    onClick = {
+                                        showUpdateMenu = false
+                                        viewModel.openChangeLogDialog()
+                                    },
+                                )
                             }
                         }
                     },
@@ -613,6 +620,128 @@ fun MainScreen(viewModel: MainViewModel) {
             dismissButton = {
                 TextButton(onClick = { showCreditsDialog = false }) {
                     Text(strings.close, color = TextSecondary)
+                }
+            },
+        )
+    }
+
+    if (state.showChangeLogDialog) {
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissChangeLogDialog() },
+            containerColor = SurfaceCard,
+            shape = RoundedCornerShape(16.dp),
+            title = {
+                Text(strings.whatsNewTitle, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Text(
+                        text = strings.whatsNewSubtitle,
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                    )
+
+                    Surface(
+                        color = SurfaceCardAlt,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, BorderSubtle),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("🛑", fontSize = 14.sp)
+                                Column {
+                                    Text(
+                                        if (state.language == AppLanguage.AR) "إيقاف التحديثات وتنظيف الملفات" else "Update Cancellation & Safe Cleanup",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp,
+                                        color = TextPrimary,
+                                    )
+                                    Text(
+                                        if (state.language == AppLanguage.AR) "أزرار إيقاف التنزيل لتحديثات التطبيق والمحرك مع حذف الملفات غير المكتملة تلقائياً." else "Stop app and engine update downloads instantly with automatic partial file cleanup.",
+                                        fontSize = 11.sp,
+                                        color = TextMuted,
+                                    )
+                                }
+                            }
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("📊", fontSize = 14.sp)
+                                Column {
+                                    Text(
+                                        if (state.language == AppLanguage.AR) "حساب دقيق لحجم التنزيل" else "Dynamic Stream Footprints",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp,
+                                        color = TextPrimary,
+                                    )
+                                    Text(
+                                        if (state.language == AppLanguage.AR) "إعادة حساب الحجم المتوقع فورياً عبر الدقات المختلفة وخيارات الصوت وترميزات الفيديو." else "Real-time estimated filesize recalculation across resolutions, audio-only, and codecs.",
+                                        fontSize = 11.sp,
+                                        color = TextMuted,
+                                    )
+                                }
+                            }
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("🛡️", fontSize = 14.sp)
+                                Column {
+                                    Text(
+                                        if (state.language == AppLanguage.AR) "استخراج مستقر لفيديوهات يوتيوب" else "Resilient YouTube Extraction",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp,
+                                        color = TextPrimary,
+                                    )
+                                    Text(
+                                        if (state.language == AppLanguage.AR) "معالجة أخطاء 403 Forbidden وتدوير العملاء ودعم تحديات جافاسكريبت." else "Player client rotation and chunked connections preventing HTTP 403 and read timeouts.",
+                                        fontSize = 11.sp,
+                                        color = TextMuted,
+                                    )
+                                }
+                            }
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("⚙️", fontSize = 14.sp)
+                                Column {
+                                    Text(
+                                        if (state.language == AppLanguage.AR) "توافق كامل وخيارات متقدمة" else "Full Desktop Feature Parity",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp,
+                                        color = TextPrimary,
+                                    )
+                                    Text(
+                                        if (state.language == AppLanguage.AR) "خيارات متعددة لحفظ البيانات الوصفية، والتحقق من سلامة التنزيلات." else "Metadata retention options, download queueing, and stream inspection enhancements.",
+                                        fontSize = 11.sp,
+                                        color = TextMuted,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { viewModel.dismissChangeLogDialog() },
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentIndigo),
+                ) {
+                    Text(strings.gotIt, color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        openExternalUrl(context, "https://github.com/Antony-Gh/Universal-Donwloader/blob/master/CHANGELOG.md")
+                    },
+                ) {
+                    Text(strings.viewFullChangelog, color = AccentSky, fontSize = 11.sp)
                 }
             },
         )

@@ -85,6 +85,11 @@ data class AppStrings(
     val delete: String,
     val schedule: String,
     val pauseOnBattery: String,
+    val whatsNew: String,
+    val whatsNewTitle: String,
+    val whatsNewSubtitle: String,
+    val gotIt: String,
+    val viewFullChangelog: String,
 )
 
 val EnglishStrings = AppStrings(
@@ -165,6 +170,11 @@ val EnglishStrings = AppStrings(
     delete = "Delete",
     schedule = "Schedule",
     pauseOnBattery = "Pause on battery",
+    whatsNew = "What's New",
+    whatsNewTitle = "What's New in v4.8.3",
+    whatsNewSubtitle = "Universal Downloader has been updated with new features and stability fixes.",
+    gotIt = "Got It",
+    viewFullChangelog = "View Full Changelog on GitHub",
 )
 
 val ArabicStrings = AppStrings(
@@ -245,6 +255,11 @@ val ArabicStrings = AppStrings(
     delete = "حذف",
     schedule = "جدولة",
     pauseOnBattery = "إيقاف مؤقت عند العمل بالبطارية",
+    whatsNew = "ما الجديد",
+    whatsNewTitle = "ما الجديد في الإصدار 4.8.3",
+    whatsNewSubtitle = "تم تحديث المحمل الشامل بمزايا جديدة وتحسينات كبيرة في الاستقرار.",
+    gotIt = "حسناً، فهمت",
+    viewFullChangelog = "عرض سجل التغييرات على GitHub",
 )
 
 fun stringsFor(language: AppLanguage): AppStrings =

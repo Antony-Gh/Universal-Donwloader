@@ -80,6 +80,7 @@ data class MainUiState(
     val language: AppLanguage = AppLanguage.EN,
     val globalStatus: String = "Initializing engine...",
     val selectedTab: Int = 0,
+    val showChangeLogDialog: Boolean = false,
 ) {
     val isAnyTaskRunning: Boolean
         get() = engineStatus == EngineStatus.INITIALIZING ||
@@ -130,6 +131,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         loadHistory()
         loadSubscriptions()
         checkForAppUpdate(silent = true)
+        val lastSeen = prefsStore.getLastSeenVersion()
+        val currentVer = com.universaldownloader.app.BuildConfig.VERSION_NAME
+        if (lastSeen.isBlank() || lastSeen != currentVer) {
+            _uiState.update { it.copy(showChangeLogDialog = true) }
+        }
         viewModelScope.launch(Dispatchers.IO) {
             val store = (getApplication<Application>() as UniversalDownloaderApp).preferencesStore
             if (store.isTelemetryEnabled()) {
@@ -138,6 +144,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 repo.sendDeviceHeartbeat(installId, friendTag)
             }
         }
+    }
+
+    fun dismissChangeLogDialog() {
+        prefsStore.setLastSeenVersion(com.universaldownloader.app.BuildConfig.VERSION_NAME)
+        _uiState.update { it.copy(showChangeLogDialog = false) }
+    }
+
+    fun openChangeLogDialog() {
+        _uiState.update { it.copy(showChangeLogDialog = true) }
     }
 
     fun checkForAppUpdate(silent: Boolean = false) {
