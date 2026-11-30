@@ -665,6 +665,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         updateAndPersistOptions { it.copy(speedLimit = limit) }
     }
 
+    fun updateNormalizeAudio(enabled: Boolean) {
+        updateAndPersistOptions { it.copy(normalizeAudio = enabled) }
+    }
+
     fun updateAudioFormat(format: com.universaldownloader.app.model.AudioFormatOption) {
         updateAndPersistOptions { it.copy(audioFormat = format) }
     }

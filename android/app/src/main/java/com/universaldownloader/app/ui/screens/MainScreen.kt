@@ -1790,6 +1790,12 @@ private fun DownloadTab(
                     checked = state.options.writeThumbnail,
                     onCheckedChange = viewModel::updateWriteThumbnail,
                 )
+                OptionSwitchRow(
+                    title = strings.normalizeAudio,
+                    explanation = "Normalizes audio loudness to -14 LUFS (EBU R128 broadcast standard) via FFmpeg loudnorm filter to prevent jarring volume jumps.",
+                    checked = state.options.normalizeAudio,
+                    onCheckedChange = viewModel::updateNormalizeAudio,
+                )
 
                 // Collapsible Clip Trimmer, Playlist Picker & SponsorBlock Section
                 var showAdvanced by remember { mutableStateOf(false) }

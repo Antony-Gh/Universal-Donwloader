@@ -854,6 +854,9 @@ class DownloaderRepository(private val appContext: Context) {
                 if (rate.isNotEmpty() && !rate.equals("unlimited", ignoreCase = true) && !rate.equals("none", ignoreCase = true)) {
                     addOption("--limit-rate", rate)
                 }
+                if (options.normalizeAudio) {
+                    addOption("--postprocessor-args", "ffmpeg:-af loudnorm=I=-14:TP=-1.5:LRA=11")
+                }
             }
 
             onLog("Starting download to: ${outDir.absolutePath}")

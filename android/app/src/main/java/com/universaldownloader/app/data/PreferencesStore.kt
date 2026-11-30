@@ -34,6 +34,7 @@ class PreferencesStore(context: Context) {
             cookiesFilePath = prefs.getString(KEY_COOKIES_PATH, null)?.takeIf { it.isNotBlank() },
             sponsorBlockEnabled = prefs.getBoolean(KEY_SPONSORBLOCK, false),
             speedLimit = prefs.getString(KEY_SPEED_LIMIT, "") ?: "",
+            normalizeAudio = prefs.getBoolean(KEY_NORMALIZE_AUDIO, false),
         )
     }
 
@@ -52,6 +53,7 @@ class PreferencesStore(context: Context) {
             .putString(KEY_COOKIES_PATH, options.cookiesFilePath ?: "")
             .putBoolean(KEY_SPONSORBLOCK, options.sponsorBlockEnabled)
             .putString(KEY_SPEED_LIMIT, options.speedLimit)
+            .putBoolean(KEY_NORMALIZE_AUDIO, options.normalizeAudio)
             .apply()
     }
 
@@ -103,6 +105,7 @@ class PreferencesStore(context: Context) {
         private const val KEY_COOKIES_PATH = "cookies_path"
         private const val KEY_SPONSORBLOCK = "sponsorblock"
         private const val KEY_SPEED_LIMIT = "speed_limit"
+        private const val KEY_NORMALIZE_AUDIO = "normalize_audio"
         private const val KEY_LANGUAGE = "language"
         private const val KEY_INSTALL_ID = "install_id"
         private const val KEY_TELEMETRY_ENABLED = "telemetry_enabled"
