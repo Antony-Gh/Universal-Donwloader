@@ -2,6 +2,29 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [4.8.2] - 2026-11-30
+
+### 🎯 Dynamic Stream Footprint & Resilient YouTube Extraction Release
+
+Universal Media Downloader v4.8.2 addresses dynamic real-time estimated size recalculation across video quality resolutions, sound (audio only), and codecs, and solves intermittent YouTube stream extraction interrupts, HTTP 403 Forbidden errors, and connection read timeouts on GoogleVideo CDN streams.
+
+### Fixed
+
+- **Dynamic Estimated Download Size on Quality, Sound & Codec Selection**:
+  - Fixed `UpdateEstimatedDownloadSize()` in Avalonia UI to dynamically recalculate and display the accurate download footprint whenever the user changes the video quality resolution (4K, 2K, 1080p, 720p, 480p, 360p), selects Sound / Audio Only (MP3), or changes the target codec (AV1/VP9/H.264), rather than remaining stuck on the initial inspection stream filesize.
+  - Implemented exact format stream matching when streams have been inspected, combining video and best audio stream footprints.
+  - Added duration-bitrate and scaled ratio calculations across single media items and full playlist collections with codec factor adjustments (AV1 30% reduction, VP9 15% reduction).
+  - Ensured format resets clear previously inspected streams so estimates are always fresh and responsive to new URL inputs.
+
+- **YouTube Stream Extraction, Safe Client Rotation & Connection Resiliency**:
+  - Eliminated deprecated and broken player clients (`tv_simply`, `tv_downgraded`, `tv`, `android_vr`) that triggered GVS PO token requirements and `HTTP Error 403: Forbidden` or `Only images are available for download` failures during retry rotation.
+  - Configured resilient modern client rotation strategies using `web_creator`, `mweb`, `android`, `ios`, and `web`.
+  - Prevented GoogleVideo CDN `Read timed out` failures by introducing 10MB chunking (`http_chunk_size`), increased `socket_timeout`, and automatic fragment/socket retries (`retries: 10`, `fragment_retries: 10`).
+  - Enhanced Windows JS runtime discovery (Node.js, Deno, Bun) for yt-dlp `n` challenge solving and ensured Node.js PATH registration in subprocess environment.
+  - Handled benign `webm doesn't support embedding a thumbnail, mkv will be used` notification at debug level to prevent unnecessary warning alerts during automatic container remuxing.
+
+---
+
 ## [4.8.1] - 2026-11-30
 
 ### 🛡️ Critical Engine Reliability & OEM Compatibility Release
@@ -9,17 +32,6 @@ All notable changes to **Universal Media Downloader** are documented in this fil
 Universal Media Downloader v4.8.1 resolves critical dynamic library faults and modal system error popups on Windows OEM systems (such as Lenovo LOQ 15IAX9, Lenovo Legion, and other pre-configured laptops). It enforces complete process isolation, pre-flight executable viability validation, active PATH sanitization, and fallback multi-mirror static engine distribution.
 
 ### Fixed
-
-- **Dynamic Estimated Download Size on Quality and Sound Selection**:
-  - Fixed `UpdateEstimatedDownloadSize()` in Avalonia UI to dynamically recalculate and display the accurate download footprint whenever the user changes the video quality resolution (4K, 2K, 1080p, 720p, 480p, 360p), selects Sound / Audio Only (MP3), or changes the target codec (AV1/VP9/H.264), rather than remaining stuck on the initial inspection stream filesize.
-  - Added support for matching inspected format stream sizes and scaled bitrate estimations across single media and full playlist collections.
-
-- **YouTube Stream Extraction, Client Rotation & Connection Resiliency**:
-  - Eliminated deprecated and broken player clients (`tv_simply`, `tv_downgraded`, `tv`, `android_vr`) that triggered GVS PO token requirements and `HTTP Error 403: Forbidden` or `Only images are available for download`.
-  - Configured resilient modern client rotation strategies using `web_creator`, `mweb`, `android`, `ios`, and `web`.
-  - Prevented GoogleVideo CDN `Read timed out` failures by introducing 10MB chunking (`http_chunk_size`), increased `socket_timeout`, and automatic fragment/socket retries.
-  - Enhanced Windows JS runtime discovery (Node.js, Deno, Bun) for yt-dlp `n` challenge solving and ensured Node.js PATH registration.
-  - Handled benign `webm doesn't support embedding a thumbnail, mkv will be used` notification at debug level to prevent unnecessary warning alerts during automatic container remuxing.
 
 - **Windows Missing FFmpeg DLL Error Dialog Suppression & Static Engine Isolation**:
   - Implemented Win32 `SetErrorMode` (`SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX`) in Python (`ffmpeg_manager.py`, `downloader.py`, `universal_downloader/__init__.py`) and C# (`PlatformUtils.cs`, `DownloaderClient.cs`, `Program.cs`) to permanently suppress modal Windows error popups (`The code execution cannot proceed because avdevice-62.dll / avfilter-11.dll / avcodec-62.dll / avformat-62.dll was not found`).
