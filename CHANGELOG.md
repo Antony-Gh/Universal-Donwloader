@@ -2,6 +2,29 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [4.8.3] - 2026-11-30
+
+### 🛑 Update Cancellation Control, Safe Cleanup & Android Release Build Fix
+
+Universal Media Downloader v4.8.3 introduces user-controlled download cancellation and automatic partial file cleanup for both application installer and core engine updates, alongside critical Kotlin build fixes for Android release packaging.
+
+### Added
+
+- **Update Download Cancellation & Abort Controls**:
+  - Added dedicated "Stop Download" (`CancelUpdateButton`) and "Stop Update" (`CancelEngineUpdateButton`) buttons styled with alert red backgrounds (`#DC2626`) in Avalonia Desktop UI.
+  - Added an indeterminate progress bar (`UpdateBannerProgress`) within the application update notification banner providing continuous visual feedback while downloading installer packages.
+  - Integrated `CancellationTokenSource` lifecycle management in `MainWindow` for instant user-triggered aborts of active HTTP download streams.
+  - Implemented automatic disk cleanup of partial installer packages (`destPath`) and temporary engine archives (`tempPath`) upon `OperationCanceledException` to prevent orphaned partial files on disk.
+  - Added bilingual English and Arabic localization strings (`DownloadUpdate`, `StopDownload`, `StopUpdate`, `UpdateStopped`) across desktop update prompts.
+
+### Fixed
+
+- **Android Release Kotlin Compilation**:
+  - Resolved `Conflicting declarations: local val pendingUrl: String` compiler error in `MainViewModel.kt` during `:app:compileReleaseKotlin`.
+  - Restored clean single-scope URL state extraction for pending downloads, ensuring reliable `:app:assembleRelease` release APK generation.
+
+---
+
 ## [4.8.2] - 2026-11-30
 
 ### 🎯 Dynamic Stream Footprint & Resilient YouTube Extraction Release
