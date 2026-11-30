@@ -159,7 +159,7 @@ def get_default_version() -> str:
         match = re.search(r'version\s*=\s*["\']([^"\']+)["\']', text)
         if match:
             return match.group(1).lstrip("v")
-    return "4.8.2"
+    return "4.8.3"
 
 
 def compute_sha256(filepath: Path) -> str:
