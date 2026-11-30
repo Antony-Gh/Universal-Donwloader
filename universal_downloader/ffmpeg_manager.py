@@ -31,6 +31,127 @@ FFMPEG_DOWNLOAD_URLS = {
     "macos_universal": "https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-osx64-gpl.zip",
 }
 
+FFMPEG_FALLBACK_URLS = {
+    "windows_x64": [
+        "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip",
+        "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip",
+    ]
+}
+
+
+def suppress_windows_error_dialogs() -> None:
+    """Disable Windows modal dialog popups for missing DLLs and critical errors.
+
+    Prevents blocking system error boxes (such as missing avdevice-62.dll,
+    avfilter-11.dll, avcodec-62.dll, avformat-62.dll) when broken third-party or OEM
+    binaries are encountered on PATH.
+    """
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            # SEM_FAILCRITICALERRORS = 0x0001: Return error code to caller, don't show message box
+            # SEM_NOGPFAULTERRORBOX  = 0x0002: Do not display Windows Error Reporting dialog
+            # SEM_NOOPENFILEERRORBOX = 0x8000: Do not show message box on missing files
+            SEM_FAILCRITICALERRORS = 0x0001
+            SEM_NOGPFAULTERRORBOX = 0x0002
+            SEM_NOOPENFILEERRORBOX = 0x8000
+            flags = SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX
+            ctypes.windll.kernel32.SetErrorMode(flags)
+            if hasattr(ctypes.windll.kernel32, "SetThreadErrorMode"):
+                ctypes.windll.kernel32.SetThreadErrorMode(flags, None)
+        except Exception:
+            pass
+
+
+def is_binary_runnable(binary: Path) -> bool:
+    """Verify an executable binary can run without missing DLL or system runtime faults.
+
+    Guarantees no modal error dialogs pop up on Windows (e.g. avdevice-62.dll / avcodec-62.dll missing).
+    """
+    suppress_windows_error_dialogs()
+    try:
+        if not binary.is_file():
+            return False
+
+        creationflags = 0
+        if sys.platform == "win32":
+            creationflags |= getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+
+        proc = subprocess.run(
+            [str(binary), "-version"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=creationflags,
+            timeout=3,
+        )
+        # On Windows, missing DLL returns STATUS_DLL_NOT_FOUND (0xC0000135 / -1073741515)
+        # Any non-zero returncode indicates broken binary or missing libraries
+        return proc.returncode == 0
+    except Exception:
+        return False
+
+
+def sanitize_system_path_for_ffmpeg() -> None:
+    """Inspect system PATH and remove directories containing broken ffmpeg/ffprobe binaries.
+
+    Prevents third-party OEM software (e.g. Lenovo Vantage, Lenovo Legion/LOQ utilities,
+    OBS Studio, Nahimic) with incomplete dynamic FFmpeg builds from triggering modal system
+    error dialogs (e.g. missing avdevice-62.dll, avfilter-11.dll, avcodec-62.dll, avformat-62.dll)
+    when invoked by yt-dlp or child processes.
+    """
+    suppress_windows_error_dialogs()
+    current_path = os.environ.get("PATH", "")
+    if not current_path:
+        return
+
+    exe_name = "ffmpeg.exe" if sys.platform == "win32" else "ffmpeg"
+    probe_name = "ffprobe.exe" if sys.platform == "win32" else "ffprobe"
+
+    cleaned_dirs: list[str] = []
+    seen_dirs: set[str] = set()
+
+    for dir_entry in current_path.split(os.pathsep):
+        if not dir_entry:
+            continue
+        normalized = os.path.normpath(dir_entry).lower() if sys.platform == "win32" else os.path.normpath(dir_entry)
+        if normalized in seen_dirs:
+            continue
+        seen_dirs.add(normalized)
+
+        p = Path(dir_entry)
+        ff_candidate = p / exe_name
+        probe_candidate = p / probe_name
+
+        has_ff = False
+        has_probe = False
+        try:
+            has_ff = ff_candidate.is_file()
+        except (PermissionError, OSError):
+            pass
+        try:
+            has_probe = probe_candidate.is_file()
+        except (PermissionError, OSError):
+            pass
+
+        if has_ff or has_probe:
+            ff_ok = not has_ff or is_binary_runnable(ff_candidate)
+            probe_ok = not has_probe or is_binary_runnable(probe_candidate)
+            if not ff_ok or not probe_ok:
+                LOGGER.info(
+                    "Excluding broken FFmpeg/FFprobe directory from PATH to prevent DLL missing crashes: %s",
+                    dir_entry,
+                )
+                continue
+
+        cleaned_dirs.append(dir_entry)
+
+    os.environ["PATH"] = os.pathsep.join(cleaned_dirs)
+
+
+# Ensure Windows error suppression and PATH hygiene are active as soon as module loads
+suppress_windows_error_dialogs()
+sanitize_system_path_for_ffmpeg()
+
 
 def get_local_bin_dir() -> Path:
     """Return the application binary cache directory across platforms."""
@@ -113,25 +234,11 @@ def _candidate_ffmpeg_paths() -> list[Path]:
     return candidates
 
 
-def is_binary_runnable(binary: Path) -> bool:
-    """Verify an executable binary can run without missing DLL or system runtime faults."""
-    try:
-        proc = subprocess.run(
-            [str(binary), "-version"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            timeout=3,
-        )
-        return proc.returncode == 0
-    except Exception:
-        return False
-
-
 def _heal_local_bin_dlls(target_dir: Path) -> None:
     """If target_dir contains dynamic ffmpeg/ffprobe, ensure all required DLLs are present."""
     if sys.platform != "win32":
         return
+    suppress_windows_error_dialogs()
     ff = target_dir / "ffmpeg.exe"
     probe = target_dir / "ffprobe.exe"
     needs_repair = (ff.is_file() and not is_binary_runnable(ff)) or (probe.is_file() and not is_binary_runnable(probe))
@@ -139,10 +246,17 @@ def _heal_local_bin_dlls(target_dir: Path) -> None:
         return
 
     donor_dirs = [
+        Path(sys.executable).parent,
+        Path(sys.executable).parent / "dist",
+        Path.cwd(),
+        Path.cwd() / "dist",
         Path(r"C:\ffmpeg\bin"),
         Path(r"C:\Program Files\ffmpeg\bin"),
         Path(r"C:\Program Files (x86)\ffmpeg\bin"),
         Path(os.environ.get("USERPROFILE", "")) / "scoop" / "apps" / "ffmpeg" / "current" / "bin",
+        Path(r"C:\Program Files\Lenovo"),
+        Path(r"C:\ProgramData\Lenovo"),
+        Path(r"C:\Program Files\obs-studio\bin\64bit"),
     ]
     for donor in donor_dirs:
         try:
@@ -159,24 +273,32 @@ def _heal_local_bin_dlls(target_dir: Path) -> None:
         except Exception:
             continue
 
+    # If still not runnable after donor search, clean broken binaries so fresh static build can install cleanly
+    try:
+        if ff.is_file() and not is_binary_runnable(ff):
+            LOGGER.warning("Removing non-functional FFmpeg binary from %s to allow clean static download.", ff)
+            ff.unlink()
+        if probe.is_file() and not is_binary_runnable(probe):
+            LOGGER.warning("Removing non-functional FFprobe binary from %s to allow clean static download.", probe)
+            probe.unlink()
+    except Exception:
+        pass
+
 
 def find_ffmpeg() -> Optional[Path]:
-    """Search for an existing ffmpeg binary and ensure its folder is in PATH."""
+    """Search for a viable ffmpeg binary and ensure its folder is in PATH.
+
+    Prioritizes isolated local application binaries over global PATH to avoid
+    broken third-party or OEM shared builds.
+    """
+    suppress_windows_error_dialogs()
     system = sys.platform
     exe_name = "ffmpeg.exe" if system == "win32" else "ffmpeg"
 
     local_bin = get_local_bin_dir()
     _heal_local_bin_dlls(local_bin)
 
-    # 1. System PATH
-    found = shutil.which("ffmpeg") or (shutil.which(exe_name) if system == "win32" else None)
-    if found:
-        found_path = Path(found).resolve()
-        if is_binary_runnable(found_path):
-            _ensure_in_path(found_path.parent)
-            return found_path
-
-    # 2. Known directories
+    # 1. Check candidate paths in priority order (local isolated cache first)
     for candidate in _candidate_ffmpeg_paths():
         try:
             if candidate.is_file() and is_binary_runnable(candidate):
@@ -186,23 +308,31 @@ def find_ffmpeg() -> Optional[Path]:
         except (PermissionError, OSError):
             continue
 
+    # 2. System PATH (fallback only if candidates in known locations were not found)
+    found = shutil.which("ffmpeg") or (shutil.which(exe_name) if system == "win32" else None)
+    if found:
+        found_path = Path(found).resolve()
+        if is_binary_runnable(found_path):
+            _ensure_in_path(found_path.parent)
+            return found_path
+
     return None
 
 
 def find_ffprobe() -> Optional[Path]:
-    """Search for an existing ffprobe binary."""
+    """Search for a viable ffprobe binary.
+
+    Prioritizes isolated local application binaries over global PATH to avoid
+    broken third-party or OEM shared builds.
+    """
+    suppress_windows_error_dialogs()
     system = sys.platform
     exe_name = "ffprobe.exe" if system == "win32" else "ffprobe"
 
     local_bin = get_local_bin_dir()
     _heal_local_bin_dlls(local_bin)
 
-    found = shutil.which("ffprobe") or (shutil.which(exe_name) if system == "win32" else None)
-    if found:
-        found_path = Path(found).resolve()
-        if is_binary_runnable(found_path):
-            return found_path
-
+    # 1. Check candidate paths in priority order (local isolated cache first)
     for candidate in _candidate_ffmpeg_paths():
         probe_candidate = candidate.with_name(exe_name)
         try:
@@ -210,6 +340,13 @@ def find_ffprobe() -> Optional[Path]:
                 return probe_candidate.resolve()
         except (PermissionError, OSError):
             continue
+
+    # 2. System PATH (fallback only)
+    found = shutil.which("ffprobe") or (shutil.which(exe_name) if system == "win32" else None)
+    if found:
+        found_path = Path(found).resolve()
+        if is_binary_runnable(found_path):
+            return found_path
 
     return None
 
@@ -244,90 +381,97 @@ def download_and_install_ffmpeg(
     progress_callback: Optional[Callable[[str], None]] = None,
 ) -> Optional[Path]:
     """Download and unpack static FFmpeg binaries into the local user cache directory."""
+    suppress_windows_error_dialogs()
     url = get_download_url()
     if not url:
         LOGGER.warning("No prebuilt FFmpeg distribution URL available for platform '%s'.", sys.platform)
         return None
 
-    bin_dir = get_local_bin_dir()
+    candidate_urls = [url]
     system = sys.platform
+    if system == "win32":
+        candidate_urls.extend(FFMPEG_FALLBACK_URLS.get("windows_x64", []))
+
+    bin_dir = get_local_bin_dir()
     exe_name = "ffmpeg.exe" if system == "win32" else "ffmpeg"
     probe_name = "ffprobe.exe" if system == "win32" else "ffprobe"
     final_ffmpeg = bin_dir / exe_name
 
-    msg = f"Auto-downloading standalone FFmpeg engine to {bin_dir}..."
-    LOGGER.info(msg)
-    if progress_callback:
-        progress_callback(msg)
+    for target_url in candidate_urls:
+        msg = f"Auto-downloading standalone FFmpeg engine from {target_url} to {bin_dir}..."
+        LOGGER.info(msg)
+        if progress_callback:
+            progress_callback(msg)
 
-    req = urllib.request.Request(
-        url,
-        headers={"User-Agent": "UniversalDownloader/1.0 (Turnkey Media Client)"},
-    )
+        req = urllib.request.Request(
+            target_url,
+            headers={"User-Agent": "UniversalDownloader/1.0 (Turnkey Media Client)"},
+        )
 
-    try:
-        with urllib.request.urlopen(req, timeout=60) as resp:
-            total_size = resp.headers.get("Content-Length")
-            total_bytes = int(total_size) if total_size else 0
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                total_size = resp.headers.get("Content-Length")
+                total_bytes = int(total_size) if total_size else 0
 
-            downloaded = 0
-            temp_archive = tempfile.NamedTemporaryFile(delete=False, suffix=".download")
-            try:
-                while True:
-                    chunk = resp.read(1024 * 64)
-                    if not chunk:
-                        break
-                    temp_archive.write(chunk)
-                    downloaded += len(chunk)
-                    if total_bytes and downloaded % (1024 * 1024 * 5) < 1024 * 64:
-                        pct = (downloaded / total_bytes) * 100
-                        p_msg = f"Downloading FFmpeg: {pct:.1f}% ({downloaded // (1024*1024)} MB)"
-                        LOGGER.info(p_msg)
-                        if progress_callback:
-                            progress_callback(p_msg)
+                downloaded = 0
+                temp_archive = tempfile.NamedTemporaryFile(delete=False, suffix=".download")
+                try:
+                    while True:
+                        chunk = resp.read(1024 * 64)
+                        if not chunk:
+                            break
+                        temp_archive.write(chunk)
+                        downloaded += len(chunk)
+                        if total_bytes and downloaded % (1024 * 1024 * 5) < 1024 * 64:
+                            pct = (downloaded / total_bytes) * 100
+                            p_msg = f"Downloading FFmpeg: {pct:.1f}% ({downloaded // (1024*1024)} MB)"
+                            LOGGER.info(p_msg)
+                            if progress_callback:
+                                progress_callback(p_msg)
 
-                temp_archive.close()
+                    temp_archive.close()
 
-                # Extract ffmpeg, ffprobe, and any companion dynamic libraries (.dll, .so, .dylib)
-                if url.endswith(".zip"):
-                    with zipfile.ZipFile(temp_archive.name, "r") as zf:
-                        for member in zf.namelist():
-                            base_member = os.path.basename(member).lower()
-                            if base_member in (exe_name.lower(), probe_name.lower()) or base_member.endswith(".dll"):
-                                target_path = bin_dir / os.path.basename(member)
-                                with zf.open(member) as src, open(target_path, "wb") as dst:
-                                    shutil.copyfileobj(src, dst)
-                                if system != "win32":
-                                    target_path.chmod(target_path.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
-                elif url.endswith((".tar.xz", ".tar.gz", ".tar.bz2")):
-                    with tarfile.open(temp_archive.name, "r:*") as tf:
-                        for member in tf.getmembers():
-                            base_member = os.path.basename(member.name).lower()
-                            if base_member in (exe_name.lower(), probe_name.lower()) or base_member.endswith((".so", ".dylib")):
-                                extracted_file = tf.extractfile(member)
-                                if extracted_file:
-                                    target_path = bin_dir / os.path.basename(member.name)
-                                    with open(target_path, "wb") as dst:
-                                        shutil.copyfileobj(extracted_file, dst)
+                    # Extract ffmpeg, ffprobe, and any companion dynamic libraries (.dll, .so, .dylib)
+                    if target_url.endswith(".zip"):
+                        with zipfile.ZipFile(temp_archive.name, "r") as zf:
+                            for member in zf.namelist():
+                                base_member = os.path.basename(member).lower()
+                                if base_member in (exe_name.lower(), probe_name.lower()) or base_member.endswith(".dll"):
+                                    target_path = bin_dir / os.path.basename(member)
+                                    with zf.open(member) as src, open(target_path, "wb") as dst:
+                                        shutil.copyfileobj(src, dst)
                                     if system != "win32":
                                         target_path.chmod(target_path.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
+                    elif target_url.endswith((".tar.xz", ".tar.gz", ".tar.bz2")):
+                        with tarfile.open(temp_archive.name, "r:*") as tf:
+                            for member in tf.getmembers():
+                                base_member = os.path.basename(member.name).lower()
+                                if base_member in (exe_name.lower(), probe_name.lower()) or base_member.endswith((".so", ".dylib")):
+                                    extracted_file = tf.extractfile(member)
+                                    if extracted_file:
+                                        target_path = bin_dir / os.path.basename(member.name)
+                                        with open(target_path, "wb") as dst:
+                                            shutil.copyfileobj(extracted_file, dst)
+                                        if system != "win32":
+                                            target_path.chmod(target_path.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
 
-            finally:
-                try:
-                    os.unlink(temp_archive.name)
-                except OSError:
-                    pass
+                finally:
+                    try:
+                        os.unlink(temp_archive.name)
+                    except OSError:
+                        pass
 
-        if final_ffmpeg.is_file():
-            _ensure_in_path(bin_dir)
-            success_msg = f"Standalone FFmpeg ready at {final_ffmpeg}."
-            LOGGER.info(success_msg)
-            if progress_callback:
-                progress_callback(success_msg)
-            return final_ffmpeg
+            if final_ffmpeg.is_file() and is_binary_runnable(final_ffmpeg):
+                _ensure_in_path(bin_dir)
+                success_msg = f"Standalone FFmpeg ready at {final_ffmpeg}."
+                LOGGER.info(success_msg)
+                if progress_callback:
+                    progress_callback(success_msg)
+                return final_ffmpeg
 
-    except Exception as exc:
-        LOGGER.warning("Could not auto-download FFmpeg: %s. Continuing in direct stream mode.", exc)
+        except Exception as exc:
+            LOGGER.warning("Could not auto-download FFmpeg from %s: %s.", target_url, exc)
+            continue
 
     return None
 

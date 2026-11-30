@@ -202,6 +202,126 @@ public static class PlatformUtils
     public static bool IsLinux => RuntimeInformation.IsOSPlatform(OSPlatform.Linux);
     public static bool IsMacOS => RuntimeInformation.IsOSPlatform(OSPlatform.OSX);
 
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint SetErrorMode(uint uMode);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetThreadErrorMode(uint dwNewMode, out uint lpOldMode);
+
+    public const uint SEM_FAILCRITICALERRORS = 0x0001;
+    public const uint SEM_NOGPFAULTERRORBOX = 0x0002;
+    public const uint SEM_NOOPENFILEERRORBOX = 0x8000;
+
+    /// <summary>
+    /// Suppresses Windows modal error dialogs (e.g., missing avdevice-62.dll, avfilter-11.dll, avcodec-62.dll, avformat-62.dll)
+    /// across the current process and child processes so they return error codes instead of hanging on user interaction.
+    /// </summary>
+    public static void SuppressWindowsErrorDialogs()
+    {
+        if (!IsWindows) return;
+        try
+        {
+            uint mode = SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX;
+            SetErrorMode(mode);
+            try
+            {
+                SetThreadErrorMode(mode, out _);
+            }
+            catch (EntryPointNotFoundException) { }
+        }
+        catch { }
+    }
+
+    /// <summary>
+    /// Checks if an executable binary can run without missing DLL errors or crashes.
+    /// Guarantees that no modal error dialogs appear on Windows.
+    /// </summary>
+    public static bool IsBinaryRunnable(string binaryPath, int timeoutMs = 3000)
+    {
+        if (string.IsNullOrWhiteSpace(binaryPath) || !File.Exists(binaryPath))
+            return false;
+
+        SuppressWindowsErrorDialogs();
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = binaryPath,
+                Arguments = "-version",
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            using var proc = Process.Start(psi);
+            if (proc == null) return false;
+            if (!proc.WaitForExit(timeoutMs))
+            {
+                try { proc.Kill(entireProcessTree: true); } catch { }
+                return false;
+            }
+            // Non-zero exit code (including 0xC0000135 / -1073741515 for STATUS_DLL_NOT_FOUND) indicates failure
+            return proc.ExitCode == 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Inspects system PATH and strips directories containing broken ffmpeg/ffprobe binaries
+    /// (e.g. from third-party OEM software such as Lenovo Vantage or LOQ laptop utilities).
+    /// </summary>
+    public static string SanitizePathForMediaExecutables(string? rawPath)
+    {
+        if (string.IsNullOrWhiteSpace(rawPath)) return string.Empty;
+        SuppressWindowsErrorDialogs();
+
+        var dirs = rawPath.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
+        var validDirs = new List<string>();
+        var seen = new HashSet<string>(IsWindows ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
+        string exeName = IsWindows ? "ffmpeg.exe" : "ffmpeg";
+        string probeName = IsWindows ? "ffprobe.exe" : "ffprobe";
+
+        foreach (var dir in dirs)
+        {
+            var trimmed = dir.Trim();
+            if (string.IsNullOrWhiteSpace(trimmed) || !Directory.Exists(trimmed)) continue;
+            try
+            {
+                var full = Path.GetFullPath(trimmed);
+                if (!seen.Add(full)) continue;
+
+                var ff = Path.Combine(full, exeName);
+                var probe = Path.Combine(full, probeName);
+
+                bool hasFf = File.Exists(ff);
+                bool hasProbe = File.Exists(probe);
+
+                if (hasFf || hasProbe)
+                {
+                    bool ffOk = !hasFf || IsBinaryRunnable(ff);
+                    bool probeOk = !hasProbe || IsBinaryRunnable(probe);
+                    if (!ffOk || !probeOk)
+                    {
+                        // Exclude directory with broken executable missing dynamic libraries
+                        continue;
+                    }
+                }
+
+                validDirs.Add(full);
+            }
+            catch
+            {
+                validDirs.Add(trimmed);
+            }
+        }
+
+        return string.Join(Path.PathSeparator, validDirs);
+    }
+
     /// <summary>
     /// Open a file in the default system viewer/player.
     /// </summary>

@@ -11,6 +11,9 @@ sealed class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        // Suppress Windows modal error dialogs for missing DLLs or critical errors (e.g. Lenovo OEM broken FFmpeg on PATH)
+        Core.PlatformUtils.SuppressWindowsErrorDialogs();
+
         // If an instance is already running (e.g. in tray), forward command and exit immediately
         if (TryForwardToExistingInstance(args))
         {

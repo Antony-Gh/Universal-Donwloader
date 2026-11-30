@@ -52,6 +52,10 @@ jobs:
             $ffprobeExe = Get-ChildItem -Path "ffmpeg_extracted" -Filter "ffprobe.exe" -Recurse | Select-Object -First 1
             if ($ffmpegExe) { Copy-Item $ffmpegExe.FullName dist/ffmpeg.exe -Force }
             if ($ffprobeExe) { Copy-Item $ffprobeExe.FullName dist/ffprobe.exe -Force }
+            $dlls = Get-ChildItem -Path "ffmpeg_extracted" -Filter "*.dll" -Recurse
+            foreach ($dll in $dlls) {
+              Copy-Item $dll.FullName "dist/$($dll.Name)" -Force
+            }
             Write-Host "FFmpeg successfully staged for embedding."
           } catch {
             Write-Host "FFmpeg staging failed, client-side auto-bootstrap will handle on run: $_"

@@ -63,5 +63,11 @@
       <LogicalName>ffprobe</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
+  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\..\dist')">
+    <None Include="$(MSBuildThisFileDirectory)..\..\dist\*.dll">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </None>
+  </ItemGroup>
 
 </Project>

@@ -24,6 +24,17 @@ try:
 except Exception:
     pass
 
+if sys.platform == "win32":
+    try:
+        from universal_downloader.ffmpeg_manager import (
+            suppress_windows_error_dialogs,
+            sanitize_system_path_for_ffmpeg,
+        )
+        suppress_windows_error_dialogs()
+        sanitize_system_path_for_ffmpeg()
+    except Exception:
+        pass
+
 from universal_downloader import __app_name__ as APP_NAME, __version__ as APP_VERSION
 from universal_downloader.batch import print_batch_summary, read_batch_file, run_batch
 from universal_downloader.cli import (

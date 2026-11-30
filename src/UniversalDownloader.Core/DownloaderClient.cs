@@ -64,10 +64,12 @@ public class DownloaderClient
         }
 
         // 2.5. Check embedded resource (for single-file all-in-one executable distribution)
+        PlatformUtils.SuppressWindowsErrorDialogs();
         var localBinDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "UniversalDownloader", "bin");
         HealLocalBinDlls(localBinDir);
         TryExtractEmbeddedBackend(PlatformUtils.IsWindows ? "ffmpeg.exe" : "ffmpeg");
         TryExtractEmbeddedBackend(PlatformUtils.IsWindows ? "ffprobe.exe" : "ffprobe");
+        TryExtractAllEmbeddedDlls(localBinDir);
 
         var extractedPath = TryExtractEmbeddedBackend(binaryName);
         if (extractedPath != null && File.Exists(extractedPath))
@@ -369,15 +371,26 @@ public class DownloaderClient
     private static void HealLocalBinDlls(string binDir)
     {
         if (!OperatingSystem.IsWindows() || !Directory.Exists(binDir)) return;
+        PlatformUtils.SuppressWindowsErrorDialogs();
         var ff = Path.Combine(binDir, "ffmpeg.exe");
         var probe = Path.Combine(binDir, "ffprobe.exe");
-        if (!File.Exists(ff) && !File.Exists(probe)) return;
+
+        bool ffNeedsRepair = File.Exists(ff) && !PlatformUtils.IsBinaryRunnable(ff);
+        bool probeNeedsRepair = File.Exists(probe) && !PlatformUtils.IsBinaryRunnable(probe);
+        if (!ffNeedsRepair && !probeNeedsRepair) return;
 
         string[] donors = [
+            AppDomain.CurrentDomain.BaseDirectory,
+            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "dist"),
+            Path.Combine(Directory.GetCurrentDirectory(), "dist"),
+            Directory.GetCurrentDirectory(),
             @"C:\ffmpeg\bin",
             @"C:\Program Files\ffmpeg\bin",
             @"C:\Program Files (x86)\ffmpeg\bin",
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "scoop", "apps", "ffmpeg", "current", "bin")
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "scoop", "apps", "ffmpeg", "current", "bin"),
+            @"C:\Program Files\Lenovo",
+            @"C:\ProgramData\Lenovo",
+            @"C:\Program Files\obs-studio\bin\64bit"
         ];
 
         foreach (var donor in donors)
@@ -395,10 +408,22 @@ public class DownloaderClient
                             try { File.Copy(dll, dest, true); } catch { }
                         }
                     }
-                    break;
+                    if ((!File.Exists(ff) || PlatformUtils.IsBinaryRunnable(ff)) &&
+                        (!File.Exists(probe) || PlatformUtils.IsBinaryRunnable(probe)))
+                    {
+                        break;
+                    }
                 }
             }
         }
+
+        // If binaries in binDir still cannot run, clean them so they don't corrupt yt-dlp or ffmpeg invocations
+        try
+        {
+            if (File.Exists(ff) && !PlatformUtils.IsBinaryRunnable(ff)) File.Delete(ff);
+            if (File.Exists(probe) && !PlatformUtils.IsBinaryRunnable(probe)) File.Delete(probe);
+        }
+        catch { }
     }
 
     public static async Task<MediaMetadataModel?> FetchTikTokMetadataDirectAsync(string rawUrl, CancellationToken cancellationToken = default)
@@ -1440,10 +1465,15 @@ public class DownloaderClient
 
         var localBin = Path.Combine(localAppDataDir, "bin");
         HealLocalBinDlls(localBin);
+        var curPath = psi.EnvironmentVariables.ContainsKey("PATH") ? psi.EnvironmentVariables["PATH"] : Environment.GetEnvironmentVariable("PATH") ?? "";
+        var sanitizedPath = PlatformUtils.SanitizePathForMediaExecutables(curPath);
         if (Directory.Exists(localBin))
         {
-            var curPath = psi.EnvironmentVariables.ContainsKey("PATH") ? psi.EnvironmentVariables["PATH"] : Environment.GetEnvironmentVariable("PATH") ?? "";
-            psi.EnvironmentVariables["PATH"] = $"{localBin}{Path.PathSeparator}{curPath}";
+            psi.EnvironmentVariables["PATH"] = $"{localBin}{Path.PathSeparator}{sanitizedPath}";
+        }
+        else
+        {
+            psi.EnvironmentVariables["PATH"] = sanitizedPath;
         }
 
         var certFile = Environment.GetEnvironmentVariable("SSL_CERT_FILE") ?? Environment.GetEnvironmentVariable("REQUESTS_CA_BUNDLE");
@@ -1595,6 +1625,56 @@ public class DownloaderClient
         {
             return null;
         }
+    }
+
+    private static void TryExtractAllEmbeddedDlls(string cacheDir)
+    {
+        try
+        {
+            var assemblies = new List<System.Reflection.Assembly>();
+            var asm = typeof(DownloaderClient).Assembly;
+            assemblies.Add(asm);
+            var entryAsm = System.Reflection.Assembly.GetEntryAssembly();
+            if (entryAsm != null && entryAsm != asm)
+            {
+                assemblies.Add(entryAsm);
+            }
+
+            foreach (var a in assemblies)
+            {
+                foreach (var name in a.GetManifestResourceNames())
+                {
+                    if (name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) &&
+                        (name.Contains("avcodec", StringComparison.OrdinalIgnoreCase) ||
+                         name.Contains("avdevice", StringComparison.OrdinalIgnoreCase) ||
+                         name.Contains("avfilter", StringComparison.OrdinalIgnoreCase) ||
+                         name.Contains("avformat", StringComparison.OrdinalIgnoreCase) ||
+                         name.Contains("avutil", StringComparison.OrdinalIgnoreCase) ||
+                         name.Contains("swresample", StringComparison.OrdinalIgnoreCase) ||
+                         name.Contains("swscale", StringComparison.OrdinalIgnoreCase) ||
+                         name.Contains("postproc", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        var fileName = name;
+                        int lastDot = name.LastIndexOf('.', name.Length - 5);
+                        if (lastDot >= 0)
+                        {
+                            fileName = name.Substring(lastDot + 1);
+                        }
+                        var targetFile = Path.Combine(cacheDir, fileName);
+                        if (!File.Exists(targetFile))
+                        {
+                            using var s = a.GetManifestResourceStream(name);
+                            if (s != null)
+                            {
+                                using var fs = File.Create(targetFile);
+                                s.CopyTo(fs);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        catch { }
     }
 
     private async Task<string> RunProcessAndCaptureOutputAsync(

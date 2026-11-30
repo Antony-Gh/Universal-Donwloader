@@ -2,6 +2,17 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- **Windows Missing FFmpeg DLL Error Dialog Suppression & Static Engine Isolation**:
+  - Implemented Win32 `SetErrorMode` (`SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX`) in Python (`ffmpeg_manager.py`, `downloader.py`, `universal_downloader/__init__.py`) and C# (`PlatformUtils.cs`, `DownloaderClient.cs`, `Program.cs`) to permanently suppress modal Windows error popups (`The code execution cannot proceed because avdevice-62.dll / avfilter-11.dll / avcodec-62.dll / avformat-62.dll was not found`).
+  - Added binary viability pre-flight checking (`is_binary_runnable` / `IsBinaryRunnable`) running `-version` with error suppression to detect and reject broken dynamically linked binaries.
+  - Implemented automatic PATH hygiene (`sanitize_system_path_for_ffmpeg` / `SanitizePathForMediaExecutables`) that scrubs directories containing broken third-party OEM media executables (e.g. from Lenovo Vantage / Lenovo LOQ 15IAX9 laptop utilities) from the active process environment.
+  - Inverted binary discovery priority so verified local cached static binaries (`AppData/Local/UniversalDownloader/bin`) take precedence over unreliable system PATH binaries.
+  - Added multi-mirror fallback downloads (Gyan.dev release-essentials and BtbN static builds) and automatic companion DLL healing across known donor directories.
+
 ## [4.6.0] - 2026-11-24
 
 ### 🚀 Major Feature Release: Performance Engine, Remote ZIP Peek, AI Models, In-Page Video Pill & Power Automation

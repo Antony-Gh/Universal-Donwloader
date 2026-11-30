@@ -44,7 +44,21 @@ def _init_ssl_certs() -> None:
         pass
 
 
+def _init_platform_protections() -> None:
+    if sys.platform == "win32":
+        try:
+            from universal_downloader.ffmpeg_manager import (
+                suppress_windows_error_dialogs,
+                sanitize_system_path_for_ffmpeg,
+            )
+            suppress_windows_error_dialogs()
+            sanitize_system_path_for_ffmpeg()
+        except Exception:
+            pass
+
+
 _init_ssl_certs()
+_init_platform_protections()
 APP_CONFIG: dict[str, Any] = _load_shared_app_config()
 
 __version__: str = str(APP_CONFIG.get("version_name") or "4.8.0")

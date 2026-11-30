@@ -132,3 +132,68 @@ def test_graceful_audio_fallback_without_ffmpeg():
         assert called_options["format"] == "bestaudio/best"
         postprocessor_keys = [p.get("key") for p in called_options.get("postprocessors", [])]
         assert "FFmpegExtractAudio" not in postprocessor_keys
+
+
+def test_suppress_windows_error_dialogs():
+    """Verify suppress_windows_error_dialogs executes safely across platforms."""
+    from universal_downloader.ffmpeg_manager import suppress_windows_error_dialogs
+    # Must not raise any exceptions
+    suppress_windows_error_dialogs()
+
+
+def test_is_binary_runnable_handles_missing_dll_exit_codes(tmp_path: Path):
+    """Verify is_binary_runnable rejects missing DLL NTSTATUS 0xC0000135 (-1073741515)."""
+    from universal_downloader.ffmpeg_manager import is_binary_runnable
+
+    # Non-existent file must return False
+    assert is_binary_runnable(tmp_path / "nonexistent.exe") is False
+
+    fake_exe = tmp_path / "ffprobe.exe"
+    fake_exe.write_text("dummy", encoding="utf-8")
+
+    # Simulate Windows STATUS_DLL_NOT_FOUND (0xC0000135 = -1073741515)
+    with patch("subprocess.run") as mock_run:
+        mock_run.return_value = MagicMock(returncode=-1073741515)
+        assert is_binary_runnable(fake_exe) is False
+
+    # Simulate success
+    with patch("subprocess.run") as mock_run:
+        mock_run.return_value = MagicMock(returncode=0)
+        assert is_binary_runnable(fake_exe) is True
+
+
+def test_sanitize_system_path_for_ffmpeg(tmp_path: Path):
+    """Verify broken OEM FFmpeg directories with missing DLLs are purged from PATH."""
+    from universal_downloader.ffmpeg_manager import sanitize_system_path_for_ffmpeg
+
+    good_dir = tmp_path / "clean_bin"
+    good_dir.mkdir()
+    bad_dir = tmp_path / "lenovo_broken_bin"
+    bad_dir.mkdir()
+    (bad_dir / "ffprobe.exe").write_text("broken", encoding="utf-8")
+
+    original_path = os.environ.get("PATH", "")
+    test_path = f"{bad_dir}{os.pathsep}{good_dir}{os.pathsep}{original_path}"
+
+    with patch.dict(os.environ, {"PATH": test_path}):
+        with patch("universal_downloader.ffmpeg_manager.is_binary_runnable") as mock_runnable:
+            # bad_dir contains broken binary that fails runnable check
+            mock_runnable.return_value = False
+            sanitize_system_path_for_ffmpeg()
+            current_path = os.environ.get("PATH", "")
+            assert str(bad_dir) not in current_path
+            assert str(good_dir) in current_path
+
+
+def test_find_ffmpeg_skips_broken_binary_and_prefers_local(tmp_path: Path):
+    """Verify find_ffmpeg rejects broken binaries and prioritizes runnable local ones."""
+    local_dir = tmp_path / "local"
+    local_dir.mkdir()
+    local_ff = local_dir / "ffmpeg.exe"
+    local_ff.write_text("valid", encoding="utf-8")
+
+    with patch("universal_downloader.ffmpeg_manager.get_local_bin_dir", return_value=local_dir), \
+         patch("universal_downloader.ffmpeg_manager.is_binary_runnable", return_value=True):
+        found = find_ffmpeg()
+        assert found is not None
+        assert found == local_ff
