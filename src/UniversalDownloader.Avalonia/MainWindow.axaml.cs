@@ -234,6 +234,24 @@ public partial class MainWindow : Window
             }
         };
         Activated += async (s, e) => await CheckClipboardForMediaUrlAsync();
+        Opened += async (s, e) =>
+        {
+            var curVer = UpdateChecker.GetCurrentVersion();
+            if (string.IsNullOrEmpty(_settings.LastSeenVersion) || _settings.LastSeenVersion != curVer)
+            {
+                _settings.LastSeenVersion = curVer;
+                SaveUserSettings();
+                try
+                {
+                    var dlg = new ChangeLogWindow(curVer, _settings.Language == "ar");
+                    await dlg.ShowDialog(this);
+                }
+                catch
+                {
+                    // Ignore dialog presentation errors if window not yet active
+                }
+            }
+        };
         KeyDown += MainWindow_KeyDown;
         MinimizeToTrayCheck.IsCheckedChanged += (s, e) =>
         {
@@ -675,6 +693,7 @@ public partial class MainWindow : Window
         AppTitleText.Text = T("AppTitle");
         LanguageToggleButton.Content = T("LangToggle");
         CheckUpdatesText.Text = T("CheckUpdates");
+        WhatsNewToolbarText.Text = T("WhatsNew");
         UpdateEngineText.Text = T("UpdateEngine");
         CancelEngineUpdateText.Text = T("StopUpdate");
         DownloadUpdateText.Text = T("DownloadUpdate");
@@ -805,6 +824,7 @@ public partial class MainWindow : Window
         AuthorRepoText.Text = T("AuthorRepo");
         AuthorIssuesText.Text = T("AuthorIssues");
         AuthorEmailText.Text = T("AuthorEmail");
+        AuthorWhatsNewText.Text = T("WhatsNewDialog");
         AboutUmdHeader.Text = T("AboutUmdHeader");
         AboutUmdText.Text = T("AboutUmdText");
         OpenSourceTechHeader.Text = T("OpenSourceTechHeader");
@@ -1091,6 +1111,20 @@ public partial class MainWindow : Window
         GlobalStatusText.Text = Localization.Get(_settings.Language, "UpdateStopped");
         OnRawOutputReceived(this, "[Engine] Update stopped by user.");
         EndGlobalActivity();
+    }
+
+    private async void WhatsNewButton_Click(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var curVer = UpdateChecker.GetCurrentVersion();
+            var dlg = new ChangeLogWindow(curVer, _settings.Language == "ar");
+            await dlg.ShowDialog(this);
+        }
+        catch
+        {
+            // Ignore dialog presentation error
+        }
     }
 
     private async void CheckUpdatesButton_Click(object? sender, RoutedEventArgs e)

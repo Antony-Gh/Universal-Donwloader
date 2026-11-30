@@ -142,6 +142,12 @@
                         <TextBlock x:Name="CheckUpdatesText" Text="Check Updates" FontSize="12" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
+                <Button x:Name="WhatsNewToolbarButton" Padding="10,6" Background="#27272A" Foreground="#A78BFA" Click="WhatsNewButton_Click" ToolTip.Tip="View release highlights and What's New changelog dialog">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="✨" FontSize="11" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="WhatsNewToolbarText" Text="What's New" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
             </StackPanel>
         </Grid>
 
@@ -1498,6 +1504,12 @@
                                             <StackPanel Orientation="Horizontal" Spacing="6">
                                                 <PathIcon Data="{StaticResource EmailIcon}" Width="13" Height="13" Foreground="#38BDF8"/>
                                                 <TextBlock x:Name="AuthorEmailText" Text="Contact Author" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button x:Name="AuthorWhatsNewButton" Background="#4F46E5" Foreground="#FFFFFF" Padding="14,8" Margin="0,0,10,8" Cursor="Hand" Click="WhatsNewButton_Click">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <TextBlock Text="✨" FontSize="12" VerticalAlignment="Center"/>
+                                                <TextBlock x:Name="AuthorWhatsNewText" Text="What's New / ChangeLog" VerticalAlignment="Center"/>
                                             </StackPanel>
                                         </Button>
                                     </WrapPanel>

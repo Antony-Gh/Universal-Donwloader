@@ -1,0 +1,119 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="UniversalDownloader.Avalonia.ChangeLogWindow"
+        Title="What's New in Universal Media Downloader"
+        Width="680"
+        Height="540"
+        MinWidth="580"
+        MinHeight="440"
+        WindowStartupLocation="CenterOwner"
+        Background="#0E0E12"
+        Foreground="#F4F4F8"
+        CanResize="True">
+    <Grid RowDefinitions="Auto,*,Auto" Margin="22">
+        <!-- Header Banner -->
+        <Border Grid.Row="0" Background="#161622" BorderBrush="#2E2E3E" BorderThickness="1" CornerRadius="10" Padding="16,14" Margin="0,0,0,14">
+            <Grid ColumnDefinitions="Auto,14,*,Auto">
+                <!-- Sparkle Badge Icon -->
+                <Border Grid.Column="0" Width="44" Height="44" Background="#312E81" CornerRadius="22" VerticalAlignment="Center">
+                    <TextBlock Text="🚀" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+
+                <!-- Titles -->
+                <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="3">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock x:Name="WhatsNewTitleText" Text="What's New" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF"/>
+                        <Border Background="#4F46E5" CornerRadius="12" Padding="8,2" VerticalAlignment="Center">
+                            <TextBlock x:Name="VersionBadgeText" Text="v4.8.3" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF"/>
+                        </Border>
+                    </StackPanel>
+                    <TextBlock x:Name="WhatsNewSubtitleText" Text="Universal Media Downloader has been updated. Here are the latest improvements and features." FontSize="12" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                </StackPanel>
+
+                <!-- Release Tag Badge -->
+                <Border Grid.Column="3" Background="#064E3B" CornerRadius="6" Padding="8,4" VerticalAlignment="Center">
+                    <TextBlock x:Name="ReleaseStatusBadge" Text="LATEST RELEASE" FontSize="10" FontWeight="Bold" Foreground="#6EE7B7"/>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- ChangeLog Content with ScrollViewer -->
+        <Border Grid.Row="1" Background="#121218" BorderBrush="#22222E" BorderThickness="1" CornerRadius="10" Padding="16,12">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="14" Margin="0,0,6,0">
+                    <!-- Release Title Card -->
+                    <Border Background="#1A1A26" CornerRadius="8" Padding="14,10" BorderBrush="#3730A3" BorderThickness="1">
+                        <StackPanel Spacing="4">
+                            <TextBlock x:Name="ReleaseSummaryTitle" Text="🛑 Update Cancellation, Dynamic Footprints &amp; Build Enhancements" FontSize="14" FontWeight="Bold" Foreground="#A5B4FC"/>
+                            <TextBlock x:Name="ReleaseSummaryDesc" FontSize="12" Foreground="#CBD5E1" TextWrapping="Wrap"
+                                       Text="Version 4.8.3 introduces user-controlled download cancellation for installer and engine updates, dynamic size calculation across codecs and resolutions, and full platform parity."/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Highlights Section -->
+                    <StackPanel Spacing="10">
+                        <TextBlock x:Name="HighlightsHeader" Text="Key Highlights &amp; Improvements" FontSize="13" FontWeight="SemiBold" Foreground="#E2E8F0"/>
+
+                        <!-- Highlight Item 1: Update Cancellation -->
+                        <Border Background="#161620" CornerRadius="6" Padding="12,10" BorderBrush="#262636" BorderThickness="1">
+                            <Grid ColumnDefinitions="Auto,12,*">
+                                <TextBlock Grid.Column="0" Text="🛑" FontSize="16" VerticalAlignment="Top"/>
+                                <StackPanel Grid.Column="2" Spacing="2">
+                                    <TextBlock x:Name="Feature1Title" Text="Instant Update Download Cancellation &amp; Safe Cleanup" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                    <TextBlock x:Name="Feature1Desc" Text="Added 'Stop Download' and 'Stop Update' red action buttons in Avalonia UI to instantaneously cancel app installer and yt-dlp engine downloads. Partial files and temporary archives are safely cleaned up from disk." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <!-- Highlight Item 2: Dynamic Size Footprint -->
+                        <Border Background="#161620" CornerRadius="6" Padding="12,10" BorderBrush="#262636" BorderThickness="1">
+                            <Grid ColumnDefinitions="Auto,12,*">
+                                <TextBlock Grid.Column="0" Text="📊" FontSize="16" VerticalAlignment="Top"/>
+                                <StackPanel Grid.Column="2" Spacing="2">
+                                    <TextBlock x:Name="Feature2Title" Text="Dynamic Real-Time Estimated Download Size" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                    <TextBlock x:Name="Feature2Desc" Text="Estimated download sizes now dynamically recalculate in real-time as you switch resolutions (4K to 360p), choose Sound (MP3 audio-only), or toggle codecs (AV1, VP9, H.264)." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <!-- Highlight Item 3: YouTube Resiliency -->
+                        <Border Background="#161620" CornerRadius="6" Padding="12,10" BorderBrush="#262636" BorderThickness="1">
+                            <Grid ColumnDefinitions="Auto,12,*">
+                                <TextBlock Grid.Column="0" Text="🛡️" FontSize="16" VerticalAlignment="Top"/>
+                                <StackPanel Grid.Column="2" Spacing="2">
+                                    <TextBlock x:Name="Feature3Title" Text="Resilient YouTube Extraction &amp; Safe Client Rotation" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                    <TextBlock x:Name="Feature3Desc" Text="Eliminated broken player clients and GVS token errors. Introduced 10MB chunking, increased socket timeouts, and Node.js challenge solving to prevent HTTP 403 Forbidden and CDN read timeouts." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <!-- Highlight Item 4: Metadata Retention -->
+                        <Border Background="#161620" CornerRadius="6" Padding="12,10" BorderBrush="#262636" BorderThickness="1">
+                            <Grid ColumnDefinitions="Auto,12,*">
+                                <TextBlock Grid.Column="0" Text="🗃️" FontSize="16" VerticalAlignment="Top"/>
+                                <StackPanel Grid.Column="2" Spacing="2">
+                                    <TextBlock x:Name="Feature4Title" Text="Metadata File Retention Toggle" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                    <TextBlock x:Name="Feature4Desc" Text="Added an option to automatically delete or keep the raw .info.json metadata file after download completion." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- Full Release Notes Raw Section (Expandable or displayed) -->
+                    <Border Background="#101016" CornerRadius="6" Padding="12,10">
+                        <StackPanel Spacing="6">
+                            <TextBlock x:Name="FullChangelogHeader" Text="Recent Release History" FontSize="12" FontWeight="SemiBold" Foreground="#A5B4FC"/>
+                            <TextBlock x:Name="ChangelogRawText" FontFamily="Cascadia Code, Consolas, monospace" FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <!-- Footer Actions -->
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,14,0,0">
+            <Button x:Name="ViewOnlineButton" Grid.Column="0" Padding="12,7" Background="#1E1E2A" Foreground="#93C5FD" FontSize="12" Content="View Full Changelog on GitHub" Click="ViewOnlineButton_Click"/>
+            <Button x:Name="CloseButton" Grid.Column="3" Padding="20,8" Background="#4F46E5" Foreground="#FFFFFF" FontWeight="Bold" FontSize="12" Content="Got It" Click="CloseButton_Click"/>
+        </Grid>
+    </Grid>
+</Window>

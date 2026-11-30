@@ -37,6 +37,7 @@ public class UserSettings
     public bool UseAria2 { get; set; } = false;
     public PostCompletionAction PostCompletionAction { get; set; } = PostCompletionAction.None;
     public bool AutoScanDownloads { get; set; } = false;
+    public string LastSeenVersion { get; set; } = string.Empty;
 
     public static string SettingsFilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
