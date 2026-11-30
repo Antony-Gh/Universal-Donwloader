@@ -284,6 +284,13 @@ fun MainScreen(viewModel: MainViewModel) {
                                         viewModel.openChangeLogDialog()
                                     },
                                 )
+                                DropdownMenuItem(
+                                    text = { Text(strings.refreshUrl) },
+                                    onClick = {
+                                        showUpdateMenu = false
+                                        viewModel.openRefreshUrlDialog()
+                                    },
+                                )
                             }
                         }
                     },
@@ -742,6 +749,128 @@ fun MainScreen(viewModel: MainViewModel) {
                     },
                 ) {
                     Text(strings.viewFullChangelog, color = AccentSky, fontSize = 11.sp)
+                }
+            },
+        )
+    }
+
+    if (state.isRefreshingUrlDialogOpen) {
+        var inputUrl by remember(state.refreshUrlCurrentAddress) { mutableStateOf("") }
+
+        AlertDialog(
+            onDismissRequest = { viewModel.closeRefreshUrlDialog() },
+            containerColor = SurfaceCard,
+            shape = RoundedCornerShape(14.dp),
+            title = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Default.Refresh, contentDescription = null, tint = AccentSky, modifier = Modifier.size(20.dp))
+                    Text(
+                        text = strings.refreshUrl,
+                        color = TextPrimary,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = strings.refreshUrlDesc,
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                    )
+
+                    if (state.refreshUrlCurrentAddress.isNotBlank()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(SurfaceCardAlt)
+                                .padding(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text("Current Address:", color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            SelectionContainer {
+                                Text(
+                                    text = state.refreshUrlCurrentAddress,
+                                    color = TextSecondary,
+                                    fontSize = 11.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = inputUrl,
+                        onValueChange = { inputUrl = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("https://...", fontSize = 12.sp, color = TextMuted) },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = AccentSky,
+                            unfocusedBorderColor = BorderSubtle,
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary,
+                        ),
+                        trailingIcon = {
+                            IconButton(
+                                onClick = {
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    val clip = clipboard.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()
+                                    if (!clip.isNullOrBlank()) {
+                                        inputUrl = clip
+                                    }
+                                }
+                            ) {
+                                Icon(Icons.Default.ContentPaste, contentDescription = "Paste", tint = AccentSky, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    )
+
+                    if (state.isProbingRefreshUrl) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = AccentSky)
+                            Text("Probing URL and checking range support...", color = AccentSky, fontSize = 11.sp)
+                        }
+                    }
+
+                    state.refreshUrlStatusMessage?.let { status ->
+                        Text(
+                            text = status,
+                            color = if (status.startsWith("Probing")) AccentSky else ErrorRed,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { viewModel.probeAndApplyRefreshUrl(inputUrl) },
+                    enabled = inputUrl.isNotBlank() && !state.isProbingRefreshUrl,
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentIndigo),
+                ) {
+                    Text(strings.validateAndApply, color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { viewModel.closeRefreshUrlDialog() },
+                ) {
+                    Text(strings.close, color = TextSecondary)
                 }
             },
         )
@@ -2179,6 +2308,12 @@ private fun DownloadTab(
                                 )
                                 if (qItem.status != QueueItemStatus.DOWNLOADING) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(
+                                            onClick = { viewModel.openRefreshUrlDialog(qItem.id, qItem.url) },
+                                            modifier = Modifier.size(22.dp),
+                                        ) {
+                                            Icon(Icons.Default.Refresh, contentDescription = strings.refreshUrl, tint = AccentSky, modifier = Modifier.size(14.dp))
+                                        }
                                         IconButton(
                                             onClick = { viewModel.moveQueueItemUp(qItem.id) },
                                             modifier = Modifier.size(22.dp),

@@ -81,6 +81,11 @@ data class MainUiState(
     val globalStatus: String = "Initializing engine...",
     val selectedTab: Int = 0,
     val showChangeLogDialog: Boolean = false,
+    val isRefreshingUrlDialogOpen: Boolean = false,
+    val refreshUrlTargetId: String? = null,
+    val refreshUrlCurrentAddress: String = "",
+    val isProbingRefreshUrl: Boolean = false,
+    val refreshUrlStatusMessage: String? = null,
 ) {
     val isAnyTaskRunning: Boolean
         get() = engineStatus == EngineStatus.INITIALIZING ||
@@ -153,6 +158,70 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openChangeLogDialog() {
         _uiState.update { it.copy(showChangeLogDialog = true) }
+    }
+
+    fun openRefreshUrlDialog(targetId: String? = null, currentUrl: String = "") {
+        _uiState.update {
+            it.copy(
+                isRefreshingUrlDialogOpen = true,
+                refreshUrlTargetId = targetId,
+                refreshUrlCurrentAddress = currentUrl.ifBlank { it.urlInput },
+                refreshUrlStatusMessage = null,
+                isProbingRefreshUrl = false,
+            )
+        }
+    }
+
+    fun closeRefreshUrlDialog() {
+        _uiState.update { it.copy(isRefreshingUrlDialogOpen = false, refreshUrlStatusMessage = null) }
+    }
+
+    fun probeAndApplyRefreshUrl(newUrl: String, onComplete: ((Boolean) -> Unit)? = null) {
+        val targetId = _uiState.value.refreshUrlTargetId
+        val cleanUrl = newUrl.trim()
+        if (cleanUrl.isBlank()) {
+            _uiState.update { it.copy(refreshUrlStatusMessage = "Please enter a valid URL.") }
+            onComplete?.invoke(false)
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                isProbingRefreshUrl = true,
+                refreshUrlStatusMessage = "Probing address and verifying HTTP Range support...",
+            )
+        }
+        viewModelScope.launch {
+            val probe = com.universaldownloader.app.engine.UrlRefresher.probeNewUrl(cleanUrl)
+            if (probe.isValid) {
+                if (targetId != null) {
+                    val newQueue = _uiState.value.queue.map { item ->
+                        if (item.id == targetId) item.copy(url = cleanUrl) else item
+                    }
+                    _uiState.update { it.copy(queue = newQueue) }
+                } else {
+                    _uiState.update { it.copy(urlInput = cleanUrl) }
+                }
+                appendLog("[Refresh] Applied new download address: $cleanUrl")
+                _uiState.update {
+                    it.copy(
+                        isProbingRefreshUrl = false,
+                        isRefreshingUrlDialogOpen = false,
+                        refreshUrlStatusMessage = null,
+                    )
+                }
+                onComplete?.invoke(true)
+            } else {
+                val err = probe.errorMessage ?: "Failed to validate server response."
+                _uiState.update {
+                    it.copy(
+                        isProbingRefreshUrl = false,
+                        refreshUrlStatusMessage = err,
+                    )
+                }
+                onComplete?.invoke(false)
+            }
+        }
     }
 
     fun checkForAppUpdate(silent: Boolean = false) {
