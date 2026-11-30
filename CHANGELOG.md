@@ -2,7 +2,11 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
-## [Unreleased]
+## [4.8.1] - 2026-11-30
+
+### 🛡️ Critical Engine Reliability & OEM Compatibility Release
+
+Universal Media Downloader v4.8.1 resolves critical dynamic library faults and modal system error popups on Windows OEM systems (such as Lenovo LOQ 15IAX9, Lenovo Legion, and other pre-configured laptops). It enforces complete process isolation, pre-flight executable viability validation, active PATH sanitization, and fallback multi-mirror static engine distribution.
 
 ### Fixed
 
@@ -11,7 +15,94 @@ All notable changes to **Universal Media Downloader** are documented in this fil
   - Added binary viability pre-flight checking (`is_binary_runnable` / `IsBinaryRunnable`) running `-version` with error suppression to detect and reject broken dynamically linked binaries.
   - Implemented automatic PATH hygiene (`sanitize_system_path_for_ffmpeg` / `SanitizePathForMediaExecutables`) that scrubs directories containing broken third-party OEM media executables (e.g. from Lenovo Vantage / Lenovo LOQ 15IAX9 laptop utilities) from the active process environment.
   - Inverted binary discovery priority so verified local cached static binaries (`AppData/Local/UniversalDownloader/bin`) take precedence over unreliable system PATH binaries.
-  - Added multi-mirror fallback downloads (Gyan.dev release-essentials and BtbN static builds) and automatic companion DLL healing across known donor directories.
+  - Added multi-mirror fallback downloads (Gyan.dev release-essentials and BtbN static builds) and automatic companion DLL healing across known donor directories (`dist/`, base directory, OBS, Lenovo).
+  - Staged companion dynamic libraries in release workflow and copied alongside desktop binaries.
+
+---
+
+## [4.8.0] - 2026-11-30
+
+### ⚡ Power Features Release: Desktop Drop Zone, BitTorrent Engine, Speed Scheduler, Checksum Verification & URL Refresher
+
+Universal Media Downloader v4.8.0 introduces five major productivity and network capabilities: a desktop floating Drop Zone widget for 1-click link ingestion, native BitTorrent and magnet link routing through aria2, peak vs. off-peak bandwidth scheduling, automatic checksum verification from clipboard and remote sidecars, and an expired URL refresher to resume broken CDN downloads with a fresh address.
+
+### Added
+
+- **Desktop Floating Drop Zone Widget**:
+  - Acrylic glass floating desktop widget (`DropZoneWindow.axaml` and `DropZoneWindow.axaml.cs`) with drag-and-drop link ingestion, smooth position dragging, and auto-minimize.
+  - Integrated toggle button in MainWindow toolbar with bilingual English/Arabic localization.
+  - Intercepts external URLs dropped anywhere on the target window and queues downloads instantly.
+
+- **BitTorrent & Magnet Link Ingestion via aria2**:
+  - Native support for BitTorrent `.torrent` files and `magnet:?` URIs (`universal_downloader.torrent` and `TorrentHelper.cs`).
+  - Direct routing through aria2 multi-connection P2P engine with automatic target detection for `Platform.TORRENT` and `ContentType.TORRENT`.
+  - Automatic detection of magnet URIs in Avalonia URL box with swarm metadata and BTIH hash display.
+  - Bilingual English/Arabic UI watermarks and tooltips for torrent and magnet tasks.
+
+- **Peak vs. Off-Peak Speed Scheduler & Bandwidth Limiter**:
+  - Configurable speed scheduler (`SpeedScheduleRule.cs` and `universal_downloader.speed_schedule`) supporting daytime and overnight peak windows.
+  - Dynamic rate calculation with separate peak and off-peak bandwidth limits (e.g. `2M` daytime, `10M` overnight).
+  - Added `--speed-schedule`, `--peak-window`, `--peak-rate`, and `--offpeak-rate` CLI arguments and UI checkbox in Avalonia MainWindow with bilingual localization.
+
+- **Automatic Checksum Verification from Clipboard & Remote Sidecars**:
+  - Checksum validator supporting SHA-256, MD5, SHA-1, and SHA-512 (`ChecksumValidator.cs` and `universal_downloader.integrity`).
+  - Auto-detection of file hashes copied to clipboard (`--auto-checksum`) and automatic fetching of remote `.sha256` / `.md5` sidecar files.
+  - Added `--checksum <HASH>` and `--auto-checksum` flags, UI verification checkbox, and streaming file hash verification.
+
+- **Expired URL Refresher & Download Address Swapper**:
+  - Address swapper (`UrlRefresher.cs` and `universal_downloader.url_refresher`) to resume interrupted or expired CDN downloads with a fresh address without losing downloaded chunks.
+  - Verifies HTTP Range support and matching content size before swapping download target.
+  - Added `--refresh-url <URL>` CLI flag and `RefreshUrlWindow.axaml` dialog for replacing expired links in failed queue items.
+
+---
+
+## [4.7.0] - 2026-11-28
+
+### 🎛️ Media Optimization, Sound Engine, Full-Width Unicode & System Trash Integration
+
+Universal Media Downloader v4.7.0 introduces full-fidelity Unicode filename sanitization without destructive underscores, cross-platform acoustic notifications and sound effects, OS Recycle Bin trash integration with history auto-purge, adaptive host concurrency limits and rate-limit backoff, lossless stream-copy remuxing with local ZIP archiving, media shrinking for Discord and WhatsApp, video section clipping with collision-safe filenames, anti-HTML challenge protection, and configurable metadata sidecar cleanup.
+
+### Added
+
+- **Option to Keep or Delete Download Metadata Files**:
+  - User preference `--keep-metadata` vs `--delete-metadata` to clean up `.json` and `.info.json` sidecar files after media processing.
+  - Persisted in `UserSettings` and added UI checkbox in Avalonia MainWindow with bilingual English/Arabic localization.
+
+- **Cross-Platform Acoustic Notifications & Sound Effects Engine**:
+  - Audio event playback (`SoundManager.cs` and `universal_downloader.sound`) for download completed, failed, and queue finished.
+  - Win32 `MessageBeep` P/Invoke on Windows, `afplay` on macOS, and `paplay`/`pw-cat`/`aplay` on Linux.
+
+- **Alt/Shift Bypass Modifier for Browser Extension**:
+  - Track Alt and Shift modifier keys on link and media clicks in `content.js` to skip extension capture and allow native browser downloading.
+
+- **OS Recycle Bin Trash Integration & History Missing-File Purge**:
+  - Safe deletion to system Recycle Bin / Trash (`PlatformUtils.SendToTrash` and `universal_downloader.fs.send_to_trash`) via Win32 `SHFileOperation`, `osascript` on macOS, and `gio trash` on Linux.
+  - Automatic detection and removal of externally deleted or moved files in history (`purge_missing_files`).
+
+- **Adaptive Host Concurrency Limits & Rate-Limit Backoff**:
+  - Domain-level rate limit registry (`HostLimits.cs` and `universal_downloader.host_limits`) tracking learned concurrency limits and HTTP 429/503 backoffs with TTL expiration.
+
+- **Unicode Windows Filename Sanitizer with Full-Width Characters**:
+  - Sanitizer replacing Windows-forbidden characters (`"`, `:`, `?`, `*`, `|`, `<`, `>`, `/`, `\`) with visual full-width Unicode characters (`＂`, `：`, `？`, `＊`, `｜`, `＜`, `＞`, `⧸`, `⧹`).
+  - Preserves exact human readability without destructive underscore replacement, and protects Windows reserved device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1-9`, `LPT1-9`).
+
+- **Lossless Stream-Copy Remux Detection & Local ZIP Bundler**:
+  - Codec compatibility matrix (`probe_codecs` and `can_stream_copy`) detecting lossless container remuxing without re-encoding.
+  - Local multi-file and folder archiver (`pack_to_zip` and `ZipBundler.cs`) with `--bundle-zip` and `--zip-output` options.
+
+- **Media Shrink & Target-Size Fitting for Discord and WhatsApp**:
+  - Automatic video compressor (`MediaShrinker.cs` and `universal_downloader.shrink`) with bitrate budgeting (0.95 safety factor).
+  - Presets for Discord (10MB / 25MB), WhatsApp (16MB), and Email (20MB) with dynamic resolution downscaling and feasibility verdicts.
+
+- **Video Section Time Clipping & Smart Suffix Naming**:
+  - Time range parser (`VideoSection.cs` and `universal_downloader.section`) supporting clock formats (`1:23`, `01:02:03`, `83s`).
+  - Automatically appends section suffix (`1m23s-2m45s`) to destination filenames to prevent full-video overwrite.
+
+- **Anti-HTML Paywall Guard & False-200 Challenge Detector**:
+  - Intercepts HTTP `text/html` and Cloudflare challenge responses during binary file downloads (`AntiHtmlGuard.cs` and `universal_downloader.integrity`).
+  - Immediately aborts corrupted false-200 downloads before saving HTML error pages to media files.
+
+---
 
 ## [4.6.0] - 2026-11-24
 
