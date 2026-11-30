@@ -907,6 +907,17 @@ class DownloaderRepository(private val appContext: Context) {
                 onLog("[Complete] Download finished in ${outDir.absolutePath}")
             }
 
+            if (!options.keepMetadataFile) {
+                try {
+                    outDir.walkTopDown()
+                        .filter { it.isFile && it.name.endsWith(".info.json", ignoreCase = true) && (it.absolutePath !in beforeFiles || (createdFile != null && it.name.startsWith(createdFile!!.nameWithoutExtension))) }
+                        .forEach { infoFile ->
+                            infoFile.delete()
+                            onLog("[Clean] Removed metadata file: ${infoFile.name}")
+                        }
+                } catch (_: Exception) {}
+            }
+
             createdFile
         }
     }

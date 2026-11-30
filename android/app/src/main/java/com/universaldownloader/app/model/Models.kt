@@ -29,6 +29,20 @@ enum class OrganizeMode(val label: String, val value: String) {
     NONE("Flat (None)", "none"),
 }
 
+enum class AudioFormatOption(val label: String, val value: String) {
+    MP3("MP3 (Universal 320k)", "mp3"),
+    M4A("M4A / AAC (Apple)", "m4a"),
+    FLAC("FLAC (Lossless)", "flac"),
+    WAV("WAV (Uncompressed)", "wav"),
+    OPUS("OPUS (High Efficiency)", "opus"),
+}
+
+enum class VideoContainerOption(val label: String, val value: String) {
+    MP4("MP4 (Universal)", "mp4"),
+    MKV("MKV (Matroska)", "mkv"),
+    WEBM("WEBM (Open Web)", "webm"),
+}
+
 data class SniffedMediaItem(
     val url: String,
     val mediaType: String,
@@ -38,8 +52,11 @@ data class SniffedMediaItem(
 data class DownloadOptions(
     val quality: QualityOption = QualityOption.BEST,
     val codec: CodecOption = CodecOption.AUTO,
+    val audioFormat: AudioFormatOption = AudioFormatOption.MP3,
+    val videoContainer: VideoContainerOption = VideoContainerOption.MP4,
     val concurrentFragments: Int = 4,
     val embedMetadata: Boolean = true,
+    val keepMetadataFile: Boolean = false,
     val embedThumbnail: Boolean = true,
     val embedSubs: Boolean = false,
     val writeThumbnail: Boolean = false,
@@ -56,6 +73,10 @@ data class DownloadOptions(
     val pauseOnBattery: Boolean = false,
     val onlyWifi: Boolean = false,
     val scheduleTime: String = "",
+    val speedLimit: String = "",
+    val normalizeAudio: Boolean = false,
+    val checksum: String = "",
+    val autoChecksum: Boolean = true,
 )
 
 data class MediaMetadata(

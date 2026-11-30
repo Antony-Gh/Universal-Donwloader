@@ -1630,6 +1630,12 @@ private fun DownloadTab(
                     onCheckedChange = viewModel::updateEmbedMetadata,
                 )
                 OptionSwitchRow(
+                    title = strings.keepMetadataFile,
+                    explanation = "Keep the raw JSON metadata file (.info.json) saved alongside the media file instead of deleting it after download completes.",
+                    checked = state.options.keepMetadataFile,
+                    onCheckedChange = viewModel::updateKeepMetadataFile,
+                )
+                OptionSwitchRow(
                     title = strings.embedCoverArt,
                     explanation = "Embeds the high-resolution source thumbnail directly into the downloaded video or MP3 as album artwork.",
                     checked = state.options.embedThumbnail,

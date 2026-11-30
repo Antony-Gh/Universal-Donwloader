@@ -21,6 +21,7 @@ class PreferencesStore(context: Context) {
             codec = codec,
             concurrentFragments = prefs.getInt(KEY_FRAGMENTS, 4).coerceIn(1, 16),
             embedMetadata = prefs.getBoolean(KEY_EMBED_METADATA, true),
+            keepMetadataFile = prefs.getBoolean(KEY_KEEP_METADATA_FILE, false),
             embedThumbnail = prefs.getBoolean(KEY_EMBED_THUMBNAIL, true),
             embedSubs = prefs.getBoolean(KEY_EMBED_SUBS, false),
             writeThumbnail = prefs.getBoolean(KEY_WRITE_THUMBNAIL, false),
@@ -35,6 +36,7 @@ class PreferencesStore(context: Context) {
             .putString(KEY_CODEC, options.codec.name)
             .putInt(KEY_FRAGMENTS, options.concurrentFragments.coerceIn(1, 16))
             .putBoolean(KEY_EMBED_METADATA, options.embedMetadata)
+            .putBoolean(KEY_KEEP_METADATA_FILE, options.keepMetadataFile)
             .putBoolean(KEY_EMBED_THUMBNAIL, options.embedThumbnail)
             .putBoolean(KEY_EMBED_SUBS, options.embedSubs)
             .putBoolean(KEY_WRITE_THUMBNAIL, options.writeThumbnail)
@@ -82,6 +84,7 @@ class PreferencesStore(context: Context) {
         private const val KEY_CODEC = "codec"
         private const val KEY_FRAGMENTS = "fragments"
         private const val KEY_EMBED_METADATA = "embed_metadata"
+        private const val KEY_KEEP_METADATA_FILE = "keep_metadata_file"
         private const val KEY_EMBED_THUMBNAIL = "embed_thumbnail"
         private const val KEY_EMBED_SUBS = "embed_subs"
         private const val KEY_WRITE_THUMBNAIL = "write_thumbnail"
