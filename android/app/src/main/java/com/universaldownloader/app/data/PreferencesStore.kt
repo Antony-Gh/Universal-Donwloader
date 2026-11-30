@@ -37,6 +37,10 @@ class PreferencesStore(context: Context) {
             normalizeAudio = prefs.getBoolean(KEY_NORMALIZE_AUDIO, false),
             checksum = prefs.getString(KEY_CHECKSUM, "") ?: "",
             autoChecksum = prefs.getBoolean(KEY_AUTO_CHECKSUM, true),
+            cleanFilenames = prefs.getBoolean(KEY_CLEAN_FILENAMES, false),
+            liveFromStart = prefs.getBoolean(KEY_LIVE_FROM_START, false),
+            pauseOnBattery = prefs.getBoolean(KEY_PAUSE_ON_BATTERY, false),
+            onlyWifi = prefs.getBoolean(KEY_ONLY_WIFI, false),
         )
     }
 
@@ -58,6 +62,10 @@ class PreferencesStore(context: Context) {
             .putBoolean(KEY_NORMALIZE_AUDIO, options.normalizeAudio)
             .putString(KEY_CHECKSUM, options.checksum)
             .putBoolean(KEY_AUTO_CHECKSUM, options.autoChecksum)
+            .putBoolean(KEY_CLEAN_FILENAMES, options.cleanFilenames)
+            .putBoolean(KEY_LIVE_FROM_START, options.liveFromStart)
+            .putBoolean(KEY_PAUSE_ON_BATTERY, options.pauseOnBattery)
+            .putBoolean(KEY_ONLY_WIFI, options.onlyWifi)
             .apply()
     }
 
@@ -117,5 +125,9 @@ class PreferencesStore(context: Context) {
         private const val KEY_TELEMETRY_ENABLED = "telemetry_enabled"
         private const val KEY_FRIEND_TAG = "friend_tag"
         private const val KEY_LAST_SEEN_VERSION = "last_seen_version"
+        private const val KEY_CLEAN_FILENAMES = "clean_filenames"
+        private const val KEY_LIVE_FROM_START = "live_from_start"
+        private const val KEY_PAUSE_ON_BATTERY = "pause_on_battery"
+        private const val KEY_ONLY_WIFI = "only_wifi"
     }
 }

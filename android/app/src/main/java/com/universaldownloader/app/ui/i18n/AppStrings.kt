@@ -103,6 +103,9 @@ data class AppStrings(
     val gotIt: String,
     val viewFullChangelog: String,
     val estimatedSize: String,
+    val pauseOnBatteryDesc: String,
+    val onlyWifi: String,
+    val onlyWifiDesc: String,
 )
 
 val EnglishStrings = AppStrings(
@@ -201,6 +204,9 @@ val EnglishStrings = AppStrings(
     gotIt = "Got It",
     viewFullChangelog = "View Full Changelog on GitHub",
     estimatedSize = "Est. Size",
+    pauseOnBatteryDesc = "Automatically pauses downloads when battery is low or not connected to power.",
+    onlyWifi = "Download over Wi-Fi only",
+    onlyWifiDesc = "Prevents downloading over cellular mobile data to conserve bandwidth.",
 )
 
 val ArabicStrings = AppStrings(
@@ -299,6 +305,9 @@ val ArabicStrings = AppStrings(
     gotIt = "حسناً، فهمت",
     viewFullChangelog = "عرض سجل التغييرات على GitHub",
     estimatedSize = "الحجم التقديري",
+    pauseOnBatteryDesc = "إيقاف التنزيل مؤقتاً عند انخفاض مستوى البطارية لتوفير الطاقة.",
+    onlyWifi = "التحميل عبر واي فاي فقط",
+    onlyWifiDesc = "يمنع التنزيل عند استخدام بيانات الجوال لتوفير باقة الإنترنت.",
 )
 
 fun stringsFor(language: AppLanguage): AppStrings =

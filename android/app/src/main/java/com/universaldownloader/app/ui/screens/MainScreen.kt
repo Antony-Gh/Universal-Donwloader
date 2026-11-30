@@ -2119,6 +2119,20 @@ private fun DownloadTab(
                             checked = state.options.autoChecksum,
                             onCheckedChange = viewModel::updateAutoChecksum,
                         )
+
+                        OptionSwitchRow(
+                            title = strings.pauseOnBattery,
+                            explanation = strings.pauseOnBatteryDesc,
+                            checked = state.options.pauseOnBattery,
+                            onCheckedChange = viewModel::updatePauseOnBattery,
+                        )
+
+                        OptionSwitchRow(
+                            title = strings.onlyWifi,
+                            explanation = strings.onlyWifiDesc,
+                            checked = state.options.onlyWifi,
+                            onCheckedChange = viewModel::updateOnlyWifi,
+                        )
                     }
                 }
             }

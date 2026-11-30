@@ -861,6 +861,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         updateAndPersistOptions { it.copy(liveFromStart = enabled) }
     }
 
+    fun updatePauseOnBattery(enabled: Boolean) {
+        updateAndPersistOptions { it.copy(pauseOnBattery = enabled) }
+    }
+
+    fun updateOnlyWifi(enabled: Boolean) {
+        updateAndPersistOptions { it.copy(onlyWifi = enabled) }
+    }
+
     fun sniffPage() {
         val rawUrl = _uiState.value.urlInput.trim()
         if (rawUrl.isEmpty() || _uiState.value.isSniffingPage) return
