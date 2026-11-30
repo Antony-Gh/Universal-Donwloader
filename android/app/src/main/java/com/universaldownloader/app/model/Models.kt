@@ -174,6 +174,86 @@ data class MediaMetadata(
 
         return list
     }
+
+    fun estimateSize(quality: QualityOption, codec: CodecOption = CodecOption.AUTO): String? {
+        if (isProfileMode) return null
+        val dur = durationSeconds ?: 0L
+
+        fun formatBytes(bytes: Long): String {
+            return when {
+                bytes < 1024 -> "$bytes B"
+                bytes < 1024 * 1024 -> String.format(Locale.US, "%.1f KB", bytes / 1024.0)
+                bytes < 1024 * 1024 * 1024 -> String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
+                else -> String.format(Locale.US, "%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0))
+            }
+        }
+
+        if (quality == QualityOption.AUDIO_MP3) {
+            val audioStream = formats
+                .filter { it.isAudioOnly && (it.filesizeBytes ?: 0L) > 0L }
+                .maxByOrNull { it.filesizeBytes ?: 0L }
+            if (audioStream?.filesizeBytes != null) {
+                return formatBytes(audioStream.filesizeBytes)
+            }
+            if (dur > 0L) {
+                val audioBytes = dur * 20_000L // ~160kbps
+                return "~ ${formatBytes(audioBytes)}"
+            }
+            return null
+        }
+
+        // Video format estimation
+        val targetHeight = quality.minHeight
+        val matchingStreams = if (quality == QualityOption.BEST) {
+            formats.filter { it.isVideo && (it.filesizeBytes ?: 0L) > 0L }
+        } else {
+            formats.filter { f ->
+                f.isVideo && (f.filesizeBytes ?: 0L) > 0L && (f.height ?: 0) in (targetHeight - 40)..(targetHeight + 40)
+            }
+        }
+
+        if (matchingStreams.isNotEmpty()) {
+            val chosen = when (codec) {
+                CodecOption.H264 -> matchingStreams.firstOrNull { it.vcodec?.contains("avc", true) == true || it.vcodec?.contains("h264", true) == true } ?: matchingStreams.first()
+                CodecOption.VP9 -> matchingStreams.firstOrNull { it.vcodec?.contains("vp9", true) == true || it.vcodec?.contains("vp09", true) == true } ?: matchingStreams.first()
+                CodecOption.AV1 -> matchingStreams.firstOrNull { it.vcodec?.contains("av01", true) == true || it.vcodec?.contains("av1", true) == true } ?: matchingStreams.first()
+                else -> matchingStreams.maxByOrNull { it.filesizeBytes ?: 0L } ?: matchingStreams.first()
+            }
+            var streamSize = chosen.filesizeBytes ?: 0L
+            if (!chosen.isAudioOnly && (chosen.acodec == null || chosen.acodec == "none")) {
+                val audioStream = formats
+                    .filter { it.isAudioOnly && (it.filesizeBytes ?: 0L) > 0L }
+                    .maxByOrNull { it.filesizeBytes ?: 0L }
+                if (audioStream?.filesizeBytes != null) {
+                    streamSize += audioStream.filesizeBytes
+                }
+            }
+            return "~ ${formatBytes(streamSize)}"
+        }
+
+        // Fallback to duration & bitrate model
+        if (dur > 0L) {
+            val bytesPerSec = when {
+                targetHeight >= 2160 -> 1_250_000L // 10 Mbps
+                targetHeight >= 1440 -> 750_000L   // 6 Mbps
+                targetHeight >= 1080 -> 437_500L   // 3.5 Mbps
+                targetHeight >= 720 -> 250_000L    // 2 Mbps
+                targetHeight >= 480 -> 125_000L    // 1 Mbps
+                targetHeight >= 360 -> 62_500L     // 0.5 Mbps
+                else -> 437_500L                  // 3.5 Mbps for BEST default
+            }
+            val codecFactor = when (codec) {
+                CodecOption.AV1 -> 0.70
+                CodecOption.VP9 -> 0.85
+                CodecOption.H264 -> 1.05
+                else -> 1.0
+            }
+            val estBytes = (dur * bytesPerSec * codecFactor).toLong()
+            return "~ ${formatBytes(estBytes)}"
+        }
+
+        return null
+    }
 }
 
 data class StreamFormat(

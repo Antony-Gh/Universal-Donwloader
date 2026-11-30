@@ -1517,6 +1517,21 @@ private fun DownloadTab(
                                         Text(views, color = TextMuted, fontSize = 11.sp)
                                     }
                                 }
+                                val estSize = state.metadata?.estimateSize(state.options.quality, state.options.codec)
+                                if (!estSize.isNullOrBlank()) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                    ) {
+                                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(12.dp), tint = AccentSky)
+                                        Text(
+                                            text = "${strings.estimatedSize}: $estSize",
+                                            color = AccentSky,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

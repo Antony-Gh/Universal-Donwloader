@@ -102,6 +102,7 @@ data class AppStrings(
     val whatsNewSubtitle: String,
     val gotIt: String,
     val viewFullChangelog: String,
+    val estimatedSize: String,
 )
 
 val EnglishStrings = AppStrings(
@@ -199,6 +200,7 @@ val EnglishStrings = AppStrings(
     whatsNewSubtitle = "Universal Downloader has been updated with new features and stability fixes.",
     gotIt = "Got It",
     viewFullChangelog = "View Full Changelog on GitHub",
+    estimatedSize = "Est. Size",
 )
 
 val ArabicStrings = AppStrings(
@@ -296,6 +298,7 @@ val ArabicStrings = AppStrings(
     whatsNewSubtitle = "تم تحديث المحمل الشامل بمزايا جديدة وتحسينات كبيرة في الاستقرار.",
     gotIt = "حسناً، فهمت",
     viewFullChangelog = "عرض سجل التغييرات على GitHub",
+    estimatedSize = "الحجم التقديري",
 )
 
 fun stringsFor(language: AppLanguage): AppStrings =
