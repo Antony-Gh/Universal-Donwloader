@@ -1931,6 +1931,50 @@ private fun DownloadTab(
                             checked = state.options.liveFromStart,
                             onCheckedChange = viewModel::updateLiveFromStart,
                         )
+
+                        // Checksum Verification Section
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                InfoLabel(
+                                    title = strings.checksum,
+                                    explanation = "Expected SHA-256, SHA-1, or MD5 hash. Universal Downloader verifies the downloaded file hash automatically upon completion.",
+                                )
+                                TextButton(
+                                    onClick = {
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        val text = clipboard?.primaryClip?.getItemAt(0)?.text?.toString()
+                                        val detected = com.universaldownloader.app.engine.ChecksumValidator.detectClipboardHash(text)
+                                        if (detected != null) {
+                                            viewModel.updateChecksum(detected.first)
+                                            Toast.makeText(context, "Detected ${detected.second} hash", Toast.LENGTH_SHORT).show()
+                                        } else if (!text.isNullOrBlank()) {
+                                            viewModel.updateChecksum(text.trim())
+                                        }
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                ) {
+                                    Text(strings.detectChecksum, color = AccentSky, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                            OutlinedTextField(
+                                value = state.options.checksum,
+                                onValueChange = viewModel::updateChecksum,
+                                placeholder = { Text("Paste SHA-256 / SHA-1 / MD5 hash...", color = TextMuted, fontSize = 11.sp) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+
+                        OptionSwitchRow(
+                            title = strings.autoChecksum,
+                            explanation = "Automatically inspect clipboard text for SHA-256/MD5 hashes and verify downloads against them.",
+                            checked = state.options.autoChecksum,
+                            onCheckedChange = viewModel::updateAutoChecksum,
+                        )
                     }
                 }
             }

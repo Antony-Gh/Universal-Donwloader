@@ -917,6 +917,15 @@ class DownloaderRepository(private val appContext: Context) {
                 }
                 scanMediaFile(createdFile)
                 onLog("[Complete] Saved: ${createdFile.name}")
+
+                if (options.checksum.isNotBlank()) {
+                    val result = ChecksumValidator.verifyFileHash(createdFile, options.checksum)
+                    if (result.matches) {
+                        onLog("[Checksum] VERIFIED: ${result.algorithm} hash matches (${result.computedHash.take(16)}...)")
+                    } else {
+                        onLog("[Checksum] WARNING: Checksum mismatch! Expected ${result.expectedHash} but got ${result.computedHash} (${result.algorithm})")
+                    }
+                }
             } else {
                 onLog("[Complete] Download finished in ${outDir.absolutePath}")
             }

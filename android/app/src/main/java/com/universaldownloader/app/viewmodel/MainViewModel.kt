@@ -669,6 +669,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         updateAndPersistOptions { it.copy(normalizeAudio = enabled) }
     }
 
+    fun updateChecksum(checksum: String) {
+        updateAndPersistOptions { it.copy(checksum = checksum) }
+    }
+
+    fun updateAutoChecksum(enabled: Boolean) {
+        updateAndPersistOptions { it.copy(autoChecksum = enabled) }
+    }
+
     fun updateAudioFormat(format: com.universaldownloader.app.model.AudioFormatOption) {
         updateAndPersistOptions { it.copy(audioFormat = format) }
     }

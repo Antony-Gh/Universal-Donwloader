@@ -35,6 +35,8 @@ class PreferencesStore(context: Context) {
             sponsorBlockEnabled = prefs.getBoolean(KEY_SPONSORBLOCK, false),
             speedLimit = prefs.getString(KEY_SPEED_LIMIT, "") ?: "",
             normalizeAudio = prefs.getBoolean(KEY_NORMALIZE_AUDIO, false),
+            checksum = prefs.getString(KEY_CHECKSUM, "") ?: "",
+            autoChecksum = prefs.getBoolean(KEY_AUTO_CHECKSUM, true),
         )
     }
 
@@ -54,6 +56,8 @@ class PreferencesStore(context: Context) {
             .putBoolean(KEY_SPONSORBLOCK, options.sponsorBlockEnabled)
             .putString(KEY_SPEED_LIMIT, options.speedLimit)
             .putBoolean(KEY_NORMALIZE_AUDIO, options.normalizeAudio)
+            .putString(KEY_CHECKSUM, options.checksum)
+            .putBoolean(KEY_AUTO_CHECKSUM, options.autoChecksum)
             .apply()
     }
 
@@ -106,6 +110,8 @@ class PreferencesStore(context: Context) {
         private const val KEY_SPONSORBLOCK = "sponsorblock"
         private const val KEY_SPEED_LIMIT = "speed_limit"
         private const val KEY_NORMALIZE_AUDIO = "normalize_audio"
+        private const val KEY_CHECKSUM = "checksum"
+        private const val KEY_AUTO_CHECKSUM = "auto_checksum"
         private const val KEY_LANGUAGE = "language"
         private const val KEY_INSTALL_ID = "install_id"
         private const val KEY_TELEMETRY_ENABLED = "telemetry_enabled"
