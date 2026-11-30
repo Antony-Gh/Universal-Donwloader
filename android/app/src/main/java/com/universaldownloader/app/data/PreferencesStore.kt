@@ -27,6 +27,7 @@ class PreferencesStore(context: Context) {
             writeThumbnail = prefs.getBoolean(KEY_WRITE_THUMBNAIL, false),
             cookiesFilePath = prefs.getString(KEY_COOKIES_PATH, null)?.takeIf { it.isNotBlank() },
             sponsorBlockEnabled = prefs.getBoolean(KEY_SPONSORBLOCK, false),
+            speedLimit = prefs.getString(KEY_SPEED_LIMIT, "") ?: "",
         )
     }
 
@@ -42,6 +43,7 @@ class PreferencesStore(context: Context) {
             .putBoolean(KEY_WRITE_THUMBNAIL, options.writeThumbnail)
             .putString(KEY_COOKIES_PATH, options.cookiesFilePath ?: "")
             .putBoolean(KEY_SPONSORBLOCK, options.sponsorBlockEnabled)
+            .putString(KEY_SPEED_LIMIT, options.speedLimit)
             .apply()
     }
 
@@ -90,6 +92,7 @@ class PreferencesStore(context: Context) {
         private const val KEY_WRITE_THUMBNAIL = "write_thumbnail"
         private const val KEY_COOKIES_PATH = "cookies_path"
         private const val KEY_SPONSORBLOCK = "sponsorblock"
+        private const val KEY_SPEED_LIMIT = "speed_limit"
         private const val KEY_LANGUAGE = "language"
         private const val KEY_INSTALL_ID = "install_id"
         private const val KEY_TELEMETRY_ENABLED = "telemetry_enabled"

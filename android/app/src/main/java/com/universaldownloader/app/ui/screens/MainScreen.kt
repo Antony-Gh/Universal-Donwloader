@@ -1622,6 +1622,55 @@ private fun DownloadTab(
                     )
                 }
 
+                // Download Speed Limit Dropdown
+                var speedExpanded by remember { mutableStateOf(false) }
+                val speedOptions = listOf(
+                    "" to strings.unlimited,
+                    "500K" to "500 KB/s",
+                    "1M" to "1 MB/s",
+                    "2M" to "2 MB/s",
+                    "5M" to "5 MB/s",
+                    "10M" to "10 MB/s",
+                    "20M" to "20 MB/s",
+                )
+                val currentSpeedLabel = speedOptions.firstOrNull { it.first == state.options.speedLimit }?.second ?: strings.unlimited
+
+                ExposedDropdownMenuBox(
+                    expanded = speedExpanded,
+                    onExpandedChange = { speedExpanded = !speedExpanded },
+                ) {
+                    OutlinedTextField(
+                        value = currentSpeedLabel,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text(strings.speedLimit) },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = speedExpanded) },
+                        modifier = Modifier
+                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                            .fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = AccentIndigo,
+                            unfocusedBorderColor = BorderSubtle,
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary,
+                        ),
+                    )
+                    ExposedDropdownMenu(
+                        expanded = speedExpanded,
+                        onDismissRequest = { speedExpanded = false },
+                    ) {
+                        speedOptions.forEach { (value, label) ->
+                            DropdownMenuItem(
+                                text = { Text(label) },
+                                onClick = {
+                                    viewModel.updateSpeedLimit(value)
+                                    speedExpanded = false
+                                },
+                            )
+                        }
+                    }
+                }
+
                 // Toggles with Info Icons
                 OptionSwitchRow(
                     title = strings.embedMetadata,

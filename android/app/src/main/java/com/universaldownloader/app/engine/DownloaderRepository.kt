@@ -843,6 +843,10 @@ class DownloaderRepository(private val appContext: Context) {
                     addOption("--external-downloader", "ffmpeg")
                     addOption("--external-downloader-args", "ffmpeg:-t $recSec")
                 }
+                val rate = options.speedLimit.trim()
+                if (rate.isNotEmpty() && !rate.equals("unlimited", ignoreCase = true) && !rate.equals("none", ignoreCase = true)) {
+                    addOption("--limit-rate", rate)
+                }
             }
 
             onLog("Starting download to: ${outDir.absolutePath}")

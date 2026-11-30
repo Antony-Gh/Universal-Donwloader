@@ -661,6 +661,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         updateAndPersistOptions { it.copy(keepMetadataFile = enabled) }
     }
 
+    fun updateSpeedLimit(limit: String) {
+        updateAndPersistOptions { it.copy(speedLimit = limit) }
+    }
+
     fun updateEmbedThumbnail(enabled: Boolean) {
         updateAndPersistOptions { it.copy(embedThumbnail = enabled) }
     }
