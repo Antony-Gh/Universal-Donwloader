@@ -319,12 +319,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             )
                         }
                     }
-
-                    // If a URL was already shared while engine was starting, fetch metadata now
-                    val pendingUrl = _uiState.value.urlInput
-                    if (pendingUrl.isNotBlank()) {
-                        triggerMetadataFetch(pendingUrl, immediate = true)
-                    }
                 },
                 onFailure = { err ->
                     val msg = err.message ?: "Unknown engine initialization failure"
