@@ -665,6 +665,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         updateAndPersistOptions { it.copy(speedLimit = limit) }
     }
 
+    fun updateAudioFormat(format: com.universaldownloader.app.model.AudioFormatOption) {
+        updateAndPersistOptions { it.copy(audioFormat = format) }
+    }
+
+    fun updateVideoContainer(container: com.universaldownloader.app.model.VideoContainerOption) {
+        updateAndPersistOptions { it.copy(videoContainer = container) }
+    }
+
     fun updateEmbedThumbnail(enabled: Boolean) {
         updateAndPersistOptions { it.copy(embedThumbnail = enabled) }
     }

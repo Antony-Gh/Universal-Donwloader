@@ -12,13 +12,19 @@ class PreferencesStore(context: Context) {
     fun loadOptions(): DownloadOptions {
         val qualityName = prefs.getString(KEY_QUALITY, QualityOption.BEST.name) ?: QualityOption.BEST.name
         val codecName = prefs.getString(KEY_CODEC, CodecOption.AUTO.name) ?: CodecOption.AUTO.name
+        val audioFormatName = prefs.getString(KEY_AUDIO_FORMAT, com.universaldownloader.app.model.AudioFormatOption.MP3.name) ?: com.universaldownloader.app.model.AudioFormatOption.MP3.name
+        val videoContainerName = prefs.getString(KEY_VIDEO_CONTAINER, com.universaldownloader.app.model.VideoContainerOption.MP4.name) ?: com.universaldownloader.app.model.VideoContainerOption.MP4.name
 
         val quality = QualityOption.entries.firstOrNull { it.name == qualityName } ?: QualityOption.BEST
         val codec = CodecOption.entries.firstOrNull { it.name == codecName } ?: CodecOption.AUTO
+        val audioFormat = com.universaldownloader.app.model.AudioFormatOption.entries.firstOrNull { it.name == audioFormatName } ?: com.universaldownloader.app.model.AudioFormatOption.MP3
+        val videoContainer = com.universaldownloader.app.model.VideoContainerOption.entries.firstOrNull { it.name == videoContainerName } ?: com.universaldownloader.app.model.VideoContainerOption.MP4
 
         return DownloadOptions(
             quality = quality,
             codec = codec,
+            audioFormat = audioFormat,
+            videoContainer = videoContainer,
             concurrentFragments = prefs.getInt(KEY_FRAGMENTS, 4).coerceIn(1, 16),
             embedMetadata = prefs.getBoolean(KEY_EMBED_METADATA, true),
             keepMetadataFile = prefs.getBoolean(KEY_KEEP_METADATA_FILE, false),
@@ -35,6 +41,8 @@ class PreferencesStore(context: Context) {
         prefs.edit()
             .putString(KEY_QUALITY, options.quality.name)
             .putString(KEY_CODEC, options.codec.name)
+            .putString(KEY_AUDIO_FORMAT, options.audioFormat.name)
+            .putString(KEY_VIDEO_CONTAINER, options.videoContainer.name)
             .putInt(KEY_FRAGMENTS, options.concurrentFragments.coerceIn(1, 16))
             .putBoolean(KEY_EMBED_METADATA, options.embedMetadata)
             .putBoolean(KEY_KEEP_METADATA_FILE, options.keepMetadataFile)
@@ -84,6 +92,8 @@ class PreferencesStore(context: Context) {
         private const val PREFS_NAME = "universal_downloader_prefs"
         private const val KEY_QUALITY = "quality"
         private const val KEY_CODEC = "codec"
+        private const val KEY_AUDIO_FORMAT = "audio_format"
+        private const val KEY_VIDEO_CONTAINER = "video_container"
         private const val KEY_FRAGMENTS = "fragments"
         private const val KEY_EMBED_METADATA = "embed_metadata"
         private const val KEY_KEEP_METADATA_FILE = "keep_metadata_file"

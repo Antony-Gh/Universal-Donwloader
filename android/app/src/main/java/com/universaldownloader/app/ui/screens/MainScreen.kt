@@ -1549,44 +1549,132 @@ private fun DownloadTab(
                         }
                     }
 
-                    // Codec Dropdown
-                    var codecExpanded by remember { mutableStateOf(false) }
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        InfoLabel(
-                            title = "Codec Preference",
-                            explanation = "Video compression codec available for this video:\n• Auto: Platform default stream.\n• H.264 / AVC1: Maximum compatibility on all phones, TVs, and players.\n• VP9: High efficiency for 2K/4K.\n• AV1: Next-gen ultra compression.",
-                        )
-                        ExposedDropdownMenuBox(
-                            expanded = codecExpanded,
-                            onExpandedChange = { codecExpanded = !codecExpanded },
-                        ) {
-                            OutlinedTextField(
-                                value = state.options.codec.label,
-                                onValueChange = {},
-                                readOnly = true,
-                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = codecExpanded) },
-                                modifier = Modifier
-                                    .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                                    .fillMaxWidth(),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = AccentIndigo,
-                                    unfocusedBorderColor = BorderSubtle,
-                                    focusedTextColor = TextPrimary,
-                                    unfocusedTextColor = TextPrimary,
-                                ),
+                    if (state.options.quality == QualityOption.AUDIO_MP3) {
+                        // Audio Format Dropdown
+                        var audioFmtExpanded by remember { mutableStateOf(false) }
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            InfoLabel(
+                                title = strings.audioFormat,
+                                explanation = "Choose target audio container/encoding:\n• MP3: Universal compatibility (320kbps).\n• M4A: High quality AAC (Apple devices).\n• FLAC: Pure lossless compression.\n• WAV: Raw uncompressed PCM.\n• OPUS: Ultra-efficient modern audio.",
                             )
-                            ExposedDropdownMenu(
-                                expanded = codecExpanded,
-                                onDismissRequest = { codecExpanded = false },
+                            ExposedDropdownMenuBox(
+                                expanded = audioFmtExpanded,
+                                onExpandedChange = { audioFmtExpanded = !audioFmtExpanded },
                             ) {
-                                supportedCodecs.forEach { c ->
-                                    DropdownMenuItem(
-                                        text = { Text(c.label) },
-                                        onClick = {
-                                            viewModel.updateCodec(c)
-                                            codecExpanded = false
-                                        },
-                                    )
+                                OutlinedTextField(
+                                    value = state.options.audioFormat.label,
+                                    onValueChange = {},
+                                    readOnly = true,
+                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = audioFmtExpanded) },
+                                    modifier = Modifier
+                                        .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                        .fillMaxWidth(),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = AccentIndigo,
+                                        unfocusedBorderColor = BorderSubtle,
+                                        focusedTextColor = TextPrimary,
+                                        unfocusedTextColor = TextPrimary,
+                                    ),
+                                )
+                                ExposedDropdownMenu(
+                                    expanded = audioFmtExpanded,
+                                    onDismissRequest = { audioFmtExpanded = false },
+                                ) {
+                                    com.universaldownloader.app.model.AudioFormatOption.entries.forEach { af ->
+                                        DropdownMenuItem(
+                                            text = { Text(af.label) },
+                                            onClick = {
+                                                viewModel.updateAudioFormat(af)
+                                                audioFmtExpanded = false
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        // Codec Dropdown
+                        var codecExpanded by remember { mutableStateOf(false) }
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            InfoLabel(
+                                title = "Codec Preference",
+                                explanation = "Video compression codec available for this video:\n• Auto: Platform default stream.\n• H.264 / AVC1: Maximum compatibility on all phones, TVs, and players.\n• VP9: High efficiency for 2K/4K.\n• AV1: Next-gen ultra compression.",
+                            )
+                            ExposedDropdownMenuBox(
+                                expanded = codecExpanded,
+                                onExpandedChange = { codecExpanded = !codecExpanded },
+                            ) {
+                                OutlinedTextField(
+                                    value = state.options.codec.label,
+                                    onValueChange = {},
+                                    readOnly = true,
+                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = codecExpanded) },
+                                    modifier = Modifier
+                                        .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                        .fillMaxWidth(),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = AccentIndigo,
+                                        unfocusedBorderColor = BorderSubtle,
+                                        focusedTextColor = TextPrimary,
+                                        unfocusedTextColor = TextPrimary,
+                                    ),
+                                )
+                                ExposedDropdownMenu(
+                                    expanded = codecExpanded,
+                                    onDismissRequest = { codecExpanded = false },
+                                ) {
+                                    supportedCodecs.forEach { c ->
+                                        DropdownMenuItem(
+                                            text = { Text(c.label) },
+                                            onClick = {
+                                                viewModel.updateCodec(c)
+                                                codecExpanded = false
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Video Container Dropdown
+                        var containerExpanded by remember { mutableStateOf(false) }
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            InfoLabel(
+                                title = strings.videoContainer,
+                                explanation = "Output container format:\n• MP4: Universal playback everywhere.\n• MKV: Matroska flexible container supporting all audio/subtitle tracks.\n• WEBM: Open web container.",
+                            )
+                            ExposedDropdownMenuBox(
+                                expanded = containerExpanded,
+                                onExpandedChange = { containerExpanded = !containerExpanded },
+                            ) {
+                                OutlinedTextField(
+                                    value = state.options.videoContainer.label,
+                                    onValueChange = {},
+                                    readOnly = true,
+                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = containerExpanded) },
+                                    modifier = Modifier
+                                        .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                        .fillMaxWidth(),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = AccentIndigo,
+                                        unfocusedBorderColor = BorderSubtle,
+                                        focusedTextColor = TextPrimary,
+                                        unfocusedTextColor = TextPrimary,
+                                    ),
+                                )
+                                ExposedDropdownMenu(
+                                    expanded = containerExpanded,
+                                    onDismissRequest = { containerExpanded = false },
+                                ) {
+                                    com.universaldownloader.app.model.VideoContainerOption.entries.forEach { vc ->
+                                        DropdownMenuItem(
+                                            text = { Text(vc.label) },
+                                            onClick = {
+                                                viewModel.updateVideoContainer(vc)
+                                                containerExpanded = false
+                                            },
+                                        )
+                                    }
                                 }
                             }
                         }

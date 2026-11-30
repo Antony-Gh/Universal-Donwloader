@@ -791,16 +791,23 @@ class DownloaderRepository(private val appContext: Context) {
                     addOption("--ignore-errors")
                 }
 
+                val container = options.videoContainer.value
+                val audioFmt = options.audioFormat.value
+
                 if (options.explicitFormatId != null) {
                     addOption("-f", "${options.explicitFormatId}+bestaudio/${options.explicitFormatId}/best")
-                    addOption("--merge-output-format", "mp4")
+                    addOption("--merge-output-format", container)
                 } else if (isAudioOnly) {
                     addOption("-x")
-                    addOption("--audio-format", "mp3")
-                    addOption("--audio-quality", "320K")
+                    addOption("--audio-format", audioFmt)
+                    if (audioFmt == "mp3" || audioFmt == "m4a") {
+                        addOption("--audio-quality", "320K")
+                    } else if (audioFmt == "flac" || audioFmt == "wav") {
+                        addOption("--audio-quality", "0")
+                    }
                 } else {
                     addOption("-f", buildFormatSelector(options.quality, options.codec))
-                    addOption("--merge-output-format", "mp4")
+                    addOption("--merge-output-format", container)
                 }
 
                 if (options.embedMetadata) {
