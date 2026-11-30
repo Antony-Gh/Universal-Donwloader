@@ -60,19 +60,25 @@ def discover_js_runtimes() -> dict[str, dict[str, str]]:
                     Path(r"C:\Program Files (x86)\nodejs\node.exe"),
                     Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "node" / "node.exe",
                     Path(os.environ.get("APPDATA", "")) / "nvm" / "current" / "node.exe",
+                    Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet" / "Links" / "node.exe",
+                    Path.home() / "AppData" / "Local" / "Programs" / "node" / "node.exe",
                 ]
             elif name == "deno":
                 search_paths = [
                     Path(os.environ.get("USERPROFILE", "")) / ".deno" / "bin" / "deno.exe",
+                    Path.home() / ".deno" / "bin" / "deno.exe",
                     Path(r"C:\Program Files\deno\deno.exe"),
+                    Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet" / "Links" / "deno.exe",
                 ]
             elif name == "bun":
                 search_paths = [
                     Path(os.environ.get("USERPROFILE", "")) / ".bun" / "bin" / "bun.exe",
+                    Path.home() / ".bun" / "bin" / "bun.exe",
                 ]
             elif name == "quickjs":
                 search_paths = [
                     Path(r"C:\Program Files\quickjs\qjs.exe"),
+                    Path(r"C:\Program Files\quickjs\quickjs.exe"),
                 ]
 
             try:
@@ -85,14 +91,12 @@ def discover_js_runtimes() -> dict[str, dict[str, str]]:
                     executable = str(sp)
                     break
 
-        if executable:
+        if executable and Path(executable).is_file():
             runtimes[name] = {"path": str(executable)}
             try:
                 _ensure_in_path(Path(executable).parent)
             except Exception:
                 pass
-        else:
-            runtimes[name] = {}
 
     return runtimes
 
@@ -189,6 +193,9 @@ class YTDLPLogger:
         "main webpage is locked behind the login page",
         "no supported javascript runtime could be found",
         "youtube extraction without a js runtime has been deprecated",
+        "webm doesn't support embedding a thumbnail",
+        "n challenge solving failed",
+        "gvs po token which was not provided",
     )
 
     def __init__(self, config: AppConfig) -> None:
@@ -224,9 +231,11 @@ class YTDLPExtractor:
             "quiet": True,
             "no_warnings": not self.config.verbose,
             "noprogress": True,
-            "socket_timeout": self.config.timeout,
-            "retries": 0,
-            "fragment_retries": 0,
+            "socket_timeout": max(30, self.config.timeout),
+            "retries": max(10, self.config.retries),
+            "fragment_retries": max(10, self.config.retries),
+            "file_access_retries": 5,
+            "http_chunk_size": 10485760,
             "continuedl": True,
             "noplaylist": False,
             "restrictfilenames": False,
@@ -348,21 +357,21 @@ class YTDLPExtractor:
             has_auth = bool(self.config.cookies_file or self.config.cookies_from_browser)
             if attempt == 2:
                 clients = (
-                    ["tv_downgraded", "web_safari", "web_embedded", "web"]
+                    ["web_creator", "mweb", "web"]
                     if has_auth
-                    else ["tv_simply", "tv", "web_safari", "web"]
+                    else ["mweb", "android", "web"]
                 )
             elif attempt == 3:
                 clients = (
-                    ["mweb", "tv", "web"]
+                    ["ios", "web_creator", "web"]
                     if has_auth
-                    else ["web_embedded", "mweb", "ios", "web"]
+                    else ["ios", "mweb", "web"]
                 )
             else:
                 clients = (
-                    ["web_creator", "web"]
+                    ["android", "mweb", "web"]
                     if has_auth
-                    else ["android_vr", "android", "web"]
+                    else ["android", "ios", "web_safari", "web"]
                 )
 
             return {

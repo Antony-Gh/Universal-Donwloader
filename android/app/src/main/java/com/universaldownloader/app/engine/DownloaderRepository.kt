@@ -864,9 +864,9 @@ class DownloaderRepository(private val appContext: Context) {
             }
 
             val fallbackArgs = if (hasCookies) {
-                "youtube:player_client=tv_downgraded,web_safari,web_embedded,web"
+                "youtube:player_client=web_creator,mweb,web"
             } else {
-                "youtube:player_client=tv_simply,tv,web_safari,web"
+                "youtube:player_client=mweb,android,web"
             }
 
             var response = try {

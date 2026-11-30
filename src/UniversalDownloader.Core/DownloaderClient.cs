@@ -1467,6 +1467,14 @@ public class DownloaderClient
         HealLocalBinDlls(localBin);
         var curPath = psi.EnvironmentVariables.ContainsKey("PATH") ? psi.EnvironmentVariables["PATH"] : Environment.GetEnvironmentVariable("PATH") ?? "";
         var sanitizedPath = PlatformUtils.SanitizePathForMediaExecutables(curPath);
+        if (OperatingSystem.IsWindows())
+        {
+            var nodeDir = @"C:\Program Files\nodejs";
+            if (Directory.Exists(nodeDir) && !sanitizedPath.Contains(nodeDir, StringComparison.OrdinalIgnoreCase))
+            {
+                sanitizedPath = $"{sanitizedPath}{Path.PathSeparator}{nodeDir}";
+            }
+        }
         if (Directory.Exists(localBin))
         {
             psi.EnvironmentVariables["PATH"] = $"{localBin}{Path.PathSeparator}{sanitizedPath}";

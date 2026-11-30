@@ -10,6 +10,17 @@ Universal Media Downloader v4.8.1 resolves critical dynamic library faults and m
 
 ### Fixed
 
+- **Dynamic Estimated Download Size on Quality and Sound Selection**:
+  - Fixed `UpdateEstimatedDownloadSize()` in Avalonia UI to dynamically recalculate and display the accurate download footprint whenever the user changes the video quality resolution (4K, 2K, 1080p, 720p, 480p, 360p), selects Sound / Audio Only (MP3), or changes the target codec (AV1/VP9/H.264), rather than remaining stuck on the initial inspection stream filesize.
+  - Added support for matching inspected format stream sizes and scaled bitrate estimations across single media and full playlist collections.
+
+- **YouTube Stream Extraction, Client Rotation & Connection Resiliency**:
+  - Eliminated deprecated and broken player clients (`tv_simply`, `tv_downgraded`, `tv`, `android_vr`) that triggered GVS PO token requirements and `HTTP Error 403: Forbidden` or `Only images are available for download`.
+  - Configured resilient modern client rotation strategies using `web_creator`, `mweb`, `android`, `ios`, and `web`.
+  - Prevented GoogleVideo CDN `Read timed out` failures by introducing 10MB chunking (`http_chunk_size`), increased `socket_timeout`, and automatic fragment/socket retries.
+  - Enhanced Windows JS runtime discovery (Node.js, Deno, Bun) for yt-dlp `n` challenge solving and ensured Node.js PATH registration.
+  - Handled benign `webm doesn't support embedding a thumbnail, mkv will be used` notification at debug level to prevent unnecessary warning alerts during automatic container remuxing.
+
 - **Windows Missing FFmpeg DLL Error Dialog Suppression & Static Engine Isolation**:
   - Implemented Win32 `SetErrorMode` (`SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX`) in Python (`ffmpeg_manager.py`, `downloader.py`, `universal_downloader/__init__.py`) and C# (`PlatformUtils.cs`, `DownloaderClient.cs`, `Program.cs`) to permanently suppress modal Windows error popups (`The code execution cannot proceed because avdevice-62.dll / avfilter-11.dll / avcodec-62.dll / avformat-62.dll was not found`).
   - Added binary viability pre-flight checking (`is_binary_runnable` / `IsBinaryRunnable`) running `-version` with error suppression to detect and reject broken dynamically linked binaries.

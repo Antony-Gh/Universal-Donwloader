@@ -153,11 +153,14 @@ def test_youtube_extractor_uses_valid_clients_without_missing_pot(tmp_path):
     assert "extractor_args" not in base
     assert extractor.platform_extra_options(Platform.YOUTUBE, attempt=1) == {}
 
-    # Fallback attempts must never include deprecated 'tv_embedded' or 'missing_pot'
+    # Fallback attempts must never include deprecated 'tv_embedded', 'missing_pot', or failing PO token clients
     for attempt in (2, 3, 4):
         opts = extractor.platform_extra_options(Platform.YOUTUBE, attempt=attempt)
         yt_args = opts["extractor_args"]["youtube"]
         assert "tv_embedded" not in yt_args["player_client"]
+        assert "tv_simply" not in yt_args["player_client"]
+        assert "tv" not in yt_args["player_client"]
+        assert "android_vr" not in yt_args["player_client"]
         assert "formats" not in yt_args
 
     # Authenticated config selects cookie-supporting clients on fallback
@@ -165,8 +168,9 @@ def test_youtube_extractor_uses_valid_clients_without_missing_pot(tmp_path):
     cookie_file.write_text("# Netscape HTTP Cookie File\n", encoding="utf-8")
     authed_extractor = YTDLPExtractor(AppConfig(output_dir=tmp_path, cookies_file=cookie_file))
     authed_clients = authed_extractor.platform_extra_options(Platform.YOUTUBE, attempt=2)["extractor_args"]["youtube"]["player_client"]
-    assert "tv_downgraded" in authed_clients
+    assert "web_creator" in authed_clients
     assert "tv_simply" not in authed_clients
+    assert "tv_downgraded" not in authed_clients
 
 
 def test_youtube_http_403_triggers_client_rotation_retry(monkeypatch, tmp_path):
