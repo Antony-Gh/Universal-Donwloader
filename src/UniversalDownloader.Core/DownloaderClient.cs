@@ -66,18 +66,38 @@ public class DownloaderClient
         // 2.5. Check embedded resource (for single-file all-in-one executable distribution)
         PlatformUtils.SuppressWindowsErrorDialogs();
         var localBinDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "UniversalDownloader", "bin");
-        HealLocalBinDlls(localBinDir);
-        TryExtractEmbeddedBackend(PlatformUtils.IsWindows ? "ffmpeg.exe" : "ffmpeg");
-        TryExtractEmbeddedBackend(PlatformUtils.IsWindows ? "ffprobe.exe" : "ffprobe");
-        TryExtractAllEmbeddedDlls(localBinDir);
-
         var extractedPath = TryExtractEmbeddedBackend(binaryName);
         if (extractedPath != null && File.Exists(extractedPath))
         {
             _executableOrPython = extractedPath;
             _scriptPath = null;
+            // Asynchronously prepare supporting media binaries and DLLs without blocking startup
+            Task.Run(() =>
+            {
+                try
+                {
+                    TryExtractEmbeddedBackend(PlatformUtils.IsWindows ? "ffmpeg.exe" : "ffmpeg");
+                    TryExtractEmbeddedBackend(PlatformUtils.IsWindows ? "ffprobe.exe" : "ffprobe");
+                    TryExtractAllEmbeddedDlls(localBinDir);
+                    HealLocalBinDlls(localBinDir);
+                }
+                catch { }
+            });
             return;
         }
+
+        // Asynchronously prepare binaries in background if running from source or script
+        Task.Run(() =>
+        {
+            try
+            {
+                HealLocalBinDlls(localBinDir);
+                TryExtractEmbeddedBackend(PlatformUtils.IsWindows ? "ffmpeg.exe" : "ffmpeg");
+                TryExtractEmbeddedBackend(PlatformUtils.IsWindows ? "ffprobe.exe" : "ffprobe");
+                TryExtractAllEmbeddedDlls(localBinDir);
+            }
+            catch { }
+        });
 
         // 3. Fallback to python/python3 + downloader.py
         _executableOrPython = PlatformUtils.ResolvePythonExecutable();
@@ -1566,6 +1586,12 @@ public class DownloaderClient
             Directory.CreateDirectory(cacheDir);
             var targetFile = Path.Combine(cacheDir, binaryName);
             var hashFile = targetFile + ".sha256";
+
+            // Fast path: if binary is already extracted and file length matches embedded resource, return immediately
+            if (File.Exists(targetFile) && new FileInfo(targetFile).Length == resourceStream.Length)
+            {
+                return targetFile;
+            }
 
             // Compute embedded resource SHA-256 so stale cached binaries are always refreshed
             string embeddedHash;

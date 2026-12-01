@@ -232,21 +232,30 @@ public static class PlatformUtils
         catch { }
     }
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _binaryRunnableCache = new(StringComparer.OrdinalIgnoreCase);
+    private static (string raw, string sanitized)? _cachedPathSanitization;
+    private static readonly object _pathSanitizeLock = new();
+
     /// <summary>
     /// Checks if an executable binary can run without missing DLL errors or crashes.
     /// Guarantees that no modal error dialogs appear on Windows.
+    /// Uses in-memory caching to avoid repeatedly spawning subprocesses during application lifetime.
     /// </summary>
     public static bool IsBinaryRunnable(string binaryPath, int timeoutMs = 3000)
     {
         if (string.IsNullOrWhiteSpace(binaryPath) || !File.Exists(binaryPath))
             return false;
 
+        var fullPath = Path.GetFullPath(binaryPath);
+        if (_binaryRunnableCache.TryGetValue(fullPath, out var cached))
+            return cached;
+
         SuppressWindowsErrorDialogs();
         try
         {
             var psi = new ProcessStartInfo
             {
-                FileName = binaryPath,
+                FileName = fullPath,
                 Arguments = "-version",
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
@@ -254,17 +263,25 @@ public static class PlatformUtils
                 CreateNoWindow = true
             };
             using var proc = Process.Start(psi);
-            if (proc == null) return false;
+            if (proc == null)
+            {
+                _binaryRunnableCache[fullPath] = false;
+                return false;
+            }
             if (!proc.WaitForExit(timeoutMs))
             {
                 try { proc.Kill(entireProcessTree: true); } catch { }
+                _binaryRunnableCache[fullPath] = false;
                 return false;
             }
             // Non-zero exit code (including 0xC0000135 / -1073741515 for STATUS_DLL_NOT_FOUND) indicates failure
-            return proc.ExitCode == 0;
+            bool ok = proc.ExitCode == 0;
+            _binaryRunnableCache[fullPath] = ok;
+            return ok;
         }
         catch
         {
+            _binaryRunnableCache[fullPath] = false;
             return false;
         }
     }
@@ -272,10 +289,20 @@ public static class PlatformUtils
     /// <summary>
     /// Inspects system PATH and strips directories containing broken ffmpeg/ffprobe binaries
     /// (e.g. from third-party OEM software such as Lenovo Vantage or LOQ laptop utilities).
+    /// Uses caching to ensure zero overhead on repeated invocations.
     /// </summary>
     public static string SanitizePathForMediaExecutables(string? rawPath)
     {
         if (string.IsNullOrWhiteSpace(rawPath)) return string.Empty;
+
+        lock (_pathSanitizeLock)
+        {
+            if (_cachedPathSanitization.HasValue && _cachedPathSanitization.Value.raw == rawPath)
+            {
+                return _cachedPathSanitization.Value.sanitized;
+            }
+        }
+
         SuppressWindowsErrorDialogs();
 
         var dirs = rawPath.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
@@ -319,7 +346,12 @@ public static class PlatformUtils
             }
         }
 
-        return string.Join(Path.PathSeparator, validDirs);
+        var result = string.Join(Path.PathSeparator, validDirs);
+        lock (_pathSanitizeLock)
+        {
+            _cachedPathSanitization = (rawPath, result);
+        }
+        return result;
     }
 
     /// <summary>

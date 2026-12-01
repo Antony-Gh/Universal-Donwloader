@@ -173,35 +173,44 @@ public partial class MainWindow : Window
         _client.StatusChanged += OnStatusChanged;
         _client.RawOutputReceived += OnRawOutputReceived;
 
-        Opened += async (s, e) =>
+        Opened += (s, e) =>
         {
-            await LoadHistoryAsync();
-            _ = LoadSubscriptionsAsync();
-            var policy = await UpdateChecker.CheckVersionPolicyAsync(_settings);
-            if (!policy.IsSupported)
+            // Immediate UI responsiveness: dispatch background tasks without blocking initial window rendering
+            _ = Task.Run(async () =>
             {
-                var reason = policy.IsBlockedVersion
-                    ? $"Version v{UpdateChecker.GetCurrentVersion()} has been withdrawn."
-                    : $"Version v{UpdateChecker.GetCurrentVersion()} has reached End of Life. Minimum required: v{policy.MinSupportedVersion}.";
-                UpdateBannerMessage.Text = $"CRITICAL: {reason} Please update to continue.";
-                UpdateBanner.IsVisible = true;
-                if (policy.EnforcementMode == "block")
+                var policy = await UpdateChecker.CheckVersionPolicyAsync(_settings);
+                Dispatcher.UIThread.Post(() =>
                 {
-                    _versionBlocked = true;
-                    _versionBlockedMessage = $"{reason} Download the latest release: {policy.DownloadUrl}";
-                    DownloadButton.IsEnabled = false;
-                    StartQueueButton.IsEnabled = false;
-                    GlobalStatusText.Text = reason;
-                }
-                // Still look up the newest release so the banner's update action has a target
-                _ = CheckForAppUpdatesAsync(silent: true);
-            }
-            else
-            {
-                _ = CheckForAppUpdatesAsync(silent: true);
-            }
+                    if (!policy.IsSupported)
+                    {
+                        var reason = policy.IsBlockedVersion
+                            ? $"Version v{UpdateChecker.GetCurrentVersion()} has been withdrawn."
+                            : $"Version v{UpdateChecker.GetCurrentVersion()} has reached End of Life. Minimum required: v{policy.MinSupportedVersion}.";
+                        UpdateBannerMessage.Text = $"CRITICAL: {reason} Please update to continue.";
+                        UpdateBanner.IsVisible = true;
+                        if (policy.EnforcementMode == "block")
+                        {
+                            _versionBlocked = true;
+                            _versionBlockedMessage = $"{reason} Download the latest release: {policy.DownloadUrl}";
+                            DownloadButton.IsEnabled = false;
+                            StartQueueButton.IsEnabled = false;
+                            GlobalStatusText.Text = reason;
+                        }
+                        _ = CheckForAppUpdatesAsync(silent: true);
+                    }
+                    else
+                    {
+                        _ = CheckForAppUpdatesAsync(silent: true);
+                    }
+                });
+            });
+
             _ = PlatformUtils.SendTelemetryHeartbeatAsync(_settings);
-            await CheckClipboardForMediaUrlAsync();
+
+            // Lazy load history and subscriptions in background so UI thread never stutters
+            Dispatcher.UIThread.Post(() => _ = LoadHistoryAsync(), DispatcherPriority.Background);
+            Dispatcher.UIThread.Post(() => _ = LoadSubscriptionsAsync(), DispatcherPriority.Background);
+            Dispatcher.UIThread.Post(async () => await CheckClipboardForMediaUrlAsync(), DispatcherPriority.Background);
 
             if (PlatformUtils.IsWindows)
             {
