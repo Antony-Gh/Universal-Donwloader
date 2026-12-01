@@ -52,6 +52,7 @@ data class MainUiState(
     val isConvertingLocal: Boolean = false,
     val isInspectingStreams: Boolean = false,
     val isDownloadingProfilePic: Boolean = false,
+    val isDownloadingCoverImage: Boolean = false,
     val streams: List<StreamFormat> = emptyList(),
     val streamsHeader: String = "Enter or paste a media URL to inspect available streams.",
     val isDownloading: Boolean = false,
@@ -93,6 +94,7 @@ data class MainUiState(
             isFetchingMetadata ||
             isInspectingStreams ||
             isDownloadingProfilePic ||
+            isDownloadingCoverImage ||
             isDownloading ||
             isQueueRunning ||
             isLoadingHistory ||
@@ -1140,11 +1142,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     globalStatus = "Downloading ${format.resolutionFormatted} image...",
                 )
             }
+            val isCover = format.formatNote?.contains("Cover", ignoreCase = true) == true ||
+                format.formatNote?.contains("Banner", ignoreCase = true) == true
             val result = repo.downloadDirectImage(
                 imageUrl = imageUrl,
                 sourceProfileUrl = sourceUrl,
                 cookiesFilePath = _uiState.value.options.cookiesFilePath,
                 enhanceHd = format.formatId.startsWith("img_hd_", ignoreCase = true),
+                isCover = isCover,
                 onLog = { line -> appendLog(line) },
             )
             result.fold(
@@ -1223,6 +1228,57 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         it.copy(
                             isDownloadingProfilePic = false,
                             globalStatus = "Profile pic failed: $msg",
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun downloadCoverImage() {
+        val rawInput = _uiState.value.urlInput.trim()
+        if (rawInput.isBlank() || _uiState.value.isDownloadingCoverImage) return
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isDownloadingCoverImage = true,
+                    globalStatus = "Resolving & downloading cover image...",
+                )
+            }
+
+            val result = repo.downloadCoverImage(
+                profileInput = rawInput,
+                cookiesFilePath = _uiState.value.options.cookiesFilePath,
+                onLog = { line -> appendLog(line) },
+            )
+
+            result.fold(
+                onSuccess = { savedFile ->
+                    val platform = repo.detectPlatformLabel(rawInput)
+                    withContext(Dispatchers.IO) {
+                        historyStore.record(
+                            url = rawInput,
+                            title = "Cover Image: ${savedFile.name}",
+                            platform = platform,
+                            filePath = savedFile.absolutePath,
+                        )
+                    }
+                    loadHistory()
+                    _uiState.update {
+                        it.copy(
+                            isDownloadingCoverImage = false,
+                            globalStatus = "Saved cover image: ${savedFile.name}",
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    val msg = err.message ?: "Cover image download failed"
+                    appendLog("[Error] $msg")
+                    _uiState.update {
+                        it.copy(
+                            isDownloadingCoverImage = false,
+                            globalStatus = "Cover image failed: $msg",
                         )
                     }
                 },

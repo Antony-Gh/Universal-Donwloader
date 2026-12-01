@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Layers
@@ -2189,7 +2190,7 @@ private fun DownloadTab(
                         viewModel.startDownload()
                     }
                 },
-                enabled = state.urlInput.isNotBlank() && state.engineStatus == EngineStatus.READY && !state.isDownloading && !state.isDownloadingProfilePic && !state.isQueueRunning,
+                enabled = state.urlInput.isNotBlank() && state.engineStatus == EngineStatus.READY && !state.isDownloading && !state.isDownloadingProfilePic && !state.isDownloadingCoverImage && !state.isQueueRunning,
                 modifier = Modifier
                     .weight(1f)
                     .height(50.dp),
@@ -2215,29 +2216,6 @@ private fun DownloadTab(
                 }
             }
 
-            if (!isProfileMode) {
-                OutlinedButton(
-                    onClick = { viewModel.downloadProfilePicture() },
-                    enabled = state.urlInput.isNotBlank() && !state.isDownloadingProfilePic,
-                    modifier = Modifier.height(50.dp),
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                    border = BorderStroke(1.dp, BorderSubtle),
-                ) {
-                    if (state.isDownloadingProfilePic) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = AccentSky,
-                        )
-                    } else {
-                        Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(16.dp), tint = AccentSky)
-                    }
-                    Spacer(Modifier.width(4.dp))
-                    Text(strings.profilePic, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = TextPrimary)
-                }
-            }
-
             OutlinedButton(
                 onClick = { viewModel.addToQueue() },
                 enabled = state.urlInput.isNotBlank(),
@@ -2258,6 +2236,70 @@ private fun DownloadTab(
                 ) {
                     Text(strings.stop, fontWeight = FontWeight.Bold, color = Color.White)
                 }
+            }
+        }
+
+        // Quick Profile Picture & Cover Image Action Row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (!isProfileMode) {
+                OutlinedButton(
+                    onClick = { viewModel.downloadProfilePicture() },
+                    enabled = state.urlInput.isNotBlank() && !state.isDownloadingProfilePic && !state.isDownloadingCoverImage,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(42.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                    border = BorderStroke(1.dp, BorderSubtle),
+                ) {
+                    if (state.isDownloadingProfilePic) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(15.dp),
+                            strokeWidth = 2.dp,
+                            color = AccentSky,
+                        )
+                    } else {
+                        Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(16.dp), tint = AccentSky)
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        if (state.isDownloadingProfilePic) strings.downloadingPic else strings.profilePic,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                        color = TextPrimary,
+                    )
+                }
+            }
+
+            OutlinedButton(
+                onClick = { viewModel.downloadCoverImage() },
+                enabled = state.urlInput.isNotBlank() && !state.isDownloadingCoverImage && !state.isDownloadingProfilePic,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(42.dp),
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp),
+                border = BorderStroke(1.dp, BorderSubtle),
+            ) {
+                if (state.isDownloadingCoverImage) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(15.dp),
+                        strokeWidth = 2.dp,
+                        color = SuccessGreen,
+                    )
+                } else {
+                    Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(16.dp), tint = SuccessGreen)
+                }
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    if (state.isDownloadingCoverImage) strings.downloadingCover else strings.coverImage,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                    color = TextPrimary,
+                )
             }
         }
 
@@ -2793,6 +2835,14 @@ private fun HistoryTab(
 
 @Composable
 private fun HistoryRowCard(item: HistoryEntry, context: Context) {
+    val isImageFile = remember(item.filePath) {
+        val lower = item.filePath.lowercase()
+        lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png") || lower.endsWith(".webp") || lower.endsWith(".gif")
+    }
+    val localImageFile = remember(item.filePath, isImageFile) {
+        if (isImageFile && item.filePath.isNotBlank()) File(item.filePath).takeIf { it.exists() } else null
+    }
+
     Card(
         colors = CardDefaults.cardColors(containerColor = SurfaceCard),
         shape = RoundedCornerShape(10.dp),
@@ -2802,8 +2852,20 @@ private fun HistoryRowCard(item: HistoryEntry, context: Context) {
                 .fillMaxWidth()
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (localImageFile != null) {
+                SubcomposeAsyncImage(
+                    model = localImageFile,
+                    contentDescription = item.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .border(1.dp, BorderSubtle, RoundedCornerShape(8.dp)),
+                )
+            }
+
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     text = item.title,
@@ -2821,7 +2883,11 @@ private fun HistoryRowCard(item: HistoryEntry, context: Context) {
             }
 
             IconButton(onClick = { openMediaFile(context, item.filePath) }) {
-                Icon(Icons.Default.PlayArrow, contentDescription = LocalAppStrings.current.open, tint = AccentBlue)
+                Icon(
+                    if (isImageFile) Icons.Default.Image else Icons.Default.PlayArrow,
+                    contentDescription = LocalAppStrings.current.open,
+                    tint = if (isImageFile) SuccessGreen else AccentBlue,
+                )
             }
             IconButton(onClick = { shareMediaFile(context, item.filePath) }) {
                 Icon(Icons.Default.Share, contentDescription = LocalAppStrings.current.share, tint = TextSecondary)

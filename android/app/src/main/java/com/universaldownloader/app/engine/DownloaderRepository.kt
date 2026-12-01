@@ -203,6 +203,7 @@ class DownloaderRepository(private val appContext: Context) {
             host.contains("twitch") -> "TWITCH"
             host.contains("pinterest") || host.contains("pin.it") -> "PINTEREST"
             host.contains("threads") -> "THREADS"
+            host.contains("snapchat") -> "SNAPCHAT"
             else -> "MEDIA"
         }
     }
@@ -214,7 +215,7 @@ class DownloaderRepository(private val appContext: Context) {
             val parts = trimmed.split(':', limit = 2)
             val platform = parts[0].trim().lowercase(Locale.US)
             val identifier = parts[1].trim()
-            if (platform in setOf("instagram", "facebook", "tiktok", "twitter", "x", "threads", "bluesky", "bsky", "reddit", "youtube") && identifier.isNotBlank()) {
+            if (platform in setOf("instagram", "facebook", "fb", "tiktok", "twitter", "x", "threads", "bluesky", "bsky", "reddit", "youtube", "snapchat", "snap") && identifier.isNotBlank()) {
                 return true
             }
         }
@@ -239,7 +240,7 @@ class DownloaderRepository(private val appContext: Context) {
             val parts = trimmed.split(':', limit = 2)
             val platform = parts[0].trim().lowercase(Locale.US)
             val identifier = parts[1].trim()
-            if (platform in setOf("instagram", "facebook", "tiktok", "twitter", "x", "threads", "bluesky", "bsky", "reddit") && identifier.isNotBlank()) {
+            if (platform in setOf("instagram", "facebook", "fb", "tiktok", "twitter", "x", "threads", "bluesky", "bsky", "reddit", "snapchat", "snap") && identifier.isNotBlank()) {
                 return true
             }
         }
@@ -266,6 +267,7 @@ class DownloaderRepository(private val appContext: Context) {
             host.contains("tiktok.com") -> segments.size == 1 && segments[0].startsWith("@") && !path.contains("/video/") && !path.contains("/photo/")
             host.contains("bsky.app") -> path.contains("/profile/")
             host.contains("reddit.com") -> path.contains("/user/") || path.contains("/u/")
+            host.contains("snapchat.com") -> path.contains("/add/") || path.startsWith("/@") || (segments.size == 1 && segments[0] !in setOf("spotlight", "p", "lens", "discover", "stories"))
             else -> false
         }
     }
@@ -979,6 +981,7 @@ class DownloaderRepository(private val appContext: Context) {
                     "twitch" -> "https://www.twitch.tv/$user"
                     "soundcloud" -> "https://soundcloud.com/$user"
                     "bluesky", "bsky" -> "https://bsky.app/profile/$user"
+                    "snapchat", "snap" -> "https://www.snapchat.com/add/$user"
                     else -> "https://$prefix.com/$user/"
                 }
             }
@@ -1178,8 +1181,14 @@ class DownloaderRepository(private val appContext: Context) {
             Triple(Regex(""""(?:icon_img|snoovatar_img)"\s*:\s*"(https?:[^"]+)"""", RegexOption.IGNORE_CASE), "Profile Picture", false),
             Triple(Regex(""""cover_photo"\s*:\s*\{[^\r\n]{0,600}?"uri"\s*:\s*"(https?:[^"]+)"""", RegexOption.IGNORE_CASE), "Cover Photo", true),
             Triple(Regex(""""coverPhoto"\s*:\s*\{[^\r\n]{0,600}?"uri"\s*:\s*"(https?:[^"]+)"""", RegexOption.IGNORE_CASE), "Cover Photo", true),
+            Triple(Regex(""""cover"\s*:\s*\{[^\r\n]{0,600}?"(?:source|uri)"\s*:\s*"(https?:[^"]+)"""", RegexOption.IGNORE_CASE), "Cover Photo", true),
+            Triple(Regex("""<img[^>]+data-imgperflogname=["']profileCoverPhoto["'][^>]+src=["'](https?://[^"']+)["']""", RegexOption.IGNORE_CASE), "Cover Photo", true),
+            Triple(Regex("""<img[^>]+src=["'](https?://[^"']+)["'][^>]+data-imgperflogname=["']profileCoverPhoto["']""", RegexOption.IGNORE_CASE), "Cover Photo", true),
             Triple(Regex(""""profile_banner_url"\s*:\s*"(https?:[^"]+)"""", RegexOption.IGNORE_CASE), "Cover Banner", true),
             Triple(Regex(""""banner_img"\s*:\s*"(https?:[^"]+)"""", RegexOption.IGNORE_CASE), "Cover Banner", true),
+            // Snapchat public profile / Next.js SSR cover & avatar URLs
+            Triple(Regex(""""(?:heroImageUrl|squareHeroImageUrl|backgroundImageUrl|coverImageUrl)"\s*:\s*"(https?:[^"]+)"""", RegexOption.IGNORE_CASE), "Cover Photo", true),
+            Triple(Regex(""""(?:profilePictureUrl|bitmoji3dAvatarImageUrl|avatarImageUrl)"\s*:\s*"(https?:[^"]+)"""", RegexOption.IGNORE_CASE), "Profile Picture", false),
         )
         for ((regex, label, isCover) in ownerPatterns) {
             regex.findAll(htmlText).forEach { addCandidate(it.groupValues[1], label, isCover) }
@@ -1411,13 +1420,15 @@ class DownloaderRepository(private val appContext: Context) {
         sourceProfileUrl: String?,
         cookiesFilePath: String? = null,
         enhanceHd: Boolean = false,
+        isCover: Boolean = false,
         onLog: (String) -> Unit,
     ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
-            val outDir = File(getOutputDirectory(audioOnly = false), "profile_pictures").apply { mkdirs() }
-            val safeName = (sourceProfileUrl?.let { runCatching { URI(it).path.trim('/').split('/').lastOrNull()?.trimStart('@') }.getOrNull() } ?: "profile")
+            val subfolder = if (isCover) "cover_images" else "profile_pictures"
+            val outDir = File(getOutputDirectory(audioOnly = false), subfolder).apply { mkdirs() }
+            val safeName = (sourceProfileUrl?.let { runCatching { URI(it).path.trim('/').split('/').lastOrNull()?.trimStart('@') }.getOrNull() } ?: if (isCover) "cover" else "profile")
                 .replace(Regex("[^A-Za-z0-9._-]"), "_")
-                .ifBlank { "profile" }
+                .ifBlank { if (isCover) "cover" else "profile" }
             val imgHost = runCatching { URI(imageUrl).host.orEmpty() }.getOrDefault("")
             var ext = URI(imageUrl).path.substringAfterLast('.', "").lowercase(Locale.US)
                 .takeIf { it in setOf("jpg", "jpeg", "png", "webp", "gif") } ?: "jpg"
@@ -1442,12 +1453,12 @@ class DownloaderRepository(private val appContext: Context) {
                 conn.disconnect()
             }
 
-            var suffix = ""
+            var suffix = if (isCover) "_cover" else ""
             if (enhanceHd) {
                 enhanceImageBytesToHd(rawBytes)?.let { (hdBytes, hdExt) ->
                     rawBytes = hdBytes
                     ext = hdExt
-                    suffix = "_HD"
+                    suffix = "${suffix}_HD"
                 }
             }
 
@@ -1488,8 +1499,39 @@ class DownloaderRepository(private val appContext: Context) {
                 )
             }
 
-            val best = verified.first()
-            downloadDirectImage(best.url, profileUrl, cookiesFilePath, enhanceHd = best.enhanceHd, onLog = onLog).getOrThrow()
+            val best = verified.firstOrNull { !it.isCover } ?: verified.first()
+            downloadDirectImage(best.url, profileUrl, cookiesFilePath, enhanceHd = best.enhanceHd, isCover = false, onLog = onLog).getOrThrow()
+        }
+    }
+
+    /**
+     * Download a public or cookie-authorized cover/banner image into Downloads/UniversalDownloader/cover_images/.
+     */
+    suspend fun downloadCoverImage(
+        profileInput: String,
+        cookiesFilePath: String? = null,
+        onLog: (String) -> Unit,
+    ): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            val profileUrl = resolveProfileUrl(profileInput)
+            val hasCookies = !cookiesFilePath.isNullOrBlank() && File(cookiesFilePath).exists()
+            onLog(
+                if (hasCookies) "[Cover] Resolving verified cover images using configured cookies: $profileUrl"
+                else "[Cover] Resolving verified public cover images: $profileUrl"
+            )
+
+            val verified = inspectProfilePictures(profileUrl, cookiesFilePath)
+            val bestCover = verified.firstOrNull { it.isCover }
+                ?: verified.firstOrNull { it.width != null && it.height != null && it.height > 0 && (it.width.toDouble() / it.height) >= 1.35 }
+                ?: throw RuntimeException(
+                    if (hasCookies) {
+                        "No cover or banner image was found for this profile with your current session cookies."
+                    } else {
+                        "No publicly exposed cover or banner image was found for this profile. Try signing in via Web Login or importing cookies.txt."
+                    }
+                )
+
+            downloadDirectImage(bestCover.url, profileUrl, cookiesFilePath, enhanceHd = bestCover.enhanceHd, isCover = true, onLog = onLog).getOrThrow()
         }
     }
 
