@@ -65,7 +65,7 @@ jobs:
         run: |
           dotnet publish src/UniversalDownloader.Avalonia/UniversalDownloader.Avalonia.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o build_out/windows
 
-      - name: Package Windows Artifacts
+      - name: Package Windows Artifacts (.7z Ultra LZMA2)
         shell: pwsh
         run: |
           if (Test-Path build_out/windows/UniversalDownloader.exe) {
@@ -73,12 +73,16 @@ jobs:
           } elseif (Test-Path build_out/windows/UniversalDownloader.Avalonia.exe) {
             Copy-Item build_out/windows/UniversalDownloader.Avalonia.exe UniversalDownloader.exe
           }
+          New-Item -ItemType Directory -Force -Path dist_win_portable | Out-Null
+          Copy-Item UniversalDownloader.exe dist_win_portable/UniversalDownloader.exe
+          if (Test-Path README.md) { Copy-Item README.md dist_win_portable/README.md }
+          7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on UniversalDownloader-windows-x64.7z .\dist_win_portable\*
 
-      - name: Upload Windows Standalone Executable
+      - name: Upload Windows Standalone Archive
         uses: actions/upload-artifact@v4
         with:
           name: UniversalDownloader-windows-single
-          path: UniversalDownloader.exe
+          path: UniversalDownloader-windows-x64.7z
 
       - name: Install WiX Toolset v5
         shell: pwsh
@@ -86,16 +90,17 @@ jobs:
           dotnet tool install --global wix --version 5.0.2
           wix extension add -g WixToolset.UI.wixext/5.0.2
 
-      - name: Build Windows MSI Installer
+      - name: Build Windows MSI Installer (.7z Ultra LZMA2)
         shell: pwsh
         run: |
           python installer/windows/build_msi.py --exe UniversalDownloader.exe --out UniversalDownloader-Setup-x64.msi
+          7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on UniversalDownloader-windows-setup-x64.7z UniversalDownloader-Setup-x64.msi
 
-      - name: Upload Windows MSI Installer
+      - name: Upload Windows MSI Archive
         uses: actions/upload-artifact@v4
         with:
           name: UniversalDownloader-windows-msi
-          path: UniversalDownloader-Setup-x64.msi
+          path: UniversalDownloader-windows-setup-x64.7z
 
   build-linux:
     name: Build Linux x64
@@ -117,7 +122,7 @@ jobs:
       - name: Install system tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          sudo apt-get install -y ffmpeg p7zip-full
 
       - name: Install Python dependencies
         run: |
@@ -148,13 +153,13 @@ jobs:
           [ -d assets ] && cp -r assets dist_package/UniversalDownloader-linux-x64/ 2>/dev/null || true
           chmod +x dist_package/UniversalDownloader-linux-x64/* 2>/dev/null || true
 
-          tar -czvf UniversalDownloader-linux-x64.tar.gz -C dist_package/UniversalDownloader-linux-x64 .
+          7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on UniversalDownloader-linux-x64.7z ./dist_package/UniversalDownloader-linux-x64/*
 
       - name: Upload Linux Artifact
         uses: actions/upload-artifact@v4
         with:
           name: UniversalDownloader-linux-x64
-          path: UniversalDownloader-linux-x64.tar.gz
+          path: UniversalDownloader-linux-x64.7z
 
   build-macos:
     name: Build macOS (ARM64 & x64)
@@ -175,7 +180,7 @@ jobs:
 
       - name: Install system tools
         run: |
-          brew install ffmpeg || true
+          brew install ffmpeg p7zip || true
 
       - name: Install Python dependencies
         run: |
@@ -209,7 +214,7 @@ jobs:
           [ -f dist/downloader ] && cp dist/downloader dist_package/arm64/ || true
           [ -f README.md ] && cp README.md dist_package/arm64/ || true
           chmod +x dist_package/arm64/* 2>/dev/null || true
-          tar -czvf UniversalDownloader-macos-arm64.tar.gz -C dist_package/arm64 .
+          (cd dist_package/arm64 && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on ../../UniversalDownloader-macos-arm64.7z .)
 
           # x64 package
           if [ -f build_out/macos-x64/UniversalDownloader ]; then
@@ -221,19 +226,19 @@ jobs:
           [ -f dist/downloader ] && cp dist/downloader dist_package/x64/ || true
           [ -f README.md ] && cp README.md dist_package/x64/ || true
           chmod +x dist_package/x64/* 2>/dev/null || true
-          tar -czvf UniversalDownloader-macos-x64.tar.gz -C dist_package/x64 .
+          (cd dist_package/x64 && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on ../../UniversalDownloader-macos-x64.7z .)
 
       - name: Upload macOS ARM64 Artifact
         uses: actions/upload-artifact@v4
         with:
           name: UniversalDownloader-macos-arm64
-          path: UniversalDownloader-macos-arm64.tar.gz
+          path: UniversalDownloader-macos-arm64.7z
 
       - name: Upload macOS x64 Artifact
         uses: actions/upload-artifact@v4
         with:
           name: UniversalDownloader-macos-x64
-          path: UniversalDownloader-macos-x64.tar.gz
+          path: UniversalDownloader-macos-x64.7z
 
   build-android:
     name: Build Android APK (ARM64 & Universal)
@@ -273,23 +278,26 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: gradle assembleRelease --no-daemon
 
-      - name: Stage Android APKs
+      - name: Stage & Compress Android APKs (.7z Ultra LZMA2)
         run: |
+          sudo apt-get update && sudo apt-get install -y p7zip-full
           mkdir -p android_out
           cp android/app/build/outputs/apk/release/*arm64-v8a*.apk android_out/UniversalDownloader-android-arm64.apk
           cp android/app/build/outputs/apk/release/*universal*.apk android_out/UniversalDownloader-android-universal.apk
+          (cd android_out && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on UniversalDownloader-android-arm64.7z UniversalDownloader-android-arm64.apk)
+          (cd android_out && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on UniversalDownloader-android-universal.7z UniversalDownloader-android-universal.apk)
 
-      - name: Upload Android ARM64 APK
+      - name: Upload Android ARM64 Archive
         uses: actions/upload-artifact@v4
         with:
           name: UniversalDownloader-android-arm64
-          path: android_out/UniversalDownloader-android-arm64.apk
+          path: android_out/UniversalDownloader-android-arm64.7z
 
-      - name: Upload Android Universal APK
+      - name: Upload Android Universal Archive
         uses: actions/upload-artifact@v4
         with:
           name: UniversalDownloader-android-universal
-          path: android_out/UniversalDownloader-android-universal.apk
+          path: android_out/UniversalDownloader-android-universal.7z
 
   publish-release:
     name: Publish GitHub Release
@@ -329,13 +337,13 @@ jobs:
           prerelease: false
           generate_release_notes: true
           files: |
-            release_assets/UniversalDownloader.exe
-            release_assets/UniversalDownloader-Setup-x64.msi
-            release_assets/UniversalDownloader-linux-x64.tar.gz
-            release_assets/UniversalDownloader-macos-arm64.tar.gz
-            release_assets/UniversalDownloader-macos-x64.tar.gz
-            release_assets/UniversalDownloader-android-arm64.apk
-            release_assets/UniversalDownloader-android-universal.apk
+            release_assets/UniversalDownloader-windows-x64.7z
+            release_assets/UniversalDownloader-windows-setup-x64.7z
+            release_assets/UniversalDownloader-linux-x64.7z
+            release_assets/UniversalDownloader-macos-arm64.7z
+            release_assets/UniversalDownloader-macos-x64.7z
+            release_assets/UniversalDownloader-android-arm64.7z
+            release_assets/UniversalDownloader-android-universal.7z
             release_assets/SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

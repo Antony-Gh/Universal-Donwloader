@@ -7,11 +7,15 @@ Compiles:
   - C# Avalonia Frontend: Self-contained single-file binaries for Windows (x64), Linux (x64), and macOS (x64 & ARM64)
   - C# WPF Frontend: Native Windows application
 
-Packages:
-  - UniversalDownloader-<version>-windows-x64.zip
-  - UniversalDownloader-<version>-linux-x64.tar.gz
-  - UniversalDownloader-<version>-macos-x64.tar.gz
-  - UniversalDownloader-<version>-macos-arm64.tar.gz
+Packages (Ultra LZMA2 .7z Compression):
+  - UniversalDownloader-v<version>-windows-x64.7z
+  - UniversalDownloader-v<version>-windows-setup-x64.7z
+  - UniversalDownloader-v<version>-linux-x64.7z
+  - UniversalDownloader-v<version>-macos-x64.7z
+  - UniversalDownloader-v<version>-macos-arm64.7z
+  - UniversalDownloader-v<version>-android-arm64.7z
+  - UniversalDownloader-v<version>-android-universal.7z
+  - UniversalDownloader-v<version>-browser-extension.7z
   - SHA256SUMS.txt
 
 Publishes:
@@ -355,8 +359,8 @@ exec "$DIR/UniversalDownloader.Avalonia" "$@"
     dest_path.write_text(script_content, encoding="utf-8")
 
 
-def package_windows_release(version: str) -> List[Path]:
-    """Create single-file Windows executable and clean distribution zip."""
+def package_windows_release(version: str, include_raw: bool = False) -> List[Path]:
+    """Create Windows ultra-compressed .7z distribution packages and optional raw binaries."""
     print_step("Packaging Windows x64 Standalone Executable")
     RELEASES_DIR.mkdir(parents=True, exist_ok=True)
     BUILD_TMP_DIR.mkdir(parents=True, exist_ok=True)
@@ -412,14 +416,6 @@ def package_windows_release(version: str) -> List[Path]:
         build_out_exe = ROOT_DIR / "build_out" / "win-x64" / "UniversalDownloader.exe"
 
         try:
-            shutil.copy2(candidate_exe, direct_exe)
-            print_success(f"Generated Standalone Windows Executable: {direct_exe.name} ({direct_exe.stat().st_size / 1024 / 1024:.1f} MB)")
-            results.append(direct_exe)
-        except Exception as copy_err:
-            print_warning(f"Could not copy to {direct_exe.name} (may be in use): {copy_err}")
-            results.append(candidate_exe)
-
-        try:
             shutil.copy2(candidate_exe, root_exe)
             print_success(f"Synchronized root repository executable: {root_exe.name}")
         except Exception as copy_err:
@@ -431,37 +427,45 @@ def package_windows_release(version: str) -> List[Path]:
         except Exception:
             pass
 
-        # 2. Also package clean zip containing only UniversalDownloader.exe and documentation
+        if include_raw:
+            try:
+                shutil.copy2(candidate_exe, direct_exe)
+                print_success(f"Generated Standalone Windows Executable: {direct_exe.name} ({direct_exe.stat().st_size / 1024 / 1024:.1f} MB)")
+                results.append(direct_exe)
+            except Exception as copy_err:
+                print_warning(f"Could not copy to {direct_exe.name} (may be in use): {copy_err}")
+                results.append(candidate_exe)
+
+        # 2. Package ultra-compressed .7z containing UniversalDownloader.exe and documentation
         pkg_name = f"UniversalDownloader-v{version}-windows-x64"
         staging = BUILD_TMP_DIR / pkg_name
+        if staging.exists():
+            shutil.rmtree(staging, ignore_errors=True)
         staging.mkdir(parents=True, exist_ok=True)
         shutil.copy2(candidate_exe, staging / "UniversalDownloader.exe")
         if (ROOT_DIR / "README.md").exists():
             shutil.copy2(ROOT_DIR / "README.md", staging / "README.md")
 
-        zip_path = RELEASES_DIR / f"{pkg_name}.zip"
-        with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
-            for root, _, files in os.walk(staging):
-                for file in files:
-                    full_path = Path(root) / file
-                    arcname = full_path.relative_to(staging)
-                    zf.write(full_path, arcname)
-
-        print_success(f"Created {zip_path.name} ({zip_path.stat().st_size / 1024 / 1024:.1f} MB)")
-        results.append(zip_path)
+        archive_7z = RELEASES_DIR / f"{pkg_name}.7z"
+        compress_to_7z(staging, archive_7z, preserve_root_dir=False)
+        results.append(archive_7z)
 
         # 3. Build Windows MSI Installer via WiX v5 (if on Windows and WiX is installed)
         msi_script = ROOT_DIR / "installer" / "windows" / "build_msi.py"
         if sys.platform.startswith("win") and msi_script.exists():
             print_step("Building Windows x64 MSI Setup Installer (WiX v5)")
-            msi_out = RELEASES_DIR / "UniversalDownloader-Setup-x64.msi"
+            msi_out = (RELEASES_DIR if include_raw else BUILD_TMP_DIR) / "UniversalDownloader-Setup-x64.msi"
             proc = run_command(
                 [sys.executable, str(msi_script), "--exe", str(candidate_exe), "--out", str(msi_out), "--version", version],
                 check=False,
             )
             if proc.returncode == 0 and msi_out.exists():
-                print_success(f"Created Windows MSI Installer: {msi_out.name} ({msi_out.stat().st_size / 1024 / 1024:.1f} MB)")
-                results.append(msi_out)
+                print_success(f"Built Windows MSI Installer: {msi_out.name} ({msi_out.stat().st_size / 1024 / 1024:.1f} MB)")
+                msi_7z = RELEASES_DIR / f"UniversalDownloader-v{version}-windows-setup-x64.7z"
+                compress_to_7z(msi_out, msi_7z, preserve_root_dir=False)
+                results.append(msi_7z)
+                if include_raw:
+                    results.append(msi_out)
             else:
                 print_warning("Windows MSI build skipped or failed (install WiX v5 via 'dotnet tool install -g wix').")
     else:
@@ -470,8 +474,8 @@ def package_windows_release(version: str) -> List[Path]:
     return results
 
 
-def package_tar_release(platform_name: str, rid: str, version: str) -> List[Path]:
-    """Create Linux or macOS GUI distribution package and standalone binary."""
+def package_tar_release(platform_name: str, rid: str, version: str, include_raw: bool = False) -> List[Path]:
+    """Create Linux or macOS GUI distribution .7z package (ultra LZMA2) and optional standalone binary."""
     print_step(f"Packaging {platform_name} ({rid}) GUI Distribution")
     RELEASES_DIR.mkdir(parents=True, exist_ok=True)
     BUILD_TMP_DIR.mkdir(parents=True, exist_ok=True)
@@ -513,8 +517,8 @@ def package_tar_release(platform_name: str, rid: str, version: str) -> List[Path
         for item in (candidate_bin.parent).glob("*.dylib"):
             shutil.copy2(item, staging / item.name)
 
-        # Standalone binary for Linux
-        if "linux" in rid:
+        # Standalone binary for Linux (only when --include-raw is requested)
+        if include_raw and "linux" in rid:
             direct_bin = RELEASES_DIR / "UniversalDownloader-linux-x64"
             try:
                 shutil.copy2(candidate_bin, direct_bin)
@@ -535,14 +539,11 @@ def package_tar_release(platform_name: str, rid: str, version: str) -> List[Path
     if (ROOT_DIR / "assets").exists():
         shutil.copytree(ROOT_DIR / "assets", staging / "assets", dirs_exist_ok=True)
 
-    # Create tar.gz if files are present in staging
+    # Create ultra-compressed .7z archive if files are present in staging
     if any(staging.iterdir()):
-        tar_path = RELEASES_DIR / f"{pkg_name}.tar.gz"
-        with tarfile.open(tar_path, "w:gz") as tar:
-            tar.add(staging, arcname=pkg_name)
-
-        print_success(f"Created {tar_path.name} ({tar_path.stat().st_size / 1024 / 1024:.1f} MB)")
-        results.append(tar_path)
+        archive_7z = RELEASES_DIR / f"{pkg_name}.7z"
+        compress_to_7z(staging, archive_7z, preserve_root_dir=True)
+        results.append(archive_7z)
     else:
         print_warning(f"No binaries found to package for {platform_name} ({rid}).")
 
@@ -583,8 +584,8 @@ def detect_android_sdk() -> Optional[Path]:
     return None
 
 
-def build_and_package_android_release(version: str) -> List[Path]:
-    """Compile Android APKs (ARM64 & Universal) via Gradle if SDK is available and stage them into releases/."""
+def build_and_package_android_release(version: str, include_raw: bool = False) -> List[Path]:
+    """Compile Android APKs (ARM64 & Universal) via Gradle if SDK is available and compress to .7z in releases/."""
     print_step("Building & Packaging Android APKs (ARM64 & Universal)")
     RELEASES_DIR.mkdir(parents=True, exist_ok=True)
     android_dir = ROOT_DIR / "android"
@@ -637,22 +638,28 @@ def build_and_package_android_release(version: str) -> List[Path]:
         univ_candidates = sorted(apk_dir.glob("*universal*.apk"))
 
         if arm64_candidates:
-            dest_arm64 = RELEASES_DIR / "UniversalDownloader-android-arm64.apk"
-            shutil.copy2(arm64_candidates[0], dest_arm64)
-            print_success(f"Staged {dest_arm64.name} ({dest_arm64.stat().st_size / 1024 / 1024:.1f} MB)")
-            results.append(dest_arm64)
+            stage_arm64 = (RELEASES_DIR if include_raw else BUILD_TMP_DIR) / "UniversalDownloader-android-arm64.apk"
+            shutil.copy2(arm64_candidates[0], stage_arm64)
+            arm64_7z = RELEASES_DIR / f"UniversalDownloader-v{version}-android-arm64.7z"
+            compress_to_7z(stage_arm64, arm64_7z, preserve_root_dir=False)
+            results.append(arm64_7z)
+            if include_raw:
+                results.append(stage_arm64)
 
         if univ_candidates:
-            dest_univ = RELEASES_DIR / "UniversalDownloader-android-universal.apk"
-            shutil.copy2(univ_candidates[0], dest_univ)
-            print_success(f"Staged {dest_univ.name} ({dest_univ.stat().st_size / 1024 / 1024:.1f} MB)")
-            results.append(dest_univ)
+            stage_univ = (RELEASES_DIR if include_raw else BUILD_TMP_DIR) / "UniversalDownloader-android-universal.apk"
+            shutil.copy2(univ_candidates[0], stage_univ)
+            univ_7z = RELEASES_DIR / f"UniversalDownloader-v{version}-android-universal.7z"
+            compress_to_7z(stage_univ, univ_7z, preserve_root_dir=False)
+            results.append(univ_7z)
+            if include_raw:
+                results.append(stage_univ)
 
     return results
 
 
 def package_browser_extension(version: str) -> Optional[Path]:
-    """Package the Manifest V3 browser companion extension into a zip archive for GitHub Releases."""
+    """Package the Manifest V3 browser companion extension into a .7z archive for GitHub Releases."""
     print_step(f"Packaging Browser Companion Extension (Manifest V3) for v{version}")
     ext_dir = ROOT_DIR / "browser" / "extension"
     if not ext_dir.exists():
@@ -672,16 +679,9 @@ def package_browser_extension(version: str) -> Optional[Path]:
             print_warning(f"Failed to sync manifest.json version: {exc}")
 
     RELEASES_DIR.mkdir(parents=True, exist_ok=True)
-    zip_path = RELEASES_DIR / f"UniversalDownloader-v{version}-browser-extension.zip"
-    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
-        for root, _, files in os.walk(ext_dir):
-            for file in files:
-                file_path = Path(root) / file
-                arcname = file_path.relative_to(ext_dir)
-                zf.write(file_path, arcname)
-
-    print_success(f"Generated Browser Extension Package: {zip_path.name} ({zip_path.stat().st_size / 1024:.1f} KB)")
-    return zip_path
+    archive_7z = RELEASES_DIR / f"UniversalDownloader-v{version}-browser-extension.7z"
+    compress_to_7z(ext_dir, archive_7z, preserve_root_dir=False)
+    return archive_7z
 
 
 def generate_checksums(archives: List[Path]) -> Path:
@@ -708,6 +708,117 @@ def _format_size(path: Path) -> str:
     if size >= 1024:
         return f"{size / 1024:.1f} KB"
     return f"{size} B"
+
+
+def _compute_source_size(source: Path) -> int:
+    if source.is_file():
+        return source.stat().st_size
+    total = 0
+    for root, _, files in os.walk(source):
+        for fname in files:
+            fpath = Path(root) / fname
+            try:
+                total += fpath.stat().st_size
+            except OSError:
+                pass
+    return total
+
+
+def find_7zip_binary() -> Optional[str]:
+    """Locate the native 7-Zip CLI executable for maximum LZMA2 ultra compression."""
+    for exe_name in ("7z", "7zz", "7za"):
+        found = shutil.which(exe_name)
+        if found:
+            return found
+
+    if sys.platform.startswith("win"):
+        for candidate in (
+            Path(r"C:\Program Files\7-Zip\7z.exe"),
+            Path(r"C:\Program Files (x86)\7-Zip\7z.exe"),
+        ):
+            if candidate.exists():
+                return str(candidate)
+
+    return None
+
+
+def compress_to_7z(
+    source: Path,
+    dest_7z: Path,
+    preserve_root_dir: bool = False,
+) -> Path:
+    """Compress a file or directory into a maximum-compression LZMA2 .7z archive.
+
+    Uses native 7-Zip CLI (`-mx=9 -m0=lzma2 -mfb=64 -md=64m -ms=on -mmt=on`) when available,
+    falling back to `py7zr` (LZMA2 preset 9).
+    """
+    dest_7z.parent.mkdir(parents=True, exist_ok=True)
+    if dest_7z.exists():
+        dest_7z.unlink()
+
+    orig_size = _compute_source_size(source)
+    seven_zip = find_7zip_binary()
+
+    if seven_zip:
+        if source.is_dir():
+            if preserve_root_dir:
+                cwd = source.parent
+                target_arg = source.name
+            else:
+                cwd = source
+                target_arg = "*"
+        else:
+            cwd = source.parent
+            target_arg = source.name
+
+        cmd = [
+            seven_zip,
+            "a",
+            "-t7z",
+            "-m0=lzma2",
+            "-mx=9",
+            "-mfb=64",
+            "-md=64m",
+            "-ms=on",
+            "-mmt=on",
+            "-y",
+            str(dest_7z.resolve()),
+            target_arg,
+        ]
+        proc = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True)
+        if proc.returncode != 0 or not dest_7z.exists():
+            print_warning(f"Native 7-Zip failed ({proc.returncode}): {proc.stderr.strip() or proc.stdout.strip()}. Falling back to py7zr...")
+            if dest_7z.exists():
+                dest_7z.unlink()
+            seven_zip = None
+
+    if not seven_zip:
+        try:
+            import py7zr
+        except ImportError as exc:
+            raise RuntimeError(
+                "Neither 7-Zip CLI (7z) nor Python 'py7zr' is installed. "
+                "Install 7-Zip or run 'pip install py7zr' to build .7z release archives."
+            ) from exc
+
+        filters = [{"id": py7zr.FILTER_LZMA2, "preset": 9}]
+        with py7zr.SevenZipFile(dest_7z, "w", filters=filters) as archive:
+            if source.is_dir():
+                arc_prefix = source.name if preserve_root_dir else ""
+                archive.writeall(source, arcname=arc_prefix)
+            else:
+                archive.write(source, arcname=source.name)
+
+    comp_size = dest_7z.stat().st_size
+    if orig_size > 0:
+        savings = (1.0 - (comp_size / orig_size)) * 100.0
+        print_success(
+            f"Created {dest_7z.name} ({_format_size(dest_7z)} — "
+            f"{savings:.1f}% smaller than {orig_size / (1024 * 1024):.1f} MB)"
+        )
+    else:
+        print_success(f"Created {dest_7z.name} ({_format_size(dest_7z)})")
+    return dest_7z
 
 
 def _upload_asset_via_gh_with_retry(
@@ -911,6 +1022,7 @@ def main() -> None:
     parser.add_argument("--skip-android", action="store_true", help="Skip Android APK build and packaging")
     parser.add_argument("--skip-browser-extension", action="store_true", help="Skip packaging browser companion extension")
     parser.add_argument("--skip-tests", action="store_true", help="Skip pre-flight test suites")
+    parser.add_argument("--include-raw", action="store_true", help="Also upload uncompressed raw .exe/.msi/.apk binaries alongside .7z archives")
     args = parser.parse_args()
 
     version = (args.version or get_default_version()).lstrip("v")
@@ -931,17 +1043,23 @@ def main() -> None:
     archives: List[Path] = []
     if args.publish_only:
         expected_names = [
-            "UniversalDownloader.exe",
-            f"UniversalDownloader-v{version}-windows-x64.zip",
-            "UniversalDownloader-Setup-x64.msi",
-            "UniversalDownloader-linux-x64",
-            f"UniversalDownloader-v{version}-linux-x64.tar.gz",
-            f"UniversalDownloader-v{version}-macos-arm64.tar.gz",
-            f"UniversalDownloader-v{version}-macos-x64.tar.gz",
-            "UniversalDownloader-android-arm64.apk",
-            "UniversalDownloader-android-universal.apk",
-            f"UniversalDownloader-v{version}-browser-extension.zip",
+            f"UniversalDownloader-v{version}-windows-x64.7z",
+            f"UniversalDownloader-v{version}-windows-setup-x64.7z",
+            f"UniversalDownloader-v{version}-linux-x64.7z",
+            f"UniversalDownloader-v{version}-macos-arm64.7z",
+            f"UniversalDownloader-v{version}-macos-x64.7z",
+            f"UniversalDownloader-v{version}-android-arm64.7z",
+            f"UniversalDownloader-v{version}-android-universal.7z",
+            f"UniversalDownloader-v{version}-browser-extension.7z",
         ]
+        if args.include_raw:
+            expected_names.extend([
+                "UniversalDownloader.exe",
+                "UniversalDownloader-Setup-x64.msi",
+                "UniversalDownloader-linux-x64",
+                "UniversalDownloader-android-arm64.apk",
+                "UniversalDownloader-android-universal.apk",
+            ])
         for name in expected_names:
             candidate = RELEASES_DIR / name
             if candidate.exists() and candidate.is_file():
@@ -977,13 +1095,13 @@ def main() -> None:
         publish_dotnet_target(avalonia_proj, "osx-x64", BUILD_TMP_DIR / "osx-x64")
         publish_dotnet_target(avalonia_proj, "osx-arm64", BUILD_TMP_DIR / "osx-arm64")
 
-        # 3. Create Distribution Archives & Standalone Executables
-        archives.extend(package_windows_release(version))
-        archives.extend(package_tar_release("linux-x64", "linux-x64", version))
-        archives.extend(package_tar_release("macos-arm64", "osx-arm64", version))
-        archives.extend(package_tar_release("macos-x64", "osx-x64", version))
+        # 3. Create Ultra-Compressed .7z Distribution Archives (LZMA2 -mx=9)
+        archives.extend(package_windows_release(version, include_raw=args.include_raw))
+        archives.extend(package_tar_release("linux-x64", "linux-x64", version, include_raw=args.include_raw))
+        archives.extend(package_tar_release("macos-arm64", "osx-arm64", version, include_raw=args.include_raw))
+        archives.extend(package_tar_release("macos-x64", "osx-x64", version, include_raw=args.include_raw))
         if not args.skip_android:
-            archives.extend(build_and_package_android_release(version))
+            archives.extend(build_and_package_android_release(version, include_raw=args.include_raw))
         if not args.skip_browser_extension:
             ext_pkg = package_browser_extension(version)
             if ext_pkg:
@@ -996,31 +1114,34 @@ def main() -> None:
     # Summary
     print_step("Build Summary & Generated Release Files")
     for f in all_release_files:
-        size_str = f"{f.stat().st_size / 1024 / 1024:.2f} MB" if f.name.endswith((".zip", ".tar.gz", ".exe", ".msi", ".apk")) or f.stat().st_size > 1024 * 1024 else f"{f.stat().st_size} bytes"
-        print(f"  • {Colors.BOLD}{f.name:<45}{Colors.RESET} ({size_str})")
+        size_str = f"{f.stat().st_size / 1024 / 1024:.2f} MB" if f.name.endswith((".7z", ".zip", ".tar.gz", ".exe", ".msi", ".apk")) or f.stat().st_size > 1024 * 1024 else f"{f.stat().st_size} bytes"
+        print(f"  • {Colors.BOLD}{f.name:<50}{Colors.RESET} ({size_str})")
 
     # 5. Publish to GitHub
     if not args.no_publish:
         release_notes = (
             f"## Universal Media Downloader {tag}\n\n"
-            f"Production-grade media downloader with native cross-platform GUIs for Desktop (Windows, Linux, macOS) and Android.\n\n"
-            f"### Standalone Downloads (Direct Click-and-Run):\n"
-            f"- **Windows Setup Installer (.msi — Recommended)**: [`UniversalDownloader-Setup-x64.msi`](https://github.com/{owner}/{repo}/releases/download/{tag}/UniversalDownloader-Setup-x64.msi)\n"
-            f"  *Standard Windows Setup Wizard with Start Menu & Desktop shortcuts, clean Add/Remove Programs integration, and automatic upgrades.*\n"
-            f"- **Windows Portable (One Single .exe)**: [`UniversalDownloader.exe`](https://github.com/{owner}/{repo}/releases/download/{tag}/UniversalDownloader.exe)\n"
-            f"  *Pure single executable file. No zip, no installer, no Python or .NET runtime installation required.*\n"
-            f"- **Android (ARM64 — Recommended)**: [`UniversalDownloader-android-arm64.apk`](https://github.com/{owner}/{repo}/releases/download/{tag}/UniversalDownloader-android-arm64.apk)\n"
-            f"- **Android (Universal — All Devices)**: [`UniversalDownloader-android-universal.apk`](https://github.com/{owner}/{repo}/releases/download/{tag}/UniversalDownloader-android-universal.apk)\n"
+            f"Production-grade media downloader with native cross-platform GUIs for Desktop (Windows, Linux, macOS) and Android.\n"
+            f"All release packages are compressed using **7-Zip Ultra LZMA2 (`.7z`)** for minimum download size.\n\n"
+            f"### Downloads (Ultra-Compressed `.7z` Archives):\n"
+            f"- **Windows Setup Installer (MSI in `.7z` — Recommended)**: [`UniversalDownloader-v{version}-windows-setup-x64.7z`](https://github.com/{owner}/{repo}/releases/download/{tag}/UniversalDownloader-v{version}-windows-setup-x64.7z)\n"
+            f"  *Extract and run `UniversalDownloader-Setup-x64.msi` for Start Menu & Desktop shortcuts, Add/Remove Programs integration, and clean upgrades.*\n"
+            f"- **Windows Portable (Single `.exe` in `.7z`)**: [`UniversalDownloader-v{version}-windows-x64.7z`](https://github.com/{owner}/{repo}/releases/download/{tag}/UniversalDownloader-v{version}-windows-x64.7z)\n"
+            f"  *Extract `UniversalDownloader.exe` and run directly — no installer, Python, or .NET runtime required.*\n"
+            f"- **Android (ARM64 APK in `.7z` — Recommended)**: [`UniversalDownloader-v{version}-android-arm64.7z`](https://github.com/{owner}/{repo}/releases/download/{tag}/UniversalDownloader-v{version}-android-arm64.7z)\n"
+            f"- **Android (Universal APK in `.7z` — All Devices)**: [`UniversalDownloader-v{version}-android-universal.7z`](https://github.com/{owner}/{repo}/releases/download/{tag}/UniversalDownloader-v{version}-android-universal.7z)\n"
             f"  *Native Kotlin + Jetpack Compose app with embedded yt-dlp + FFmpeg, Share Sheet support, and background notifications.*\n"
-            f"- **Linux (Full GUI Executable)**: [`UniversalDownloader-v{version}-linux-x64.tar.gz`](https://github.com/{owner}/{repo}/releases/download/{tag}/UniversalDownloader-v{version}-linux-x64.tar.gz) or standalone binary `UniversalDownloader-linux-x64`\n"
+            f"- **Linux (Full GUI in `.7z`)**: [`UniversalDownloader-v{version}-linux-x64.7z`](https://github.com/{owner}/{repo}/releases/download/{tag}/UniversalDownloader-v{version}-linux-x64.7z)\n"
             f"  *Full Avalonia GUI running on Wayland and X11.*\n"
-            f"- **macOS (Apple Silicon M-series)**: [`UniversalDownloader-v{version}-macos-arm64.tar.gz`](https://github.com/{owner}/{repo}/releases/download/{tag}/UniversalDownloader-v{version}-macos-arm64.tar.gz)\n"
-            f"- **macOS (Intel x64)**: [`UniversalDownloader-v{version}-macos-x64.tar.gz`](https://github.com/{owner}/{repo}/releases/download/{tag}/UniversalDownloader-v{version}-macos-x64.tar.gz)\n\n"
+            f"- **macOS (Apple Silicon M-series in `.7z`)**: [`UniversalDownloader-v{version}-macos-arm64.7z`](https://github.com/{owner}/{repo}/releases/download/{tag}/UniversalDownloader-v{version}-macos-arm64.7z)\n"
+            f"- **macOS (Intel x64 in `.7z`)**: [`UniversalDownloader-v{version}-macos-x64.7z`](https://github.com/{owner}/{repo}/releases/download/{tag}/UniversalDownloader-v{version}-macos-x64.7z)\n"
+            f"- **Browser Companion Extension (Manifest V3 in `.7z`)**: [`UniversalDownloader-v{version}-browser-extension.7z`](https://github.com/{owner}/{repo}/releases/download/{tag}/UniversalDownloader-v{version}-browser-extension.7z)\n\n"
             f"### Features:\n"
             f"- **Built-in Update Checker**: Automatically checks GitHub Releases for newer Desktop & Android versions\n"
             f"- **Cross-Platform GUIs**: Avalonia 11 (Windows/Linux/macOS) + Native Jetpack Compose (Android)\n"
             f"- **Embedded Media Engine**: Multi-fragment concurrent streaming, auto metadata & thumbnail preview, stream explorer, codec selection\n"
-            f"- **SQLite Download History & Live Logs**: Search, play downloaded media, and view copyable color-coded real-time logs\n"
+            f"- **Profile & Cover Image Downloads**: Download HD profile pictures and cover/banner photos from Facebook, Snapchat, Instagram, X, and more\n"
+            f"- **SQLite Download History & Live Logs**: Search, play/view downloaded media & images, and view copyable color-coded real-time logs\n"
         )
         publish_github_release(
             owner=owner,

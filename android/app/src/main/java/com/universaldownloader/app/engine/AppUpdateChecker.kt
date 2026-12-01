@@ -141,6 +141,7 @@ class AppUpdateChecker {
             val assetsArr = root.optJSONArray("assets")
             if (assetsArr != null) {
                 val apkAssets = mutableListOf<Triple<String, String, Long>>()
+                val archiveAssets = mutableListOf<Triple<String, String, Long>>()
                 for (i in 0 until assetsArr.length()) {
                     val obj = assetsArr.optJSONObject(i) ?: continue
                     val name = obj.optString("name", "")
@@ -148,17 +149,20 @@ class AppUpdateChecker {
                     val size = obj.optLong("size", 0L)
                     if (name.endsWith(".apk", ignoreCase = true) && url.isNotBlank()) {
                         apkAssets.add(Triple(name, url, size))
+                    } else if (name.contains("android", ignoreCase = true) && name.endsWith(".7z", ignoreCase = true) && url.isNotBlank()) {
+                        archiveAssets.add(Triple(name, url, size))
                     }
                 }
 
+                val candidates = if (apkAssets.isNotEmpty()) apkAssets else archiveAssets
                 val prefersArm64 = Build.SUPPORTED_ABIS.any { it.equals("arm64-v8a", ignoreCase = true) }
                 val best = if (prefersArm64) {
-                    apkAssets.firstOrNull { it.first.contains("arm64", ignoreCase = true) }
-                        ?: apkAssets.firstOrNull { it.first.contains("universal", ignoreCase = true) }
-                        ?: apkAssets.firstOrNull()
+                    candidates.firstOrNull { it.first.contains("arm64", ignoreCase = true) }
+                        ?: candidates.firstOrNull { it.first.contains("universal", ignoreCase = true) }
+                        ?: candidates.firstOrNull()
                 } else {
-                    apkAssets.firstOrNull { it.first.contains("universal", ignoreCase = true) }
-                        ?: apkAssets.firstOrNull()
+                    candidates.firstOrNull { it.first.contains("universal", ignoreCase = true) }
+                        ?: candidates.firstOrNull()
                 }
 
                 if (best != null) {

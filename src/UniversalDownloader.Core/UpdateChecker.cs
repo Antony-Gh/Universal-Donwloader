@@ -486,6 +486,17 @@ public static class UpdateChecker
         if (!PlatformUtils.IsWindows || string.IsNullOrWhiteSpace(downloadedPath))
             return false;
 
+        // If a .7z release archive was downloaded, extract it automatically when 7-Zip is installed
+        if (downloadedPath.EndsWith(".7z", StringComparison.OrdinalIgnoreCase))
+        {
+            var extractedTarget = TryExtractWindows7zUpdate(downloadedPath);
+            if (!string.IsNullOrWhiteSpace(extractedTarget))
+            {
+                return TryLaunchWindowsSelfReplace(extractedTarget);
+            }
+            return false;
+        }
+
         // MSI installation upgrade path (handles UAC elevation and Program Files upgrade cleanly)
         if (downloadedPath.EndsWith(".msi", StringComparison.OrdinalIgnoreCase))
         {
@@ -532,6 +543,58 @@ del "%~f0"
         return true;
     }
 
+    private static string? TryExtractWindows7zUpdate(string archivePath)
+    {
+        try
+        {
+            string? sevenZip = null;
+            var candidates = new[]
+            {
+                @"C:\Program Files\7-Zip\7z.exe",
+                @"C:\Program Files (x86)\7-Zip\7z.exe",
+            };
+            foreach (var c in candidates)
+            {
+                if (File.Exists(c)) { sevenZip = c; break; }
+            }
+            if (sevenZip == null)
+            {
+                var pathEnv = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+                foreach (var dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var p = Path.Combine(dir.Trim(), "7z.exe");
+                    if (File.Exists(p)) { sevenZip = p; break; }
+                }
+            }
+            if (sevenZip == null) return null;
+
+            var extractDir = Path.Combine(Path.GetTempPath(), $"ud_update_extract_{Environment.ProcessId}");
+            if (Directory.Exists(extractDir)) Directory.Delete(extractDir, recursive: true);
+            Directory.CreateDirectory(extractDir);
+
+            using var proc = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = sevenZip,
+                Arguments = $"x -y -o\"{extractDir}\" \"{archivePath}\"",
+                CreateNoWindow = true,
+                UseShellExecute = false,
+            });
+            proc?.WaitForExit(120_000);
+            if (proc?.ExitCode != 0) return null;
+
+            var msi = Directory.GetFiles(extractDir, "*.msi", SearchOption.AllDirectories).FirstOrDefault();
+            if (!string.IsNullOrWhiteSpace(msi)) return msi;
+
+            var exe = Directory.GetFiles(extractDir, "UniversalDownloader.exe", SearchOption.AllDirectories).FirstOrDefault()
+                ?? Directory.GetFiles(extractDir, "*.exe", SearchOption.AllDirectories).FirstOrDefault();
+            return exe;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     private static (string Name, string Url, long Size)? PickPlatformAsset(
         List<(string Name, string Url, long Size)> assets)
     {
@@ -543,6 +606,11 @@ del "%~f0"
             {
                 var msi = assets.FirstOrDefault(a => a.Name.EndsWith(".msi", StringComparison.OrdinalIgnoreCase));
                 if (!string.IsNullOrEmpty(msi.Name)) return msi;
+
+                var setup7z = assets.FirstOrDefault(a =>
+                    a.Name.Contains("windows-setup", StringComparison.OrdinalIgnoreCase) &&
+                    a.Name.EndsWith(".7z", StringComparison.OrdinalIgnoreCase));
+                if (!string.IsNullOrEmpty(setup7z.Name)) return setup7z;
             }
 
             var exe = assets.FirstOrDefault(a => a.Name.Equals("UniversalDownloader.exe", StringComparison.OrdinalIgnoreCase));
@@ -553,6 +621,16 @@ del "%~f0"
 
             var anyExe = assets.FirstOrDefault(a => a.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
             if (!string.IsNullOrEmpty(anyExe.Name)) return anyExe;
+
+            var winPortable7z = assets.FirstOrDefault(a =>
+                a.Name.Contains("windows-x64", StringComparison.OrdinalIgnoreCase) &&
+                a.Name.EndsWith(".7z", StringComparison.OrdinalIgnoreCase));
+            if (!string.IsNullOrEmpty(winPortable7z.Name)) return winPortable7z;
+
+            var anyWin7z = assets.FirstOrDefault(a =>
+                a.Name.Contains("windows", StringComparison.OrdinalIgnoreCase) &&
+                a.Name.EndsWith(".7z", StringComparison.OrdinalIgnoreCase));
+            if (!string.IsNullOrEmpty(anyWin7z.Name)) return anyWin7z;
 
             var winZip = assets.FirstOrDefault(a => a.Name.Contains("windows", StringComparison.OrdinalIgnoreCase) && a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase));
             if (!string.IsNullOrEmpty(winZip.Name)) return winZip;
@@ -572,6 +650,11 @@ del "%~f0"
         }
         else if (PlatformUtils.IsLinux)
         {
+            var linux7z = assets.FirstOrDefault(a =>
+                a.Name.Contains("linux", StringComparison.OrdinalIgnoreCase) &&
+                a.Name.EndsWith(".7z", StringComparison.OrdinalIgnoreCase));
+            if (!string.IsNullOrEmpty(linux7z.Name)) return linux7z;
+
             var linuxTar = assets.FirstOrDefault(a =>
                 a.Name.Contains("linux", StringComparison.OrdinalIgnoreCase) &&
                 a.Name.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase));
