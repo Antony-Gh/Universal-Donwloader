@@ -2,6 +2,49 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [4.9.0] - 2026-12-01
+
+### 🚀 Instant Desktop Startup, Cover Image Downloads, Full Android Feature Parity & Ultra `.7z` Releases
+
+Universal Media Downloader v4.9.0 is a major cross-platform milestone delivering blazing-fast Desktop launch times, public cover/banner image downloading (Facebook, Snapchat, X, YouTube), SQLite history tracking with image previews for profile & cover pictures, a post-update What's New dialog on both Desktop and Android, complete Desktop feature parity on Android, and ultra-compressed LZMA2 `.7z` release packaging.
+
+### Added
+
+- **Cover & Banner Image Downloader (Desktop, CLI & Android)**:
+  - Added Facebook cover photo extraction (`cover_photo`, `coverPhoto`, `profileCoverPhoto`) and Snapchat profile/spotlight detection with Next.js SSR (`__NEXT_DATA__`) cover and avatar parsing across Python (`universal_downloader/profile.py`, `utils/net.py`) and Android (`DownloaderRepository.kt`).
+  - Added `--cover <URL|platform:username>` CLI flag and `ProfilePhotoResolver.resolve_cover()` saving downloaded cover images into `cover_images/`.
+  - Added dedicated **Cover Image** action buttons with bilingual English & Arabic localization in Avalonia Desktop (`MainWindow.axaml`) and Android Jetpack Compose (`MainScreen.kt`).
+
+- **Profile & Cover Picture Download History**:
+  - Recorded profile pictures (`--profile`), cover photos (`--cover`), and direct discovered images (`--profile-image-url`) into the SQLite download history database (`record_download`) so all downloaded images appear in the History tab.
+  - Synchronized Desktop `GetHistoryAsync` and `ClearHistoryAsync` with the active custom output directory and triggered automatic History refresh after image downloads.
+  - Enhanced Android `HistoryRowCard` with inline rounded image thumbnail previews and picture icons for downloaded `.jpg`, `.png`, `.webp`, and `.gif` files.
+
+- **Post-Update "What's New" ChangeLog Dialog (Desktop & Android)**:
+  - Added an automatic **What's New / ChangeLog** dialog shown after upgrading to a new version (`ChangeLogWindow.axaml` on Desktop and Material 3 dialog in `MainScreen.kt` on Android), also accessible anytime from the toolbar/menu in English and Arabic.
+
+- **Full Desktop Feature Parity on Android**:
+  - **Dynamic Estimated Download Size Badge**: Real-time estimated download size calculation (`MediaMetadata.estimateSize()`) updating dynamically on resolution, codec, and audio-only changes.
+  - **Expired URL Refresher**: Added `UrlRefresher.kt` and dialog in Android UI to probe and replace expired CDN download links without restarting from scratch.
+  - **Checksum Validator & Clipboard Detection**: Added SHA-256/MD5/SHA-1/SHA-512 verification with automatic clipboard hash detection on Android.
+  - **Audio Loudness Normalization**: Added EBU R128 loudness normalization toggle (`--normalize-audio`) in Android options.
+  - **Audio Format & Video Container Selection**: Added selectable audio formats (MP3, M4A, Opus, FLAC, WAV) and video containers (MP4, MKV, WebM) on Android.
+  - **Download Speed Limiter & Bandwidth Throttling**: Added configurable download rate limiting on Android.
+  - **Wi-Fi Only, Battery Saver & Metadata Retention Controls**: Added Wi-Fi only mode, pause-on-battery-saver, clean filenames, live-from-start, and metadata file retention (`.info.json`) toggles with full persistence in `PreferencesStore.kt`.
+
+- **Ultra `.7z` LZMA2 Release Packaging**:
+  - Upgraded `build_and_publish.py` and `.github/workflows/release.yml` to package all release artifacts (Windows portable `.exe`, Windows `.msi` installer, Linux x64, macOS ARM64/x64, Android ARM64/Universal APKs, and Browser Extension) into maximum-compression `.7z` archives (`-t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on`) with automatic `py7zr` fallback and an optional `--include-raw` flag.
+  - Updated Desktop `UpdateChecker.cs` (with automatic 7-Zip extraction when installed) and Android `AppUpdateChecker.kt` to detect and support `.7z` release assets.
+
+### Performance
+
+- **Dramatically Faster Desktop Startup**:
+  - Eliminated synchronous SHA-256 hashing of ~70 MB embedded binaries (`ffmpeg.exe`, `ffprobe.exe`, `downloader.exe`) in `DownloaderClient` via a fast-path byte length check.
+  - Added concurrent in-memory caching for `IsBinaryRunnable` and `SanitizePathForMediaExecutables` in `PlatformUtils.cs`, eliminating repeated `ffmpeg -version` probes on startup and process launch.
+  - Offloaded embedded binary extraction, companion DLL healing, initial history loading, and version policy checks to non-blocking background tasks so the Desktop window opens almost instantaneously.
+
+---
+
 ## [4.8.3] - 2026-11-30
 
 ### 🛑 Update Cancellation Control, Safe Cleanup & Android Release Build Fix

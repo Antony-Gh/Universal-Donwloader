@@ -11,7 +11,7 @@ public partial class ChangeLogWindow : Window
 {
     private readonly bool _isArabic;
 
-    public ChangeLogWindow() : this("4.8.3", false)
+    public ChangeLogWindow() : this("4.9.0", false)
     {
     }
 
@@ -36,20 +36,20 @@ public partial class ChangeLogWindow : Window
             WhatsNewSubtitleText.Text = "تم تحديث برنامج Universal Media Downloader بنجاح. إليك أبرز المزايا والإصلاحات الجديدة.";
             ReleaseStatusBadge.Text = "أحدث إصدار";
             HighlightsHeader.Text = "أبرز التحسينات والمزايا الجديدة";
-            ReleaseSummaryTitle.Text = "🛑 إيقاف التحديثات، الحساب التلقائي للحجم وتوافق شامل";
-            ReleaseSummaryDesc.Text = "يقدم الإصدار 4.8.3 إمكانية إيقاف تنزيل التحديثات فورياً وحذف الملفات المؤقتة، مع الحساب التلقائي لحجم التنزيل وتوافق كامل للأندرويد.";
+            ReleaseSummaryTitle.Text = "🚀 تشغيل فوري، تحميل صور الغلاف، تكامل أندرويد وضغط 7z فائق";
+            ReleaseSummaryDesc.Text = "يقدم الإصدار 4.9.0 سرعة تشغيل فائقة لنسخة الحاسوب، تحميل صور الغلاف من فيسبوك وسناب شات، تسجيل الصور في السجل، وتكامل جميع مزايا الحاسوب على أندرويد.";
 
-            Feature1Title.Text = "إلغاء تنزيل التحديثات وتنظيف الملفات المؤقتة";
-            Feature1Desc.Text = "إضافة أزرار باللون الأحمر لإلغاء تنزيل مثبت البرنامج أو تحديث محرك yt-dlp فورياً، مع الحذف التلقائي للملفات غير المكتملة.";
+            Feature1Title.Text = "تشغيل فوري وسريع لنسخة سطح المكتب";
+            Feature1Desc.Text = "إلغاء العمليات المعطلة للواجهة عند بدء التشغيل ونقل فحص المحرك وتحميل السجل للخلفية لفتح التطبيق خلال أجزاء من الثانية.";
 
-            Feature2Title.Text = "حساب دقيق لحجم التنزيل المتوقع";
-            Feature2Desc.Text = "إعادة حساب حجم التنزيل فورياً عند تغيير الدقة (من 4K إلى 360p) أو اختيار الصوت (MP3) أو تغيير الترميز (AV1/VP9/H.264).";
+            Feature2Title.Text = "تحميل صور الغلاف والبروفايل وعرضها في السجل";
+            Feature2Desc.Text = "إمكانية تحميل صور الغلاف من فيسبوك وسناب شات وX بنقرة واحدة، مع تسجيل جميع صور البروفايل والغلاف تلقائياً في سجل التحميلات.";
 
-            Feature3Title.Text = "استخراج سلس ومستقر لفيديوهات يوتيوب";
-            Feature3Desc.Text = "معالجة أخطاء HTTP 403 Forbidden وتجاوز التوقفات المفاجئة بفضل تقسيم الاتصال وتدوير العملاء ودعم بيئة جافاسكريبت.";
+            Feature3Title.Text = "تطابق كامل لمزايا سطح المكتب على أندرويد";
+            Feature3Desc.Text = "إضافة الحجم المتوقع الفوري، تحديث الروابط المنتهية، فحص Checksum، توحيد مستوى الصوت، تحديد السرعة، وخيارات Wi-Fi والبطارية.";
 
-            Feature4Title.Text = "خيار الاحتفاظ بملف البيانات الوصفية أو حذفه";
-            Feature4Desc.Text = "إمكانية اختيار حذف ملف .info.json أو الإبقاء عليه بعد انتهاء التنزيل.";
+            Feature4Title.Text = "ضغط الإصدارات بصيغة .7z فائقة الضغط ونافذة ما الجديد";
+            Feature4Desc.Text = "ضغط جميع ملفات الإصدارات بتقنية LZMA2 لتقليل الحجم بشكل كبير، مع نافذة سجل التغييرات التلقائية بعد كل تحديث.";
 
             FullChangelogHeader.Text = "سجل التغييرات الكامل";
             ViewOnlineButton.Content = "عرض السجل كاملاً على GitHub";
@@ -97,16 +97,16 @@ public partial class ChangeLogWindow : Window
         }
 
         ChangelogRawText.Text = $"Universal Media Downloader v{currentVersion}\n" +
-                                "- Update download cancellation buttons & automatic safe file cleanup.\n" +
-                                "- Dynamic estimated download size on resolution, codec, and audio-only changes.\n" +
-                                "- Resilient YouTube stream extraction with automatic player client rotation.\n" +
-                                "- OEM compatibility and FFmpeg DLL isolation for Windows laptops.\n" +
-                                "- Android release compilation optimization and multi-format audio/video options.";
+                                "- Dramatically faster Desktop startup by removing UI-blocking SHA-256 and FFmpeg PATH probes.\n" +
+                                "- Cover & banner photo downloads for Facebook, Snapchat, X, and YouTube (--cover).\n" +
+                                "- Profile pictures & cover photos are now recorded in SQLite History (with image thumbnails on Android).\n" +
+                                "- Full Desktop feature parity on Android (Est. Size, URL refresher, checksum validator, audio normalization, format/container picker, speed limiter, Wi-Fi/battery controls).\n" +
+                                "- Ultra-compressed LZMA2 .7z release archives across Windows, Linux, macOS, Android, and Browser Extension.";
     }
 
     private void ViewOnlineButton_Click(object? sender, RoutedEventArgs e)
     {
-        PlatformUtils.OpenUrl("https://github.com/anthonygaius/Universal_Downloader/blob/master/CHANGELOG.md");
+        PlatformUtils.OpenUrl("https://github.com/Antony-Gh/Universal-Donwloader/blob/master/CHANGELOG.md");
     }
 
     private void CloseButton_Click(object? sender, RoutedEventArgs e)

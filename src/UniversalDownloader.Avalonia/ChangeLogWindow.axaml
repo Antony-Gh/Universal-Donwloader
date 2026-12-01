@@ -24,7 +24,7 @@
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <TextBlock x:Name="WhatsNewTitleText" Text="What's New" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF"/>
                         <Border Background="#4F46E5" CornerRadius="12" Padding="8,2" VerticalAlignment="Center">
-                            <TextBlock x:Name="VersionBadgeText" Text="v4.8.3" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF"/>
+                            <TextBlock x:Name="VersionBadgeText" Text="v4.9.0" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF"/>
                         </Border>
                     </StackPanel>
                     <TextBlock x:Name="WhatsNewSubtitleText" Text="Universal Media Downloader has been updated. Here are the latest improvements and features." FontSize="12" Foreground="#94A3B8" TextWrapping="Wrap"/>
@@ -44,9 +44,9 @@
                     <!-- Release Title Card -->
                     <Border Background="#1A1A26" CornerRadius="8" Padding="14,10" BorderBrush="#3730A3" BorderThickness="1">
                         <StackPanel Spacing="4">
-                            <TextBlock x:Name="ReleaseSummaryTitle" Text="🛑 Update Cancellation, Dynamic Footprints &amp; Build Enhancements" FontSize="14" FontWeight="Bold" Foreground="#A5B4FC"/>
+                            <TextBlock x:Name="ReleaseSummaryTitle" Text="🚀 Instant Startup, Cover Image Downloads, Android Parity &amp; Ultra 7z Releases" FontSize="14" FontWeight="Bold" Foreground="#A5B4FC"/>
                             <TextBlock x:Name="ReleaseSummaryDesc" FontSize="12" Foreground="#CBD5E1" TextWrapping="Wrap"
-                                       Text="Version 4.8.3 introduces user-controlled download cancellation for installer and engine updates, dynamic size calculation across codecs and resolutions, and full platform parity."/>
+                                       Text="Version 4.9.0 delivers near-instant Desktop startup, public cover &amp; banner photo downloads (Facebook, Snapchat, X), full image download history, complete Android feature parity, and ultra-compressed .7z releases."/>
                         </StackPanel>
                     </Border>
 
@@ -54,46 +54,46 @@
                     <StackPanel Spacing="10">
                         <TextBlock x:Name="HighlightsHeader" Text="Key Highlights &amp; Improvements" FontSize="13" FontWeight="SemiBold" Foreground="#E2E8F0"/>
 
-                        <!-- Highlight Item 1: Update Cancellation -->
+                        <!-- Highlight Item 1: Instant Startup -->
                         <Border Background="#161620" CornerRadius="6" Padding="12,10" BorderBrush="#262636" BorderThickness="1">
                             <Grid ColumnDefinitions="Auto,12,*">
-                                <TextBlock Grid.Column="0" Text="🛑" FontSize="16" VerticalAlignment="Top"/>
+                                <TextBlock Grid.Column="0" Text="⚡" FontSize="16" VerticalAlignment="Top"/>
                                 <StackPanel Grid.Column="2" Spacing="2">
-                                    <TextBlock x:Name="Feature1Title" Text="Instant Update Download Cancellation &amp; Safe Cleanup" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
-                                    <TextBlock x:Name="Feature1Desc" Text="Added 'Stop Download' and 'Stop Update' red action buttons in Avalonia UI to instantaneously cancel app installer and yt-dlp engine downloads. Partial files and temporary archives are safely cleaned up from disk." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="Feature1Title" Text="Blazing-Fast Desktop Startup" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                    <TextBlock x:Name="Feature1Desc" Text="Eliminated UI-blocking SHA-256 checks and repeated FFmpeg PATH probes during launch. Binary extraction, history loading, and policy checks now run smoothly in the background." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
 
-                        <!-- Highlight Item 2: Dynamic Size Footprint -->
+                        <!-- Highlight Item 2: Cover Image Downloads -->
                         <Border Background="#161620" CornerRadius="6" Padding="12,10" BorderBrush="#262636" BorderThickness="1">
                             <Grid ColumnDefinitions="Auto,12,*">
-                                <TextBlock Grid.Column="0" Text="📊" FontSize="16" VerticalAlignment="Top"/>
+                                <TextBlock Grid.Column="0" Text="🖼️" FontSize="16" VerticalAlignment="Top"/>
                                 <StackPanel Grid.Column="2" Spacing="2">
-                                    <TextBlock x:Name="Feature2Title" Text="Dynamic Real-Time Estimated Download Size" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
-                                    <TextBlock x:Name="Feature2Desc" Text="Estimated download sizes now dynamically recalculate in real-time as you switch resolutions (4K to 360p), choose Sound (MP3 audio-only), or toggle codecs (AV1, VP9, H.264)." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="Feature2Title" Text="Cover &amp; Banner Image Downloads + History Tracking" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                    <TextBlock x:Name="Feature2Desc" Text="Download public cover images from Facebook, Snapchat, X, and more with one click. All downloaded profile pictures and cover photos are now saved directly to your History." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
 
-                        <!-- Highlight Item 3: YouTube Resiliency -->
+                        <!-- Highlight Item 3: Full Android Feature Parity -->
                         <Border Background="#161620" CornerRadius="6" Padding="12,10" BorderBrush="#262636" BorderThickness="1">
                             <Grid ColumnDefinitions="Auto,12,*">
-                                <TextBlock Grid.Column="0" Text="🛡️" FontSize="16" VerticalAlignment="Top"/>
+                                <TextBlock Grid.Column="0" Text="📱" FontSize="16" VerticalAlignment="Top"/>
                                 <StackPanel Grid.Column="2" Spacing="2">
-                                    <TextBlock x:Name="Feature3Title" Text="Resilient YouTube Extraction &amp; Safe Client Rotation" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
-                                    <TextBlock x:Name="Feature3Desc" Text="Eliminated broken player clients and GVS token errors. Introduced 10MB chunking, increased socket timeouts, and Node.js challenge solving to prevent HTTP 403 Forbidden and CDN read timeouts." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="Feature3Title" Text="Full Desktop Feature Parity on Android" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                    <TextBlock x:Name="Feature3Desc" Text="Added dynamic Est. Size badge, expired URL refresher, checksum validator, audio normalization, format/container picker, speed limiter, Wi-Fi/battery controls, and image thumbnails in History." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
 
-                        <!-- Highlight Item 4: Metadata Retention -->
+                        <!-- Highlight Item 4: Ultra 7z Releases -->
                         <Border Background="#161620" CornerRadius="6" Padding="12,10" BorderBrush="#262636" BorderThickness="1">
                             <Grid ColumnDefinitions="Auto,12,*">
-                                <TextBlock Grid.Column="0" Text="🗃️" FontSize="16" VerticalAlignment="Top"/>
+                                <TextBlock Grid.Column="0" Text="📦" FontSize="16" VerticalAlignment="Top"/>
                                 <StackPanel Grid.Column="2" Spacing="2">
-                                    <TextBlock x:Name="Feature4Title" Text="Metadata File Retention Toggle" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
-                                    <TextBlock x:Name="Feature4Desc" Text="Added an option to automatically delete or keep the raw .info.json metadata file after download completion." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="Feature4Title" Text="Ultra-Compressed .7z Releases &amp; ChangeLog Dialog" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                    <TextBlock x:Name="Feature4Desc" Text="All release packages now use 7-Zip Ultra LZMA2 compression for dramatically smaller downloads, paired with an automatic What's New dialog after every app upgrade." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Grid>
                         </Border>

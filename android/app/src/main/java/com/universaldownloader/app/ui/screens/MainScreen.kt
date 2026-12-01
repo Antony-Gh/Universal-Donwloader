@@ -665,16 +665,16 @@ fun MainScreen(viewModel: MainViewModel) {
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("🛑", fontSize = 14.sp)
+                                Text("🖼️", fontSize = 14.sp)
                                 Column {
                                     Text(
-                                        if (state.language == AppLanguage.AR) "إيقاف التحديثات وتنظيف الملفات" else "Update Cancellation & Safe Cleanup",
+                                        if (state.language == AppLanguage.AR) "تحميل صور الغلاف وعرض الصور بالسجل" else "Cover Image Downloads & Image History",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 12.sp,
                                         color = TextPrimary,
                                     )
                                     Text(
-                                        if (state.language == AppLanguage.AR) "أزرار إيقاف التنزيل لتحديثات التطبيق والمحرك مع حذف الملفات غير المكتملة تلقائياً." else "Stop app and engine update downloads instantly with automatic partial file cleanup.",
+                                        if (state.language == AppLanguage.AR) "تحميل صور الغلاف من فيسبوك وسناب شات وX مع عرض معاينة مصغرة لصور البروفايل والغلاف في سجل التحميلات." else "Download public cover photos from Facebook, Snapchat, and X with inline thumbnail previews in History.",
                                         fontSize = 11.sp,
                                         color = TextMuted,
                                     )
@@ -685,13 +685,13 @@ fun MainScreen(viewModel: MainViewModel) {
                                 Text("📊", fontSize = 14.sp)
                                 Column {
                                     Text(
-                                        if (state.language == AppLanguage.AR) "حساب دقيق لحجم التنزيل" else "Dynamic Stream Footprints",
+                                        if (state.language == AppLanguage.AR) "حساب فوري لحجم التنزيل وتحديث الروابط" else "Dynamic Est. Size & URL Refresher",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 12.sp,
                                         color = TextPrimary,
                                     )
                                     Text(
-                                        if (state.language == AppLanguage.AR) "إعادة حساب الحجم المتوقع فورياً عبر الدقات المختلفة وخيارات الصوت وترميزات الفيديو." else "Real-time estimated filesize recalculation across resolutions, audio-only, and codecs.",
+                                        if (state.language == AppLanguage.AR) "إعادة حساب الحجم المتوقع فورياً عبر الدقات والترميزات، وإمكانية تحديث الروابط المنتهية بدون إعادة التحميل." else "Real-time estimated filesize badge across qualities/codecs plus an expired link refresher.",
                                         fontSize = 11.sp,
                                         color = TextMuted,
                                     )
@@ -699,16 +699,16 @@ fun MainScreen(viewModel: MainViewModel) {
                             }
 
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("🛡️", fontSize = 14.sp)
+                                Text("🎚️", fontSize = 14.sp)
                                 Column {
                                     Text(
-                                        if (state.language == AppLanguage.AR) "استخراج مستقر لفيديوهات يوتيوب" else "Resilient YouTube Extraction",
+                                        if (state.language == AppLanguage.AR) "تطابق كامل لمزايا سطح المكتب" else "Full Desktop Feature Parity",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 12.sp,
                                         color = TextPrimary,
                                     )
                                     Text(
-                                        if (state.language == AppLanguage.AR) "معالجة أخطاء 403 Forbidden وتدوير العملاء ودعم تحديات جافاسكريبت." else "Player client rotation and chunked connections preventing HTTP 403 and read timeouts.",
+                                        if (state.language == AppLanguage.AR) "توحيد مستوى الصوت، اختيار صيغ الصوت والفيديو، تحديد السرعة، فحص Checksum، وخيارات Wi-Fi والبطارية." else "Audio normalization, format & container selection, speed limiter, checksum validator, and Wi-Fi/battery controls.",
                                         fontSize = 11.sp,
                                         color = TextMuted,
                                     )
@@ -716,16 +716,16 @@ fun MainScreen(viewModel: MainViewModel) {
                             }
 
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("⚙️", fontSize = 14.sp)
+                                Text("📦", fontSize = 14.sp)
                                 Column {
                                     Text(
-                                        if (state.language == AppLanguage.AR) "توافق كامل وخيارات متقدمة" else "Full Desktop Feature Parity",
+                                        if (state.language == AppLanguage.AR) "إصدارات 7z فائقة الضغط وتشغيل أسرع" else "Ultra .7z Releases & Faster Startup",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 12.sp,
                                         color = TextPrimary,
                                     )
                                     Text(
-                                        if (state.language == AppLanguage.AR) "خيارات متعددة لحفظ البيانات الوصفية، والتحقق من سلامة التنزيلات." else "Metadata retention options, download queueing, and stream inspection enhancements.",
+                                        if (state.language == AppLanguage.AR) "ضغط جميع ملفات الإصدارات بصيغة .7z لتقليل الحجم، وتحسينات كبيرة لسرعة تشغيل تطبيق الحاسوب." else "Maximum LZMA2 .7z release compression and instant non-blocking Desktop launch.",
                                         fontSize = 11.sp,
                                         color = TextMuted,
                                     )
