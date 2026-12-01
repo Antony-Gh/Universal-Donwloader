@@ -902,10 +902,16 @@ public class DownloaderClient
     public async Task<List<HistoryRecordModel>> GetHistoryAsync(
         int limit = 50,
         string? search = null,
+        string? outputDirectory = null,
         CancellationToken cancellationToken = default)
     {
         var arguments = new List<string>();
         if (_scriptPath != null) arguments.Add($"\"{_scriptPath}\"");
+        if (!string.IsNullOrWhiteSpace(outputDirectory))
+        {
+            arguments.Add("--output");
+            arguments.Add($"\"{outputDirectory}\"");
+        }
         arguments.Add("--history");
         arguments.Add(limit.ToString());
 
@@ -933,10 +939,15 @@ public class DownloaderClient
     /// <summary>
     /// Clear all records from the SQLite history database.
     /// </summary>
-    public async Task<bool> ClearHistoryAsync(CancellationToken cancellationToken = default)
+    public async Task<bool> ClearHistoryAsync(string? outputDirectory = null, CancellationToken cancellationToken = default)
     {
         var arguments = new List<string>();
         if (_scriptPath != null) arguments.Add($"\"{_scriptPath}\"");
+        if (!string.IsNullOrWhiteSpace(outputDirectory))
+        {
+            arguments.Add("--output");
+            arguments.Add($"\"{outputDirectory}\"");
+        }
         arguments.Add("--history-clear");
         arguments.Add("--json");
 
@@ -1350,6 +1361,69 @@ public class DownloaderClient
             if (doc.RootElement.TryGetProperty("error", out var err))
             {
                 throw new Exception(err.GetString() ?? "Profile picture download failed.");
+            }
+        }
+        catch (JsonException) { }
+
+        throw new Exception(output.Trim());
+    }
+
+    /// <summary>
+    /// Download a public cover or banner photo from platforms like Facebook, Snapchat, X, etc.
+    /// </summary>
+    public async Task<string> DownloadCoverImageAsync(
+        string profileInput,
+        string? outputDirectory = null,
+        string? cookiesFromBrowser = null,
+        string? cookiesFile = null,
+        CancellationToken cancellationToken = default)
+    {
+        var arguments = new List<string>();
+        if (_scriptPath != null) arguments.Add($"\"{_scriptPath}\"");
+        if (!string.IsNullOrWhiteSpace(outputDirectory))
+        {
+            arguments.Add("--output");
+            arguments.Add($"\"{outputDirectory}\"");
+        }
+        if (!string.IsNullOrWhiteSpace(cookiesFile))
+        {
+            arguments.Add("--cookies");
+            arguments.Add($"\"{cookiesFile}\"");
+        }
+        else if (!string.IsNullOrWhiteSpace(cookiesFromBrowser))
+        {
+            arguments.Add("--cookies-from-browser");
+            arguments.Add(cookiesFromBrowser);
+        }
+        arguments.Add("--cover");
+        arguments.Add($"\"{profileInput}\"");
+        arguments.Add("--json");
+
+        var output = await RunProcessAndCaptureOutputAsync(arguments, cancellationToken);
+        if (string.IsNullOrWhiteSpace(output))
+        {
+            throw new Exception("Backend returned no output while resolving cover photo.");
+        }
+
+        // Parse last JSON object in output (in case any diagnostic text preceded it)
+        var jsonStart = output.LastIndexOf('{');
+        var candidateJson = jsonStart >= 0 ? output[jsonStart..] : output;
+        try
+        {
+            using var doc = JsonDocument.Parse(candidateJson);
+            if (doc.RootElement.TryGetProperty("saved_cover", out var savedCover))
+            {
+                var path = savedCover.GetString();
+                if (!string.IsNullOrWhiteSpace(path)) return path;
+            }
+            if (doc.RootElement.TryGetProperty("saved_profile", out var savedProfile))
+            {
+                var path = savedProfile.GetString();
+                if (!string.IsNullOrWhiteSpace(path)) return path;
+            }
+            if (doc.RootElement.TryGetProperty("error", out var err))
+            {
+                throw new Exception(err.GetString() ?? "Cover photo download failed.");
             }
         }
         catch (JsonException) { }

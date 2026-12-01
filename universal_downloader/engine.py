@@ -411,13 +411,23 @@ class DownloadEngine:
                 Platform.INSTAGRAM,
                 Platform.TWITTER,
                 Platform.THREADS,
+                Platform.SNAPCHAT,
             }:
                 saved_profile = self.download_profile(target.normalized_url)
+                filesize = saved_profile.stat().st_size if saved_profile.exists() else 0
                 return DownloadResult(
                     success=True,
                     url=target.normalized_url,
                     files=[saved_profile],
-                    metadata={"title": saved_profile.stem, "platform": target.platform.value},
+                    metadata={
+                        "title": f"Profile Picture: {saved_profile.name}",
+                        "uploader": "Profile Picture",
+                        "platform": target.platform.value,
+                        "content_type": "profile",
+                        "filesize": filesize,
+                        "format_id": "image",
+                        "thumbnail": str(saved_profile) if saved_profile.exists() else "",
+                    },
                 )
             if not self.config.json_output:
                 warning(
@@ -1116,6 +1126,24 @@ class DownloadEngine:
         )
 
         return self.profile_resolver.resolve(
+            target.normalized_url,
+            target.platform,
+            username,
+        )
+
+    def download_cover(self, profile_value: str) -> Path:
+        profile_url = resolve_profile_input(profile_value)
+        target = detect_target(profile_url, timeout=self.config.timeout)
+
+        if target.platform in {Platform.UNKNOWN, Platform.WHATSAPP}:
+            raise ProfileError("The supplied profile cannot be resolved safely.")
+
+        username = extract_username_from_profile_url(
+            target.normalized_url,
+            target.platform,
+        )
+
+        return self.profile_resolver.resolve_cover(
             target.normalized_url,
             target.platform,
             username,

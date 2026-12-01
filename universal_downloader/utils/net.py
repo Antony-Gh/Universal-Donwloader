@@ -421,6 +421,12 @@ def detect_content_type(url: str, platform: Platform) -> ContentType:
         if "/profile/" in path:
             return ContentType.PROFILE
 
+    if platform == Platform.SNAPCHAT:
+        if "/spotlight/" in path or "/p/" in path:
+            return ContentType.VIDEO
+        if "/add/" in path or path.startswith("/@") or (len(path.strip("/").split("/")) == 1 and path.strip("/")):
+            return ContentType.PROFILE
+
     if platform == Platform.PINTEREST:
         if "/pin/" in path:
             return ContentType.POST

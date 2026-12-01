@@ -31,7 +31,7 @@ from universal_downloader.exceptions import (
     UnsupportedPlatformError,
 )
 from universal_downloader.formats import parse_format, print_formats, unique_video_heights
-from universal_downloader.history import clear_history, get_db_path, get_history
+from universal_downloader.history import clear_history, get_db_path, get_history, record_download
 from universal_downloader.logging_utils import configure_logging, format_download_error
 from universal_downloader.models import ContentType, DetectedTarget, Platform
 from universal_downloader.notify import send_notification
@@ -108,6 +108,14 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "Download a publicly exposed profile image from a public "
             "profile URL or platform:username (e.g. instagram:username)."
+        ),
+    )
+
+    parser.add_argument(
+        "--cover",
+        help=(
+            "Download a publicly exposed cover/banner photo from a public "
+            "profile URL or platform:username (e.g. facebook:username, snapchat:username)."
         ),
     )
 
@@ -1907,6 +1915,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                     Platform.BLUESKY,
                     Platform.REDDIT,
                     Platform.YOUTUBE,
+                    Platform.SNAPCHAT,
                 }:
                     inspection = inspect_profile_images_detailed(
                         target.normalized_url,
@@ -2079,6 +2088,27 @@ def main(argv: Optional[list[str]] = None) -> int:
                     source_profile_url=src_url,
                     enhance_hd=enhance_hd,
                 )
+                if not config.no_history:
+                    try:
+                        filesize = saved.stat().st_size if saved.exists() else 0
+                        record_download(
+                            get_db_path(config.output_dir),
+                            url=src_url or img_url,
+                            files=[saved],
+                            metadata={
+                                "title": f"Image: {saved.name}",
+                                "uploader": "Discovered Image",
+                                "platform": "profile",
+                                "content_type": "image",
+                                "filesize": filesize,
+                                "format_id": "image",
+                                "thumbnail": str(saved) if saved.exists() else "",
+                            },
+                            status="completed",
+                        )
+                    except Exception as h_exc:
+                        LOGGER.debug("History recording for direct image skipped: %s", h_exc)
+
                 if config.json_output or config.json_stream:
                     print(json.dumps({"success": True, "saved_profile": str(saved)}))
                 else:
@@ -2194,6 +2224,28 @@ def main(argv: Optional[list[str]] = None) -> int:
 
                 saved = engine.download_profile(prof_val)
 
+                # Record profile picture download into history
+                if not config.no_history:
+                    try:
+                        filesize = saved.stat().st_size if saved.exists() else 0
+                        record_download(
+                            get_db_path(config.output_dir),
+                            url=prof_val,
+                            files=[saved],
+                            metadata={
+                                "title": f"Profile Picture: {saved.name}",
+                                "uploader": "Profile Picture",
+                                "platform": "profile",
+                                "content_type": "profile",
+                                "filesize": filesize,
+                                "format_id": "image",
+                                "thumbnail": str(saved) if saved.exists() else "",
+                            },
+                            status="completed",
+                        )
+                    except Exception as h_exc:
+                        LOGGER.debug("History recording for profile picture skipped: %s", h_exc)
+
                 if config.json_output or config.json_stream:
                     print(json.dumps({"success": True, "saved_profile": str(saved)}))
                 else:
@@ -2205,6 +2257,50 @@ def main(argv: Optional[list[str]] = None) -> int:
                     print(json.dumps({"success": False, "error": str(exc)}))
                 else:
                     failure(f"Profile picture download failed: {exc}", config)
+                return 1
+
+        # Cover photo resolution mode
+        if getattr(args, "cover", None):
+            cover_val = clean_protocol_url(args.cover)
+            try:
+                if not config.json_output and not config.json_stream:
+                    print_banner(config)
+
+                saved = engine.download_cover(cover_val)
+
+                # Record cover image download into history
+                if not config.no_history:
+                    try:
+                        filesize = saved.stat().st_size if saved.exists() else 0
+                        record_download(
+                            get_db_path(config.output_dir),
+                            url=cover_val,
+                            files=[saved],
+                            metadata={
+                                "title": f"Cover Photo: {saved.name}",
+                                "uploader": "Cover Photo",
+                                "platform": "cover",
+                                "content_type": "cover",
+                                "filesize": filesize,
+                                "format_id": "image",
+                                "thumbnail": str(saved) if saved.exists() else "",
+                            },
+                            status="completed",
+                        )
+                    except Exception as h_exc:
+                        LOGGER.debug("History recording for cover photo skipped: %s", h_exc)
+
+                if config.json_output or config.json_stream:
+                    print(json.dumps({"success": True, "saved_cover": str(saved)}))
+                else:
+                    success(f"Cover photo saved: {saved}", config)
+
+                return 0
+            except (ProfileError, Exception) as exc:
+                if config.json_output or config.json_stream:
+                    print(json.dumps({"success": False, "error": str(exc)}))
+                else:
+                    failure(f"Cover photo download failed: {exc}", config)
                 return 1
 
         # Smart Scheduling Gate

@@ -51,6 +51,8 @@ USERNAME_PLATFORM_PREFIXES = {
     "soundcloud": Platform.SOUNDCLOUD,
     "bandcamp": Platform.BANDCAMP,
     "bluesky": Platform.BLUESKY,
+    "snapchat": Platform.SNAPCHAT,
+    "snap": Platform.SNAPCHAT,
 }
 
 GENERIC_LOGO_SUBSTRINGS = (
@@ -229,8 +231,11 @@ def extract_username_from_profile_url(
         Platform.SOUNDCLOUD,
         Platform.TWITCH,
         Platform.BLUESKY,
+        Platform.SNAPCHAT,
     }:
         if segments:
+            if platform == Platform.SNAPCHAT and segments[0].lower() == "add" and len(segments) > 1:
+                return segments[1].lstrip("@")
             value = segments[0]
             if value.startswith("@"):
                 value = value[1:]
@@ -282,6 +287,7 @@ def resolve_profile_input(value: str) -> str:
                 Platform.TWITCH: "twitch.tv",
                 Platform.SOUNDCLOUD: "soundcloud.com",
                 Platform.BLUESKY: "bsky.app/profile",
+                Platform.SNAPCHAT: "snapchat.com/add",
             }
 
             domain = domain_map.get(platform, f"{prefix}.com")
@@ -910,12 +916,45 @@ def extract_public_profile_candidates(html_text: str, base_url: str = "") -> lis
         # Cover / Banner photos (explicitly marked as cover so avatars always sort first)
         (re.compile(r'"cover_photo"\s*:\s*\{[^\r\n]{0,600}?"uri"\s*:\s*"(https?:[^"]+)"', re.I), "Cover Photo", True),
         (re.compile(r'"coverPhoto"\s*:\s*\{[^\r\n]{0,600}?"uri"\s*:\s*"(https?:[^"]+)"', re.I), "Cover Photo", True),
+        (re.compile(r'"cover"\s*:\s*\{[^\r\n]{0,600}?"image"\s*:\s*\{[^\r\n]{0,300}?"uri"\s*:\s*"(https?:[^"]+)"', re.I), "Cover Photo", True),
+        (re.compile(r'<img[^>]+(?:data-imgperflogname=["\']profileCoverPhoto["\']|aria-label=["\']Cover photo["\']|alt=["\']Cover photo["\'])[^>]+src=["\'](https?://[^"\']+)["\']', re.I), "Cover Photo", True),
         (re.compile(r'"profile_banner_url"\s*:\s*"(https?:[^"]+)"', re.I), "Cover Banner", True),
         (re.compile(r'"banner_img"\s*:\s*"(https?:[^"]+)"', re.I), "Cover Banner", True),
+
+        # Snapchat Public Profile and Story Creator patterns
+        (re.compile(r'"(?:heroImage|bannerImage|backgroundImage|coverUrl|headerImage)"\s*:\s*"(https?:[^"]+)"', re.I), "Cover Photo", True),
+        (re.compile(r'"(?:heroImage|bannerImage|backgroundImage|coverUrl|headerImage)"\s*:\s*\{[^\r\n]{0,300}?"url"\s*:\s*"(https?:[^"]+)"', re.I), "Cover Photo", True),
+        (re.compile(r'"(?:bitmoji3dAvatarUrl|avatarUrl)"\s*:\s*"(https?:[^"]+)"', re.I), "Profile Picture (3D Bitmoji)", False),
+        (re.compile(r'"(?:bitmoji3dAvatarUrl|avatarUrl)"\s*:\s*\{[^\r\n]{0,300}?"url"\s*:\s*"(https?:[^"]+)"', re.I), "Profile Picture (3D Bitmoji)", False),
+        (re.compile(r'"snapcodeImageUrl"\s*:\s*"(https?:[^"]+)"', re.I), "Snapcode QR", False),
     ]
     for pattern, label, is_cover in owner_avatar_patterns:
         for match in pattern.finditer(html_text):
             add_candidate(match.group(1), label, is_cover=is_cover)
+
+    # 1.5. Snapchat Next.js SSR hydration (__NEXT_DATA__)
+    next_data_match = re.search(r'<script\s+id="__NEXT_DATA__"[^>]*>(.*?)</script>', html_text, re.I | re.S)
+    if next_data_match:
+        try:
+            nd = json.loads(next_data_match.group(1))
+            props = nd.get("props", {}).get("pageProps", {})
+            profile_data = props.get("userProfile") or props.get("curatedProfile") or props.get("publicProfileInfo") or props.get("profile") or {}
+            if isinstance(profile_data, dict):
+                for k in ("avatarUrl", "bitmoji3dAvatarUrl", "profilePictureUrl"):
+                    v = profile_data.get(k)
+                    if isinstance(v, str) and v.startswith("http"):
+                        add_candidate(v, "Profile Picture (Bitmoji)", is_cover=False)
+                for k in ("heroImage", "bannerImage", "backgroundImage", "coverUrl", "headerImage"):
+                    v = profile_data.get(k)
+                    if isinstance(v, str) and v.startswith("http"):
+                        add_candidate(v, "Cover Photo", is_cover=True)
+                    elif isinstance(v, dict) and isinstance(v.get("url"), str):
+                        add_candidate(v["url"], "Cover Photo", is_cover=True)
+                snapcode = profile_data.get("snapcodeImageUrl") or profile_data.get("snapcodeSvgUrl")
+                if isinstance(snapcode, str) and snapcode.startswith("http"):
+                    add_candidate(snapcode, "Snapcode QR", is_cover=False)
+        except Exception:
+            pass
 
     # 2. JSON-LD structured public metadata (<script type="application/ld+json">)
     ld_pattern = re.compile(
@@ -1225,6 +1264,7 @@ def inspect_profile_images_detailed(
         Platform.BLUESKY,
         Platform.REDDIT,
         Platform.YOUTUBE,
+        Platform.SNAPCHAT,
     }
 
     def collect_from_html() -> None:
@@ -1443,8 +1483,9 @@ def download_direct_profile_image(
     config: AppConfig,
     source_profile_url: Optional[str] = None,
     enhance_hd: bool = False,
+    is_cover: bool = False,
 ) -> Path:
-    """Download a specific discovered profile/cover image URL directly into output_dir/<platform>/profile_pictures/."""
+    """Download a specific discovered profile/cover image URL directly into output_dir/<platform>/profile_pictures/ or cover_images/."""
     cookie_jar = load_cookie_jar(config)
     platform = Platform.UNKNOWN
     username = "profile_image"
@@ -1482,16 +1523,19 @@ def download_direct_profile_image(
         except Exception:
             pass
 
+    subfolder = "cover_images" if is_cover else "profile_pictures"
+    tag_prefix = "cover" if is_cover else "profile"
+    base_file_name = f"{username}_cover" if is_cover else username
     try:
-        destination_dir = config.output_dir / platform_directory(platform) / "profile_pictures"
+        destination_dir = config.output_dir / platform_directory(platform) / subfolder
         destination_dir.mkdir(parents=True, exist_ok=True)
     except (PermissionError, OSError):
         config.output_dir = get_default_download_dir()
-        destination_dir = config.output_dir / platform_directory(platform) / "profile_pictures"
+        destination_dir = config.output_dir / platform_directory(platform) / subfolder
         destination_dir.mkdir(parents=True, exist_ok=True)
     destination = ensure_inside_directory(
         config.output_dir,
-        unique_path(destination_dir / (sanitize_filename(username, "profile") + suffix_tag + ext)),
+        unique_path(destination_dir / (sanitize_filename(base_file_name, tag_prefix) + suffix_tag + ext)),
     )
     destination.write_bytes(data)
     return destination
@@ -1765,4 +1809,40 @@ class ProfilePhotoResolver:
 
         raise ProfileError(
             "A profile image URL was found, but it could not be downloaded."
+        )
+
+    def resolve_cover(
+        self,
+        profile_url: str,
+        platform: Platform,
+        username_hint: Optional[str] = None,
+    ) -> Path:
+        target = detect_target(profile_url, timeout=self.config.timeout)
+        info(f"Platform: {platform.value}", self.config)
+        info("Resolving verified cover / banner images...", self.config)
+
+        verified = inspect_profile_images(
+            target.normalized_url,
+            platform=platform,
+            config=self.config,
+            extractor=self.extractor,
+        )
+
+        covers = [c for c in verified if c.is_cover]
+        if not covers:
+            # Fallback to any banner-like or wide aspect ratio image (width >= 1.35 * height)
+            covers = [c for c in verified if c.width and c.height and (c.width / c.height) >= 1.35]
+
+        if not covers:
+            raise ProfileError(
+                f"No publicly exposed cover or banner photo found for this {platform.value} profile."
+            )
+
+        best = covers[0]
+        return download_direct_profile_image(
+            best.url,
+            self.config,
+            source_profile_url=target.normalized_url,
+            enhance_hd=best.enhance_hd,
+            is_cover=True,
         )

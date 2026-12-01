@@ -761,6 +761,7 @@ public partial class MainWindow : Window
 
         StartDownloadText.Text = T("StartDownload");
         ProfilePicButtonText.Text = T("ProfilePic");
+        CoverImageButtonText.Text = T("CoverImage");
         AddToQueueButton.Content = T("AddToQueue");
         CancelButton.Content = T("Cancel");
         LiveTerminalHeader.Text = T("LiveTerminal");
@@ -1788,6 +1789,8 @@ public partial class MainWindow : Window
                 }
                 catch { }
             }
+
+            _ = LoadHistoryAsync();
         }
         catch (Exception ex)
         {
@@ -1799,6 +1802,73 @@ public partial class MainWindow : Window
             ProfilePicButton.IsEnabled = true;
             ProfilePicIcon.IsVisible = true;
             ProfilePicSpinner.IsVisible = false;
+            EndGlobalActivity();
+        }
+    }
+
+    private async void CoverImageButton_Click(object? sender, RoutedEventArgs e)
+    {
+        var input = UrlTextBox.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(input))
+        {
+            GlobalStatusText.Text = "Enter a profile URL or platform:username (e.g. facebook:user, snapchat:user, x:user).";
+            return;
+        }
+
+        SaveUserSettings();
+        CoverImageButton.IsEnabled = false;
+        CoverImageIcon.IsVisible = false;
+        CoverImageSpinner.IsVisible = true;
+        BeginGlobalActivity("Resolving & downloading cover image...");
+        OnRawOutputReceived(this, $"[Cover] Resolving cover image for: {input}");
+
+        try
+        {
+            var effectiveDir = GetEffectiveOutputDirectory();
+            var cookiesFile = GetSelectedCookiesFile();
+            var cookiesBrowser = string.IsNullOrWhiteSpace(cookiesFile) ? GetSelectedCookiesBrowser() : null;
+
+            var savedPath = await _client.DownloadCoverImageAsync(
+                input,
+                outputDirectory: effectiveDir,
+                cookiesFromBrowser: cookiesBrowser,
+                cookiesFile: cookiesFile);
+
+            OnRawOutputReceived(this, $"[Complete] Cover image saved: {savedPath}");
+            GlobalStatusText.Text = $"Cover image saved: {Path.GetFileName(savedPath)}";
+
+            // Display saved cover image in preview card immediately
+            if (File.Exists(savedPath))
+            {
+                try
+                {
+                    var bytes = await File.ReadAllBytesAsync(savedPath);
+                    using var ms = new MemoryStream(bytes);
+                    ThumbnailImage.Source = new Bitmap(ms);
+                    PlatformBadge.Text = "COVER IMAGE";
+                    VideoTitleLabel.Text = Path.GetFileName(savedPath);
+                    UploaderLabel.Text = savedPath;
+                    ViewsLabel.Text = PlatformUtils.FormatBytes(bytes.Length);
+                    ViewsContainer.IsVisible = true;
+                    DurationBadge.IsVisible = false;
+                    MetadataLoadingText.IsVisible = false;
+                    MetadataCard.IsVisible = true;
+                }
+                catch { }
+            }
+
+            _ = LoadHistoryAsync();
+        }
+        catch (Exception ex)
+        {
+            OnRawOutputReceived(this, $"[Error] Cover image failed: {ex.Message}");
+            GlobalStatusText.Text = $"Cover image failed: {ex.Message}";
+        }
+        finally
+        {
+            CoverImageButton.IsEnabled = true;
+            CoverImageIcon.IsVisible = true;
+            CoverImageSpinner.IsVisible = false;
             EndGlobalActivity();
         }
     }
@@ -2431,6 +2501,8 @@ public partial class MainWindow : Window
                         }
                         catch { }
                     }
+
+                    _ = LoadHistoryAsync();
                 }
                 catch (Exception ex)
                 {
@@ -3644,7 +3716,8 @@ public partial class MainWindow : Window
         BeginGlobalActivity("Loading download history...");
         try
         {
-            var records = await _client.GetHistoryAsync(limit: 50, search: search);
+            var effectiveDir = GetEffectiveOutputDirectory();
+            var records = await _client.GetHistoryAsync(limit: 50, search: search, outputDirectory: effectiveDir);
             HistoryListBox.ItemsSource = records;
             GlobalStatusText.Text = "Ready";
         }
@@ -3670,7 +3743,8 @@ public partial class MainWindow : Window
 
     private async void HistoryClearButton_Click(object? sender, RoutedEventArgs e)
     {
-        await _client.ClearHistoryAsync();
+        var effectiveDir = GetEffectiveOutputDirectory();
+        await _client.ClearHistoryAsync(outputDirectory: effectiveDir);
         await LoadHistoryAsync();
     }
 
