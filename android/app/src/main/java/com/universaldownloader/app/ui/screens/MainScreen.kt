@@ -316,6 +316,13 @@ fun MainScreen(viewModel: MainViewModel) {
                                         viewModel.openPlaylistPicker()
                                     },
                                 )
+                                DropdownMenuItem(
+                                    text = { Text(strings.shrinkTrimStudio) },
+                                    onClick = {
+                                        showUpdateMenu = false
+                                        viewModel.openShrinkTrimDialog()
+                                    },
+                                )
                             }
                         }
                     },
@@ -1166,6 +1173,135 @@ fun MainScreen(viewModel: MainViewModel) {
             },
             dismissButton = {
                 TextButton(onClick = { viewModel.dismissPlaylistPicker() }) {
+                    Text(strings.close, color = TextSecondary)
+                }
+            },
+        )
+    }
+
+    if (state.isShrinkTrimDialogOpen) {
+        var selectedUri by remember { mutableStateOf<Uri?>(null) }
+        var selectedFileName by remember { mutableStateOf("") }
+        var trimStart by remember { mutableStateOf("00:00:00") }
+        var trimEnd by remember { mutableStateOf("") }
+        var losslessTrim by remember { mutableStateOf(true) }
+
+        val pickMediaLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.OpenDocument(),
+        ) { uri ->
+            if (uri != null) {
+                selectedUri = uri
+                selectedFileName = uri.lastPathSegment?.substringAfterLast('/') ?: "selected_media.mp4"
+            }
+        }
+
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissShrinkTrimDialog() },
+            containerColor = SurfaceCard,
+            shape = RoundedCornerShape(16.dp),
+            title = {
+                Text(strings.shrinkTrimStudio, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 440.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    OutlinedButton(
+                        onClick = { pickMediaLauncher.launch(arrayOf("video/*", "audio/*")) },
+                        enabled = !state.isRunningMediaTool,
+                        modifier = Modifier.fillMaxWidth(),
+                        border = BorderStroke(1.dp, AccentSky),
+                    ) {
+                        Text(
+                            if (selectedFileName.isBlank()) "Select Local Video / Audio" else selectedFileName,
+                            color = AccentSky,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontSize = 12.sp,
+                        )
+                    }
+
+                    Text("1-Click Compress Presets", color = AccentSky, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = { selectedUri?.let { viewModel.shrinkLocalVideo(it, selectedFileName, 10.0) } },
+                            enabled = selectedUri != null && !state.isRunningMediaTool,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentIndigo),
+                        ) { Text("Discord\n<10 MB", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold) }
+                        Button(
+                            onClick = { selectedUri?.let { viewModel.shrinkLocalVideo(it, selectedFileName, 16.0) } },
+                            enabled = selectedUri != null && !state.isRunningMediaTool,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
+                        ) { Text("WhatsApp\n<16 MB", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold) }
+                        Button(
+                            onClick = { selectedUri?.let { viewModel.shrinkLocalVideo(it, selectedFileName, 25.0) } },
+                            enabled = selectedUri != null && !state.isRunningMediaTool,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEA580C)),
+                        ) { Text("Nitro\n<25 MB", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold) }
+                    }
+
+                    Text("Lossless Clip Trimmer", color = AccentSky, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = trimStart,
+                            onValueChange = { trimStart = it },
+                            label = { Text("Start", fontSize = 11.sp) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        OutlinedTextField(
+                            value = trimEnd,
+                            onValueChange = { trimEnd = it },
+                            label = { Text("End", fontSize = 11.sp) },
+                            placeholder = { Text("00:01:30", fontSize = 11.sp) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text("Lossless Stream Copy (Instant)", color = TextPrimary, fontSize = 12.sp)
+                        Switch(checked = losslessTrim, onCheckedChange = { losslessTrim = it })
+                    }
+                    Button(
+                        onClick = { selectedUri?.let { viewModel.trimLocalMedia(it, selectedFileName, trimStart, trimEnd, losslessTrim) } },
+                        enabled = selectedUri != null && !state.isRunningMediaTool,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = AccentBlue),
+                    ) {
+                        Text("Trim Clip", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+
+                    if (state.isRunningMediaTool) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = AccentSky)
+                    }
+                    state.mediaToolStatusMessage?.let { msg ->
+                        Text(
+                            msg,
+                            color = if (msg.startsWith("Saved:")) SuccessGreen else AccentSky,
+                            fontSize = 11.sp,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { viewModel.dismissShrinkTrimDialog() },
+                    enabled = !state.isRunningMediaTool,
+                ) {
                     Text(strings.close, color = TextSecondary)
                 }
             },

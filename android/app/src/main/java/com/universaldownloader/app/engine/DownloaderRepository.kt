@@ -1710,6 +1710,189 @@ class DownloaderRepository(private val appContext: Context) {
         }
     }
 
+    /**
+     * Execute Android's bundled FFmpeg binary (from youtubedl-android:ffmpeg) with proper LD_LIBRARY_PATH.
+     */
+    internal fun runBundledFfmpeg(args: List<String>): Pair<Int, String> {
+        val nativeLibDir = appContext.applicationInfo.nativeLibraryDir
+        val pkgLibDir = File(appContext.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/lib")
+        val candidates = listOf(
+            File(nativeLibDir, "libffmpeg.so"),
+            File(appContext.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/bin/ffmpeg"),
+        )
+        val ffmpegPath = candidates.firstOrNull { it.exists() && it.canExecute() }?.absolutePath ?: "ffmpeg"
+
+        val pb = ProcessBuilder(listOf(ffmpegPath) + args).redirectErrorStream(true)
+        val env = pb.environment()
+        val ldParts = mutableListOf<String>()
+        if (nativeLibDir.isNotBlank()) ldParts.add(nativeLibDir)
+        if (pkgLibDir.exists()) ldParts.add(pkgLibDir.absolutePath)
+        env["LD_LIBRARY_PATH"]?.takeIf { it.isNotBlank() }?.let { ldParts.add(it) }
+        if (ldParts.isNotEmpty()) {
+            env["LD_LIBRARY_PATH"] = ldParts.joinToString(File.pathSeparator)
+        }
+
+        val proc = pb.start()
+        val output = proc.inputStream.bufferedReader().use { it.readText() }
+        val exitCode = proc.waitFor()
+        return exitCode to output
+    }
+
+    private fun probeDurationWithFfmpeg(file: File): Double {
+        val (_, out) = runBundledFfmpeg(listOf("-hide_banner", "-i", file.absolutePath))
+        val match = Regex("""Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)""").find(out) ?: return 0.0
+        val h = match.groupValues[1].toDoubleOrNull() ?: 0.0
+        val m = match.groupValues[2].toDoubleOrNull() ?: 0.0
+        val s = match.groupValues[3].toDoubleOrNull() ?: 0.0
+        return h * 3600.0 + m * 60.0 + s
+    }
+
+    private fun parseTimestampToSeconds(raw: String): Double {
+        val cleaned = raw.trim()
+        if (cleaned.isEmpty()) return 0.0
+        val parts = cleaned.split(':')
+        return when (parts.size) {
+            3 -> (parts[0].toDoubleOrNull() ?: 0.0) * 3600.0 + (parts[1].toDoubleOrNull() ?: 0.0) * 60.0 + (parts[2].toDoubleOrNull() ?: 0.0)
+            2 -> (parts[0].toDoubleOrNull() ?: 0.0) * 60.0 + (parts[1].toDoubleOrNull() ?: 0.0)
+            else -> cleaned.toDoubleOrNull() ?: 0.0
+        }
+    }
+
+    /**
+     * Shrink a local video file to fit strictly under [targetMb] (e.g. 10 MB Discord, 16 MB WhatsApp, 25 MB Nitro).
+     */
+    suspend fun shrinkLocalVideo(
+        uri: Uri,
+        displayName: String,
+        targetMb: Double,
+        onLog: (String) -> Unit,
+    ): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            val safeName = displayName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "video.mp4" }
+            val tempIn = File(appContext.cacheDir, "shrink_in_${System.currentTimeMillis()}_$safeName")
+            appContext.contentResolver.openInputStream(uri)?.use { input ->
+                tempIn.outputStream().use { out -> input.copyTo(out) }
+            } ?: throw IllegalArgumentException("Unable to read selected video.")
+
+            try {
+                val targetBytes = (targetMb * 1024.0 * 1024.0).toLong()
+                val outDir = getOutputDirectory(audioOnly = false)
+                val baseStem = safeName.substringBeforeLast('.').ifBlank { "video" }
+                val dest = File(outDir, "${baseStem}_${targetMb.toInt()}MB_${System.currentTimeMillis()}.mp4")
+
+                if (tempIn.length() <= targetBytes) {
+                    tempIn.copyTo(dest, overwrite = true)
+                    scanMediaFile(dest)
+                    onLog("[Shrink] File is already under ${targetMb.toInt()} MB; copied cleanly.")
+                    return@runCatching dest
+                }
+
+                val duration = probeDurationWithFfmpeg(tempIn)
+                if (duration <= 0.0) throw RuntimeException("Could not determine video duration for bitrate calculation.")
+
+                val availableBits = targetBytes * 8.0 * 0.94
+                val totalKbps = (availableBits / duration) / 1000.0
+                val audioKbps = (totalKbps * 0.15).coerceIn(32.0, 128.0).toInt()
+                val videoKbps = (totalKbps - audioKbps).toInt()
+                if (videoKbps < 120) {
+                    throw RuntimeException("Video (${duration.toInt()}s) is too long to fit under ${targetMb.toInt()} MB without severe quality loss.")
+                }
+
+                val maxHeight = when {
+                    videoKbps >= 2500 -> 1080
+                    videoKbps >= 1200 -> 720
+                    videoKbps >= 600 -> 480
+                    else -> 360
+                }
+                onLog("[Shrink] Compressing (${duration.toInt()}s) -> ${videoKbps}k video / ${audioKbps}k audio (max ${maxHeight}p)...")
+
+                val args = listOf(
+                    "-y", "-hide_banner", "-loglevel", "error",
+                    "-i", tempIn.absolutePath,
+                    "-c:v", "libx264", "-b:v", "${videoKbps}k",
+                    "-maxrate", "${(videoKbps * 1.2).toInt()}k",
+                    "-bufsize", "${videoKbps * 2}k",
+                    "-preset", "veryfast",
+                    "-vf", "scale=-2:'min($maxHeight,ih)'",
+                    "-c:a", "aac", "-b:a", "${audioKbps}k",
+                    "-movflags", "+faststart",
+                    dest.absolutePath,
+                )
+                val (code, out) = runBundledFfmpeg(args)
+                if (code != 0 || !dest.exists() || dest.length() == 0L) {
+                    throw RuntimeException("FFmpeg shrink failed: ${out.takeLast(300)}")
+                }
+                scanMediaFile(dest)
+                onLog("[Complete] Shrunk video saved: ${dest.name}")
+                dest
+            } finally {
+                tempIn.delete()
+            }
+        }
+    }
+
+    /**
+     * Trim a local video or audio file between [startTime] and optional [endTime].
+     */
+    suspend fun trimLocalMedia(
+        uri: Uri,
+        displayName: String,
+        startTime: String,
+        endTime: String,
+        lossless: Boolean,
+        onLog: (String) -> Unit,
+    ): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            val safeName = displayName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "media.mp4" }
+            val ext = safeName.substringAfterLast('.', "mp4").lowercase(Locale.US)
+            val tempIn = File(appContext.cacheDir, "trim_in_${System.currentTimeMillis()}_$safeName")
+            appContext.contentResolver.openInputStream(uri)?.use { input ->
+                tempIn.outputStream().use { out -> input.copyTo(out) }
+            } ?: throw IllegalArgumentException("Unable to read selected file.")
+
+            try {
+                val startSec = parseTimestampToSeconds(startTime)
+                val endSec = endTime.trim().takeIf { it.isNotEmpty() }?.let { parseTimestampToSeconds(it) }
+                if (endSec != null && endSec <= startSec) {
+                    throw IllegalArgumentException("End time must be greater than start time.")
+                }
+
+                val isAudio = ext in setOf("mp3", "m4a", "wav", "flac", "opus", "ogg", "aac")
+                val outDir = getOutputDirectory(audioOnly = isAudio)
+                val baseStem = safeName.substringBeforeLast('.').ifBlank { "clip" }
+                val dest = File(outDir, "${baseStem}_trim_${System.currentTimeMillis()}.$ext")
+
+                val args = mutableListOf(
+                    "-y", "-hide_banner", "-loglevel", "error",
+                    "-ss", String.format(Locale.US, "%.3f", startSec),
+                    "-i", tempIn.absolutePath,
+                )
+                if (endSec != null) {
+                    args.addAll(listOf("-t", String.format(Locale.US, "%.3f", endSec - startSec)))
+                }
+                if (lossless) {
+                    args.addAll(listOf("-c", "copy", "-avoid_negative_ts", "make_zero"))
+                } else if (isAudio) {
+                    args.addAll(listOf("-c:a", "aac", "-b:a", "192k"))
+                } else {
+                    args.addAll(listOf("-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "aac", "-b:a", "192k"))
+                }
+                args.add(dest.absolutePath)
+
+                onLog("[Trim] Cutting clip from $startTime${if (endTime.isNotBlank()) " to $endTime" else ""}...")
+                val (code, out) = runBundledFfmpeg(args)
+                if (code != 0 || !dest.exists() || dest.length() == 0L) {
+                    throw RuntimeException("FFmpeg trim failed: ${out.takeLast(300)}")
+                }
+                scanMediaFile(dest)
+                onLog("[Complete] Trimmed clip saved: ${dest.name}")
+                dest
+            } finally {
+                tempIn.delete()
+            }
+        }
+    }
+
     private fun isIgnoredLine(line: String): Boolean {
         return ignoredLogPatterns.any { line.contains(it, ignoreCase = true) }
     }

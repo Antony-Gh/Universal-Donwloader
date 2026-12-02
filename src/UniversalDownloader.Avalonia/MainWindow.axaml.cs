@@ -4559,6 +4559,138 @@ public partial class MainWindow : Window
             PlatformUtils.OpenFolder(_lastAiStemsOutputPath);
     }
 
+    private string? _lastShrinkOutputPath;
+    private string? _lastTrimOutputPath;
+
+    private async void ShrinkBrowseButton_Click(object? sender, RoutedEventArgs e)
+    {
+        var topLevel = TopLevel.GetTopLevel(this);
+        if (topLevel == null) return;
+        var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Select video file to shrink",
+            AllowMultiple = false,
+        });
+        var path = files.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path))
+            ShrinkFileBox.Text = path;
+    }
+
+    private async void ShrinkRunButton_Click(object? sender, RoutedEventArgs e)
+    {
+        var filePath = ShrinkFileBox.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+        {
+            ShrinkStatusText.Text = "Please select a valid local video file first.";
+            return;
+        }
+
+        string targetSpec = ShrinkPresetCombo.SelectedIndex switch
+        {
+            0 => "discord_10mb",
+            1 => "whatsapp_16mb",
+            2 => "email_20mb",
+            3 => "discord_25mb",
+            _ => !string.IsNullOrWhiteSpace(ShrinkCustomMbBox.Text) ? $"{ShrinkCustomMbBox.Text.Trim()}M" : "discord_10mb",
+        };
+
+        ShrinkRunButton.IsEnabled = false;
+        ShrinkProgress.IsVisible = true;
+        ShrinkOpenOutButton.IsVisible = false;
+        ShrinkStatusText.Text = $"Shrinking video to fit {targetSpec}...";
+        BeginGlobalActivity($"Shrinking video ({targetSpec})...");
+
+        try
+        {
+            var saved = await _client.ShrinkLocalFileAsync(filePath, targetSpec: targetSpec);
+            _lastShrinkOutputPath = saved;
+            var sizeStr = File.Exists(saved) ? PlatformUtils.FormatBytes(new FileInfo(saved).Length) : "";
+            ShrinkOpenOutButton.IsVisible = true;
+            ShrinkStatusText.Text = $"Saved {Path.GetFileName(saved)} ({sizeStr})";
+            OnRawOutputReceived(this, $"[Shrink Studio] Saved: {saved} ({sizeStr})");
+            GlobalStatusText.Text = $"Video shrunk: {Path.GetFileName(saved)}";
+        }
+        catch (Exception ex)
+        {
+            ShrinkStatusText.Text = ex.Message;
+            OnRawOutputReceived(this, $"[Error] Shrink failed: {ex.Message}");
+        }
+        finally
+        {
+            ShrinkRunButton.IsEnabled = true;
+            ShrinkProgress.IsVisible = false;
+            EndGlobalActivity();
+        }
+    }
+
+    private void ShrinkOpenOutButton_Click(object? sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(_lastShrinkOutputPath))
+            PlatformUtils.OpenFolder(_lastShrinkOutputPath);
+    }
+
+    private async void TrimBrowseButton_Click(object? sender, RoutedEventArgs e)
+    {
+        var topLevel = TopLevel.GetTopLevel(this);
+        if (topLevel == null) return;
+        var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Select video or audio file to trim",
+            AllowMultiple = false,
+        });
+        var path = files.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path))
+            TrimFileBox.Text = path;
+    }
+
+    private async void TrimRunButton_Click(object? sender, RoutedEventArgs e)
+    {
+        var filePath = TrimFileBox.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+        {
+            TrimStatusText.Text = "Please select a valid local media file first.";
+            return;
+        }
+
+        var startTime = TrimStartBox.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(startTime)) startTime = "0";
+        var endTime = TrimEndBox.Text?.Trim();
+        var lossless = TrimLosslessCheck.IsChecked == true;
+
+        TrimRunButton.IsEnabled = false;
+        TrimProgress.IsVisible = true;
+        TrimOpenOutButton.IsVisible = false;
+        TrimStatusText.Text = lossless ? "Trimming clip (lossless stream copy)..." : "Trimming clip (frame-exact re-encode)...";
+        BeginGlobalActivity("Trimming local media clip...");
+
+        try
+        {
+            var saved = await _client.TrimLocalFileAsync(filePath, startTime, endTime, lossless);
+            _lastTrimOutputPath = saved;
+            TrimOpenOutButton.IsVisible = true;
+            TrimStatusText.Text = $"Saved clip: {Path.GetFileName(saved)}";
+            OnRawOutputReceived(this, $"[Clip Trimmer] Saved: {saved}");
+            GlobalStatusText.Text = $"Trimmed clip saved: {Path.GetFileName(saved)}";
+        }
+        catch (Exception ex)
+        {
+            TrimStatusText.Text = ex.Message;
+            OnRawOutputReceived(this, $"[Error] Clip trim failed: {ex.Message}");
+        }
+        finally
+        {
+            TrimRunButton.IsEnabled = true;
+            TrimProgress.IsVisible = false;
+            EndGlobalActivity();
+        }
+    }
+
+    private void TrimOpenOutButton_Click(object? sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(_lastTrimOutputPath))
+            PlatformUtils.OpenFolder(_lastTrimOutputPath);
+    }
+
     private async void RegisterNativeHostButton_Click(object? sender, RoutedEventArgs e)
     {
         RegisterNativeHostButton.IsEnabled = false;

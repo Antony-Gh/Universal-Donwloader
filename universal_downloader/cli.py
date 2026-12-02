@@ -731,6 +731,43 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["both", "karaoke", "vocals"],
         help="Stem separation mode for --stems-file: both, karaoke (instrumental), or vocals (default: both).",
     )
+    ai_group.add_argument(
+        "--shrink-file",
+        type=Path,
+        default=None,
+        metavar="PATH",
+        help="Compress a local video file to fit under a target preset/size (e.g. discord_10mb, whatsapp_16mb, 15M).",
+    )
+    ai_group.add_argument(
+        "--shrink-target",
+        type=str,
+        default="discord_10mb",
+        help="Target size or preset for --shrink-file (discord_10mb, whatsapp_16mb, discord_25mb, email_20mb, or e.g. 12M).",
+    )
+    ai_group.add_argument(
+        "--trim-file",
+        type=Path,
+        default=None,
+        metavar="PATH",
+        help="Trim a local audio/video file between --trim-start and --trim-end.",
+    )
+    ai_group.add_argument(
+        "--trim-start",
+        type=str,
+        default="0",
+        help="Start timestamp for --trim-file (e.g. 00:00:15 or 15).",
+    )
+    ai_group.add_argument(
+        "--trim-end",
+        type=str,
+        default=None,
+        help="Optional end timestamp for --trim-file (e.g. 00:01:30 or 90).",
+    )
+    ai_group.add_argument(
+        "--trim-reencode",
+        action="store_true",
+        help="Re-encode instead of lossless stream copy when using --trim-file (slower, frame-exact).",
+    )
 
     # Authentication & Cookies
     auth_group = parser.add_argument_group("Authentication & Cookies")
@@ -1751,6 +1788,83 @@ def main(argv: Optional[list[str]] = None) -> int:
                     print(json.dumps({"success": False, "error": str(exc)}))
                 else:
                     failure(f"Stem separation failed: {exc}", config)
+                return 1
+
+        # Direct local media shrink mode (--shrink-file)
+        if getattr(args, "shrink_file", None):
+            from universal_downloader.shrink import shrink_media
+
+            src_media = Path(args.shrink_file).expanduser().resolve()
+            target_spec = str(getattr(args, "shrink_target", "discord_10mb") or "discord_10mb")
+            try:
+                out_dir = Path(args.output).expanduser().resolve() if getattr(args, "output", None) else src_media.parent
+                out_dir.mkdir(parents=True, exist_ok=True)
+                safe_tag = re.sub(r"[^A-Za-z0-9_-]+", "_", target_spec.strip()) or "shrunk"
+                dest = out_dir / f"{src_media.stem}_{safe_tag}.mp4"
+                saved = shrink_media(src_media, target_spec=target_spec, output_path=dest)
+                if config.json_output or config.json_stream:
+                    print(json.dumps({"success": True, "outputs": {"shrunk": str(saved)}}, indent=2))
+                else:
+                    print_banner(config)
+                    success(f"Shrunk video saved: {saved}", config)
+                return 0
+            except Exception as exc:
+                if config.json_output or config.json_stream:
+                    print(json.dumps({"success": False, "error": str(exc)}))
+                else:
+                    failure(f"Media shrink failed: {exc}", config)
+                return 1
+
+        # Direct local clip trimmer mode (--trim-file)
+        if getattr(args, "trim_file", None):
+            import subprocess as _sp
+            from universal_downloader.ffmpeg_manager import ensure_ffmpeg, find_ffmpeg
+            from universal_downloader.section import VideoSection, parse_time
+
+            src_media = Path(args.trim_file).expanduser().resolve()
+            try:
+                if not src_media.is_file():
+                    raise FileNotFoundError(f"Media file not found: {src_media}")
+                ff = find_ffmpeg() or ensure_ffmpeg(auto_download=False)
+                if not ff:
+                    raise DependencyError("FFmpeg is required for video trimming.")
+
+                start_sec = parse_time(str(getattr(args, "trim_start", "0") or "0"))
+                raw_end = getattr(args, "trim_end", None)
+                end_sec = parse_time(str(raw_end)) if raw_end and str(raw_end).strip() else None
+                if end_sec is not None and end_sec <= start_sec:
+                    raise ValueError("End time must be greater than start time.")
+
+                sec = VideoSection(start=start_sec, end=end_sec)
+                out_dir = Path(args.output).expanduser().resolve() if getattr(args, "output", None) else src_media.parent
+                out_dir.mkdir(parents=True, exist_ok=True)
+                ext = src_media.suffix or ".mp4"
+                dest = out_dir / f"{src_media.stem}{sec.file_suffix()}{ext}"
+
+                cmd = [str(ff), "-y", "-hide_banner", "-loglevel", "error", "-ss", f"{start_sec:.3f}", "-i", str(src_media)]
+                if end_sec is not None:
+                    cmd.extend(["-t", f"{(end_sec - start_sec):.3f}"])
+                if getattr(args, "trim_reencode", False):
+                    cmd.extend(["-c:v", "libx264", "-preset", "medium", "-crf", "20", "-c:a", "aac", "-b:a", "192k"])
+                else:
+                    cmd.extend(["-c", "copy", "-avoid_negative_ts", "make_zero"])
+                cmd.append(str(dest))
+
+                proc = _sp.run(cmd, capture_output=True, text=True, check=False)
+                if proc.returncode != 0 or not dest.is_file():
+                    raise DownloadError(f"FFmpeg trim failed: {(proc.stderr or proc.stdout or '').strip()}")
+
+                if config.json_output or config.json_stream:
+                    print(json.dumps({"success": True, "outputs": {"trimmed": str(dest)}}, indent=2))
+                else:
+                    print_banner(config)
+                    success(f"Trimmed clip saved: {dest}", config)
+                return 0
+            except Exception as exc:
+                if config.json_output or config.json_stream:
+                    print(json.dumps({"success": False, "error": str(exc)}))
+                else:
+                    failure(f"Clip trim failed: {exc}", config)
                 return 1
 
         # Direct local media conversion / audio extraction mode

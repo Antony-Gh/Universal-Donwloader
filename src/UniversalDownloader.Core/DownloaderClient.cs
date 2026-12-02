@@ -1565,6 +1565,69 @@ public class DownloaderClient
         return ParseAiOutputsJson(output, "Stem separation failed.");
     }
 
+    /// <summary>
+    /// Compress a local video file to fit under a Discord / WhatsApp / Email / custom MB target size.
+    /// </summary>
+    public async Task<string> ShrinkLocalFileAsync(
+        string filePath,
+        string targetSpec = "discord_10mb",
+        string? outputDirectory = null,
+        CancellationToken cancellationToken = default)
+    {
+        var arguments = new List<string>();
+        if (_scriptPath != null) arguments.Add($"\"{_scriptPath}\"");
+        arguments.Add("--shrink-file");
+        arguments.Add($"\"{filePath}\"");
+        arguments.Add("--shrink-target");
+        arguments.Add(string.IsNullOrWhiteSpace(targetSpec) ? "discord_10mb" : targetSpec.Trim());
+        if (!string.IsNullOrWhiteSpace(outputDirectory))
+        {
+            arguments.Add("--output");
+            arguments.Add($"\"{outputDirectory}\"");
+        }
+        arguments.Add("--json");
+
+        var output = await RunProcessAndCaptureOutputAsync(arguments, cancellationToken);
+        var map = ParseAiOutputsJson(output, "Media shrink failed.");
+        return map.Values.FirstOrDefault() ?? throw new Exception("Shrink completed without an output path.");
+    }
+
+    /// <summary>
+    /// Trim a local video/audio file between startTime and optional endTime (lossless stream copy by default).
+    /// </summary>
+    public async Task<string> TrimLocalFileAsync(
+        string filePath,
+        string startTime,
+        string? endTime = null,
+        bool lossless = true,
+        string? outputDirectory = null,
+        CancellationToken cancellationToken = default)
+    {
+        var arguments = new List<string>();
+        if (_scriptPath != null) arguments.Add($"\"{_scriptPath}\"");
+        arguments.Add("--trim-file");
+        arguments.Add($"\"{filePath}\"");
+        arguments.Add("--trim-start");
+        arguments.Add(string.IsNullOrWhiteSpace(startTime) ? "0" : startTime.Trim());
+        if (!string.IsNullOrWhiteSpace(endTime))
+        {
+            arguments.Add("--trim-end");
+            arguments.Add(endTime.Trim());
+        }
+        if (!lossless)
+            arguments.Add("--trim-reencode");
+        if (!string.IsNullOrWhiteSpace(outputDirectory))
+        {
+            arguments.Add("--output");
+            arguments.Add($"\"{outputDirectory}\"");
+        }
+        arguments.Add("--json");
+
+        var output = await RunProcessAndCaptureOutputAsync(arguments, cancellationToken);
+        var map = ParseAiOutputsJson(output, "Clip trim failed.");
+        return map.Values.FirstOrDefault() ?? throw new Exception("Clip trim completed without an output path.");
+    }
+
     private static Dictionary<string, string> ParseAiOutputsJson(string output, string defaultError)
     {
         if (string.IsNullOrWhiteSpace(output))

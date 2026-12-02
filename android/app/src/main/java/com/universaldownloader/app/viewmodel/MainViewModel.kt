@@ -100,6 +100,9 @@ data class MainUiState(
     val playlistPickerTitle: String = "",
     val playlistEntries: List<com.universaldownloader.app.model.PlaylistEntry> = emptyList(),
     val playlistPickerError: String? = null,
+    val isShrinkTrimDialogOpen: Boolean = false,
+    val isRunningMediaTool: Boolean = false,
+    val mediaToolStatusMessage: String? = null,
 ) {
     val isAnyTaskRunning: Boolean
         get() = engineStatus == EngineStatus.INITIALIZING ||
@@ -1471,6 +1474,91 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         appendLog("[Playlist] Queued ${newItems.size} selected video(s) from '${st.playlistPickerTitle}'.")
+    }
+
+    fun openShrinkTrimDialog() {
+        _uiState.update { it.copy(isShrinkTrimDialogOpen = true, mediaToolStatusMessage = null) }
+    }
+
+    fun dismissShrinkTrimDialog() {
+        if (_uiState.value.isRunningMediaTool) return
+        _uiState.update { it.copy(isShrinkTrimDialogOpen = false, mediaToolStatusMessage = null) }
+    }
+
+    fun shrinkLocalVideo(uri: android.net.Uri, displayName: String, targetMb: Double) {
+        if (_uiState.value.isRunningMediaTool) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isRunningMediaTool = true,
+                    mediaToolStatusMessage = "Compressing to < ${targetMb.toInt()} MB...",
+                )
+            }
+            val result = repo.shrinkLocalVideo(uri, displayName, targetMb) { appendLog(it) }
+            result.fold(
+                onSuccess = { savedFile ->
+                    withContext(Dispatchers.IO) {
+                        historyStore.record(
+                            url = "local://shrink/${savedFile.name}",
+                            title = "Shrunk (${targetMb.toInt()} MB): ${savedFile.name}",
+                            platform = "SHRINK STUDIO",
+                            filePath = savedFile.absolutePath,
+                        )
+                    }
+                    loadHistory()
+                    _uiState.update {
+                        it.copy(
+                            isRunningMediaTool = false,
+                            mediaToolStatusMessage = "Saved: ${savedFile.name} (${String.format(java.util.Locale.US, "%.1f MB", savedFile.length() / (1024.0 * 1024.0))})",
+                            globalStatus = "Shrunk video saved: ${savedFile.name}",
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    val msg = err.message ?: "Video shrink failed"
+                    appendLog("[Error] $msg")
+                    _uiState.update { it.copy(isRunningMediaTool = false, mediaToolStatusMessage = msg) }
+                },
+            )
+        }
+    }
+
+    fun trimLocalMedia(uri: android.net.Uri, displayName: String, startTime: String, endTime: String, lossless: Boolean) {
+        if (_uiState.value.isRunningMediaTool) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isRunningMediaTool = true,
+                    mediaToolStatusMessage = if (lossless) "Trimming clip (lossless)..." else "Trimming clip (re-encoding)...",
+                )
+            }
+            val result = repo.trimLocalMedia(uri, displayName, startTime, endTime, lossless) { appendLog(it) }
+            result.fold(
+                onSuccess = { savedFile ->
+                    withContext(Dispatchers.IO) {
+                        historyStore.record(
+                            url = "local://trim/${savedFile.name}",
+                            title = "Trimmed Clip: ${savedFile.name}",
+                            platform = "CLIP TRIMMER",
+                            filePath = savedFile.absolutePath,
+                        )
+                    }
+                    loadHistory()
+                    _uiState.update {
+                        it.copy(
+                            isRunningMediaTool = false,
+                            mediaToolStatusMessage = "Saved: ${savedFile.name}",
+                            globalStatus = "Trimmed clip saved: ${savedFile.name}",
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    val msg = err.message ?: "Clip trim failed"
+                    appendLog("[Error] $msg")
+                    _uiState.update { it.copy(isRunningMediaTool = false, mediaToolStatusMessage = msg) }
+                },
+            )
+        }
     }
 
     fun receiveFromPcLan(rawUrl: String) {

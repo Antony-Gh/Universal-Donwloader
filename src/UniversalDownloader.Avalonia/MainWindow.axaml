@@ -1453,6 +1453,91 @@
                                 </Grid>
                             </StackPanel>
                         </Border>
+
+                        <!-- Card 3: Media Shrink Studio (Discord / WhatsApp / Custom MB) -->
+                        <Border Background="#1E1E24" BorderBrush="#2E2E3E" BorderThickness="1" CornerRadius="10" Padding="18">
+                            <StackPanel Spacing="12">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <StackPanel Grid.Column="0" Spacing="2">
+                                        <TextBlock x:Name="ShrinkStudioHeader" Text="Media Shrink Studio (Discord &amp; WhatsApp Presets)" FontSize="15" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                        <TextBlock x:Name="ShrinkStudioSubtitle" Text="Automatically compute optimal video/audio bitrates and downscale to fit strictly under Discord (10 MB / 25 MB), WhatsApp (16 MB), Email (20 MB), or a custom target size." FontSize="12" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <Border Grid.Column="1" Background="#7C2D12" CornerRadius="6" Padding="8,4" VerticalAlignment="Top">
+                                        <TextBlock Text="SHRINK STUDIO" FontSize="10" FontWeight="Bold" Foreground="#FDBA74"/>
+                                    </Border>
+                                </Grid>
+
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBox x:Name="ShrinkFileBox" Grid.Column="0" FlowDirection="LeftToRight" Watermark="Select a local video file to compress (.mp4, .mkv, .mov, .webm)..."/>
+                                    <Button x:Name="ShrinkBrowseButton" Grid.Column="1" Margin="8,0,0,0" Padding="14,8" Background="#374151" Foreground="White" FontSize="12" FontWeight="SemiBold" Content="Browse..." Click="ShrinkBrowseButton_Click"/>
+                                </Grid>
+
+                                <Grid ColumnDefinitions="*,12,180">
+                                    <StackPanel Grid.Column="0" Spacing="4">
+                                        <TextBlock Text="Target Size Preset" FontSize="11" Foreground="#9CA3AF"/>
+                                        <ComboBox x:Name="ShrinkPresetCombo" SelectedIndex="0" HorizontalAlignment="Stretch">
+                                            <ComboBoxItem Content="Discord Free (&lt; 10 MB)"/>
+                                            <ComboBoxItem Content="WhatsApp (&lt; 16 MB)"/>
+                                            <ComboBoxItem Content="Email Attachment (&lt; 20 MB)"/>
+                                            <ComboBoxItem Content="Discord Nitro (&lt; 25 MB)"/>
+                                            <ComboBoxItem Content="Custom Target Size (MB)"/>
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Spacing="4">
+                                        <TextBlock Text="Custom MB (optional)" FontSize="11" Foreground="#9CA3AF"/>
+                                        <TextBox x:Name="ShrinkCustomMbBox" FlowDirection="LeftToRight" Watermark="e.g. 12"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <ProgressBar x:Name="ShrinkProgress" IsIndeterminate="True" Height="4" Foreground="#F97316" IsVisible="False"/>
+
+                                <Grid ColumnDefinitions="Auto,*,Auto">
+                                    <Button x:Name="ShrinkRunButton" Grid.Column="0" Padding="16,9" Background="#EA580C" Foreground="White" FontWeight="Bold" FontSize="12" Content="Shrink Video" Click="ShrinkRunButton_Click"/>
+                                    <TextBlock x:Name="ShrinkStatusText" Grid.Column="1" VerticalAlignment="Center" Margin="12,0" FontSize="12" Foreground="#94A3B8" TextTrimming="CharacterEllipsis"/>
+                                    <Button x:Name="ShrinkOpenOutButton" Grid.Column="2" Padding="12,7" Background="#1E293B" Foreground="#FDBA74" FontSize="12" Content="Open Folder" IsVisible="False" Click="ShrinkOpenOutButton_Click"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Card 4: Lossless Clip Trimmer Studio -->
+                        <Border Background="#1E1E24" BorderBrush="#2E2E3E" BorderThickness="1" CornerRadius="10" Padding="18">
+                            <StackPanel Spacing="12">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <StackPanel Grid.Column="0" Spacing="2">
+                                        <TextBlock x:Name="TrimStudioHeader" Text="Lossless Clip Trimmer Studio" FontSize="15" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                        <TextBlock x:Name="TrimStudioSubtitle" Text="Cut exact video or audio highlights with instant lossless stream copy (zero quality loss) or frame-accurate re-encoding." FontSize="12" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <Border Grid.Column="1" Background="#1E3A8A" CornerRadius="6" Padding="8,4" VerticalAlignment="Top">
+                                        <TextBlock Text="CLIP TRIMMER" FontSize="10" FontWeight="Bold" Foreground="#93C5FD"/>
+                                    </Border>
+                                </Grid>
+
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBox x:Name="TrimFileBox" Grid.Column="0" FlowDirection="LeftToRight" Watermark="Select a local video or audio file to trim..."/>
+                                    <Button x:Name="TrimBrowseButton" Grid.Column="1" Margin="8,0,0,0" Padding="14,8" Background="#374151" Foreground="White" FontSize="12" FontWeight="SemiBold" Content="Browse..." Click="TrimBrowseButton_Click"/>
+                                </Grid>
+
+                                <Grid ColumnDefinitions="*,12,*,12,Auto">
+                                    <StackPanel Grid.Column="0" Spacing="4">
+                                        <TextBlock Text="Start Time (HH:MM:SS or sec)" FontSize="11" Foreground="#9CA3AF"/>
+                                        <TextBox x:Name="TrimStartBox" FlowDirection="LeftToRight" Text="00:00:00" Watermark="00:00:15"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Spacing="4">
+                                        <TextBlock Text="End Time (optional)" FontSize="11" Foreground="#9CA3AF"/>
+                                        <TextBox x:Name="TrimEndBox" FlowDirection="LeftToRight" Watermark="00:01:30"/>
+                                    </StackPanel>
+                                    <CheckBox x:Name="TrimLosslessCheck" Grid.Column="4" Content="Lossless Stream Copy (Instant)" IsChecked="True" VerticalAlignment="Bottom" Margin="0,0,0,6"/>
+                                </Grid>
+
+                                <ProgressBar x:Name="TrimProgress" IsIndeterminate="True" Height="4" Foreground="#3B82F6" IsVisible="False"/>
+
+                                <Grid ColumnDefinitions="Auto,*,Auto">
+                                    <Button x:Name="TrimRunButton" Grid.Column="0" Padding="16,9" Background="#2563EB" Foreground="White" FontWeight="Bold" FontSize="12" Content="Trim Clip" Click="TrimRunButton_Click"/>
+                                    <TextBlock x:Name="TrimStatusText" Grid.Column="1" VerticalAlignment="Center" Margin="12,0" FontSize="12" Foreground="#94A3B8" TextTrimming="CharacterEllipsis"/>
+                                    <Button x:Name="TrimOpenOutButton" Grid.Column="2" Padding="12,7" Background="#1E293B" Foreground="#93C5FD" FontSize="12" Content="Open Folder" IsVisible="False" Click="TrimOpenOutButton_Click"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

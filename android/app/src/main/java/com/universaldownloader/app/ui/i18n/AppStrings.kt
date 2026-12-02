@@ -118,6 +118,7 @@ data class AppStrings(
     val grantCameraPermission: String,
     val pickPlaylistVideos: String,
     val queueSelected: String,
+    val shrinkTrimStudio: String,
 )
 
 val EnglishStrings = AppStrings(
@@ -231,6 +232,7 @@ val EnglishStrings = AppStrings(
     grantCameraPermission = "Grant Camera Permission",
     pickPlaylistVideos = "Playlist / Channel Picker",
     queueSelected = "+ Queue Selected",
+    shrinkTrimStudio = "Shrink & Clip Studio",
 )
 
 val ArabicStrings = AppStrings(
@@ -344,6 +346,7 @@ val ArabicStrings = AppStrings(
     grantCameraPermission = "منح إذن الكاميرا",
     pickPlaylistVideos = "اختيار فيديوهات القائمة / القناة",
     queueSelected = "+ إضافة المحدد للقائمة",
+    shrinkTrimStudio = "ضغط وقص الفيديو (Discord/WhatsApp)",
 )
 
 fun stringsFor(language: AppLanguage): AppStrings =
