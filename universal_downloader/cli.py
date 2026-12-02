@@ -710,6 +710,27 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Generate an extractive AI summary of the transcript (.summary.txt).",
     )
+    ai_group.add_argument(
+        "--transcribe-file",
+        type=Path,
+        default=None,
+        metavar="PATH",
+        help="Run local Whisper AI transcription directly on an existing media file.",
+    )
+    ai_group.add_argument(
+        "--stems-file",
+        type=Path,
+        default=None,
+        metavar="PATH",
+        help="Separate vocals and instrumental/karaoke stems directly from a local media file.",
+    )
+    ai_group.add_argument(
+        "--stems-mode",
+        type=str,
+        default="both",
+        choices=["both", "karaoke", "vocals"],
+        help="Stem separation mode for --stems-file: both, karaoke (instrumental), or vocals (default: both).",
+    )
 
     # Authentication & Cookies
     auth_group = parser.add_argument_group("Authentication & Cookies")
@@ -1674,6 +1695,62 @@ def main(argv: Optional[list[str]] = None) -> int:
                     print(json.dumps({"success": False, "url": page_url, "error": str(exc)}))
                 else:
                     failure(f"Media sniff failed: {exc}", config)
+                return 1
+
+        # Direct local AI transcription mode (--transcribe-file)
+        if getattr(args, "transcribe_file", None):
+            from universal_downloader.transcriber import transcribe_media
+
+            src_media = Path(args.transcribe_file).expanduser().resolve()
+            try:
+                raw_fmts = str(getattr(args, "transcribe_format", "srt,txt,vtt") or "srt,txt,vtt")
+                fmts_tuple = tuple(f.strip().lower() for f in raw_fmts.split(",") if f.strip()) or ("srt", "txt", "vtt")
+                out_dir = Path(args.output).expanduser().resolve() if getattr(args, "output", None) else src_media.parent
+                outputs = transcribe_media(
+                    media_path=src_media,
+                    output_dir=out_dir,
+                    model_name=str(getattr(args, "whisper_model", "base") or "base"),
+                    language=getattr(args, "whisper_lang", None),
+                    formats=fmts_tuple,
+                    summarize=bool(getattr(args, "summarize", False)),
+                )
+                serialized = {k: str(v) for k, v in outputs.items()}
+                if config.json_output or config.json_stream:
+                    print(json.dumps({"success": True, "outputs": serialized}, indent=2))
+                else:
+                    print_banner(config)
+                    for k, v in serialized.items():
+                        success(f"[{k.upper()}] {v}", config)
+                return 0
+            except Exception as exc:
+                if config.json_output or config.json_stream:
+                    print(json.dumps({"success": False, "error": str(exc)}))
+                else:
+                    failure(f"AI transcription failed: {exc}", config)
+                return 1
+
+        # Direct local AI vocal/instrumental stem separation mode (--stems-file)
+        if getattr(args, "stems_file", None):
+            from universal_downloader.stems import separate_stems
+
+            src_media = Path(args.stems_file).expanduser().resolve()
+            try:
+                out_dir = Path(args.output).expanduser().resolve() if getattr(args, "output", None) else src_media.parent
+                mode = str(getattr(args, "stems_mode", "both") or "both")
+                outputs = separate_stems(src_media, output_dir=out_dir, mode=mode)
+                serialized = {k: str(v) for k, v in outputs.items()}
+                if config.json_output or config.json_stream:
+                    print(json.dumps({"success": True, "outputs": serialized}, indent=2))
+                else:
+                    print_banner(config)
+                    for k, v in serialized.items():
+                        success(f"[{k.upper()}] {v}", config)
+                return 0
+            except Exception as exc:
+                if config.json_output or config.json_stream:
+                    print(json.dumps({"success": False, "error": str(exc)}))
+                else:
+                    failure(f"Stem separation failed: {exc}", config)
                 return 1
 
         # Direct local media conversion / audio extraction mode

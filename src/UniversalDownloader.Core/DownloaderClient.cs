@@ -1500,6 +1500,106 @@ public class DownloaderClient
     }
 
     /// <summary>
+    /// Run local Whisper AI transcription/subtitling directly on an existing media file.
+    /// Returns a map of format key (srt, vtt, txt, summary) to generated file path.
+    /// </summary>
+    public async Task<Dictionary<string, string>> TranscribeLocalFileAsync(
+        string filePath,
+        string model = "base",
+        string? language = null,
+        string formats = "srt,vtt,txt",
+        bool summarize = false,
+        string? outputDirectory = null,
+        CancellationToken cancellationToken = default)
+    {
+        var arguments = new List<string>();
+        if (_scriptPath != null) arguments.Add($"\"{_scriptPath}\"");
+        arguments.Add("--transcribe-file");
+        arguments.Add($"\"{filePath}\"");
+        arguments.Add("--whisper-model");
+        arguments.Add(string.IsNullOrWhiteSpace(model) ? "base" : model);
+        if (!string.IsNullOrWhiteSpace(language) && !language.Equals("auto", StringComparison.OrdinalIgnoreCase))
+        {
+            arguments.Add("--whisper-lang");
+            arguments.Add(language.Trim());
+        }
+        arguments.Add("--transcribe-format");
+        arguments.Add(string.IsNullOrWhiteSpace(formats) ? "srt,vtt,txt" : formats);
+        if (summarize)
+            arguments.Add("--summarize");
+        if (!string.IsNullOrWhiteSpace(outputDirectory))
+        {
+            arguments.Add("--output");
+            arguments.Add($"\"{outputDirectory}\"");
+        }
+        arguments.Add("--json");
+
+        var output = await RunProcessAndCaptureOutputAsync(arguments, cancellationToken);
+        return ParseAiOutputsJson(output, "AI transcription failed.");
+    }
+
+    /// <summary>
+    /// Run local AI vocal & instrumental stem separation (Demucs or FFmpeg fallback) directly on an existing media file.
+    /// Returns a map of stem name (vocals, instrumental) to generated file path.
+    /// </summary>
+    public async Task<Dictionary<string, string>> SeparateStemsLocalFileAsync(
+        string filePath,
+        string mode = "both",
+        string? outputDirectory = null,
+        CancellationToken cancellationToken = default)
+    {
+        var arguments = new List<string>();
+        if (_scriptPath != null) arguments.Add($"\"{_scriptPath}\"");
+        arguments.Add("--stems-file");
+        arguments.Add($"\"{filePath}\"");
+        arguments.Add("--stems-mode");
+        arguments.Add(string.IsNullOrWhiteSpace(mode) ? "both" : mode);
+        if (!string.IsNullOrWhiteSpace(outputDirectory))
+        {
+            arguments.Add("--output");
+            arguments.Add($"\"{outputDirectory}\"");
+        }
+        arguments.Add("--json");
+
+        var output = await RunProcessAndCaptureOutputAsync(arguments, cancellationToken);
+        return ParseAiOutputsJson(output, "Stem separation failed.");
+    }
+
+    private static Dictionary<string, string> ParseAiOutputsJson(string output, string defaultError)
+    {
+        if (string.IsNullOrWhiteSpace(output))
+            throw new Exception(defaultError);
+
+        var jsonStart = output.IndexOf('{');
+        var candidate = jsonStart >= 0 ? output[jsonStart..] : output;
+        try
+        {
+            using var doc = JsonDocument.Parse(candidate);
+            if (doc.RootElement.TryGetProperty("success", out var okProp) && okProp.GetBoolean())
+            {
+                var results = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                if (doc.RootElement.TryGetProperty("outputs", out var outputsProp) && outputsProp.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (var prop in outputsProp.EnumerateObject())
+                    {
+                        var val = prop.Value.GetString();
+                        if (!string.IsNullOrWhiteSpace(val))
+                            results[prop.Name] = val;
+                    }
+                }
+                return results;
+            }
+            if (doc.RootElement.TryGetProperty("error", out var errProp))
+            {
+                throw new Exception(errProp.GetString() ?? defaultError);
+            }
+        }
+        catch (JsonException) { }
+
+        throw new Exception(output.Trim());
+    }
+
+    /// <summary>
     /// Cancel the active download process.
     /// </summary>
     public void Cancel()

@@ -722,6 +722,7 @@ public partial class MainWindow : Window
         StreamsTab.Header = T("TabStreams");
         HistoryTab.Header = T("TabHistory");
         SubscriptionsTab.Header = T("TabSubscriptions");
+        AiStudioTab.Header = T("TabAiStudio");
         LogsTab.Header = T("TabLogs");
         PrivacyTab.Header = T("TabPrivacy");
         CreditsTab.Header = T("TabCredits");
@@ -4326,6 +4327,163 @@ public partial class MainWindow : Window
         GlobalStatusText.Text = _settings.Language == "ar"
             ? "تم تحديث قواعد التوجيه الذكية."
             : "Smart routing rules updated.";
+    }
+
+    private string? _lastAiWhisperOutputPath;
+    private string? _lastAiStemsOutputPath;
+
+    private async void AiWhisperBrowseButton_Click(object? sender, RoutedEventArgs e)
+    {
+        var topLevel = TopLevel.GetTopLevel(this);
+        if (topLevel == null) return;
+        var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Select video or audio file to transcribe with Whisper AI",
+            AllowMultiple = false,
+        });
+        var path = files.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path))
+            AiWhisperFileBox.Text = path;
+    }
+
+    private async void AiWhisperRunButton_Click(object? sender, RoutedEventArgs e)
+    {
+        var filePath = AiWhisperFileBox.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+        {
+            AiWhisperStatusText.Text = "Please select a valid local media file first.";
+            return;
+        }
+
+        var fmtList = new List<string>();
+        if (AiWhisperSrtCheck.IsChecked == true) fmtList.Add("srt");
+        if (AiWhisperVttCheck.IsChecked == true) fmtList.Add("vtt");
+        if (AiWhisperTxtCheck.IsChecked == true) fmtList.Add("txt");
+        if (fmtList.Count == 0) fmtList.Add("srt");
+
+        var modelName = AiWhisperModelCombo.SelectedIndex switch
+        {
+            0 => "tiny",
+            1 => "base",
+            2 => "small",
+            3 => "medium",
+            4 => "large",
+            _ => "base",
+        };
+        var lang = AiWhisperLangBox.Text?.Trim();
+        var summarize = AiWhisperSummaryCheck.IsChecked == true;
+
+        AiWhisperRunButton.IsEnabled = false;
+        AiWhisperProgress.IsVisible = true;
+        AiWhisperOpenOutButton.IsVisible = false;
+        AiWhisperStatusText.Text = $"Transcribing with Whisper ({modelName})...";
+        BeginGlobalActivity($"Whisper AI transcribing {Path.GetFileName(filePath)}...");
+        OnRawOutputReceived(this, $"[AI Studio] Starting Whisper ({modelName}) transcription for: {filePath}");
+
+        try
+        {
+            var outputs = await _client.TranscribeLocalFileAsync(
+                filePath: filePath,
+                model: modelName,
+                language: lang,
+                formats: string.Join(",", fmtList),
+                summarize: summarize,
+                outputDirectory: Path.GetDirectoryName(filePath));
+
+            _lastAiWhisperOutputPath = outputs.Values.FirstOrDefault() ?? filePath;
+            AiWhisperOpenOutButton.IsVisible = true;
+            AiWhisperStatusText.Text = $"Generated {outputs.Count} file(s): {string.Join(", ", outputs.Keys.Select(k => k.ToUpperInvariant()))}";
+            OnRawOutputReceived(this, $"[Complete] Whisper AI finished: {string.Join(", ", outputs.Values.Select(Path.GetFileName))}");
+            GlobalStatusText.Text = "Whisper AI transcription complete!";
+        }
+        catch (Exception ex)
+        {
+            AiWhisperStatusText.Text = ex.Message;
+            OnRawOutputReceived(this, $"[Error] Whisper AI failed: {ex.Message}");
+            GlobalStatusText.Text = $"Transcription failed: {ex.Message}";
+        }
+        finally
+        {
+            AiWhisperRunButton.IsEnabled = true;
+            AiWhisperProgress.IsVisible = false;
+            EndGlobalActivity();
+        }
+    }
+
+    private void AiWhisperOpenOutButton_Click(object? sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(_lastAiWhisperOutputPath))
+            PlatformUtils.OpenFolder(_lastAiWhisperOutputPath);
+    }
+
+    private async void AiStemsBrowseButton_Click(object? sender, RoutedEventArgs e)
+    {
+        var topLevel = TopLevel.GetTopLevel(this);
+        if (topLevel == null) return;
+        var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Select audio or video file for vocal / instrumental separation",
+            AllowMultiple = false,
+        });
+        var path = files.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path))
+            AiStemsFileBox.Text = path;
+    }
+
+    private async void AiStemsRunButton_Click(object? sender, RoutedEventArgs e)
+    {
+        var filePath = AiStemsFileBox.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+        {
+            AiStemsStatusText.Text = "Please select a valid local audio/video file first.";
+            return;
+        }
+
+        var mode = AiStemsModeCombo.SelectedIndex switch
+        {
+            1 => "karaoke",
+            2 => "vocals",
+            _ => "both",
+        };
+
+        AiStemsRunButton.IsEnabled = false;
+        AiStemsProgress.IsVisible = true;
+        AiStemsOpenOutButton.IsVisible = false;
+        AiStemsStatusText.Text = $"Separating stems ({mode})...";
+        BeginGlobalActivity($"AI Studio separating stems for {Path.GetFileName(filePath)}...");
+        OnRawOutputReceived(this, $"[AI Studio] Separating vocals/instrumental ({mode}) for: {filePath}");
+
+        try
+        {
+            var outputs = await _client.SeparateStemsLocalFileAsync(
+                filePath: filePath,
+                mode: mode,
+                outputDirectory: Path.GetDirectoryName(filePath));
+
+            _lastAiStemsOutputPath = outputs.Values.FirstOrDefault() ?? filePath;
+            AiStemsOpenOutButton.IsVisible = true;
+            AiStemsStatusText.Text = $"Saved {outputs.Count} stem(s): {string.Join(", ", outputs.Values.Select(Path.GetFileName))}";
+            OnRawOutputReceived(this, $"[Complete] Stem separation finished: {string.Join(", ", outputs.Values.Select(Path.GetFileName))}");
+            GlobalStatusText.Text = "Vocal / Instrumental separation complete!";
+        }
+        catch (Exception ex)
+        {
+            AiStemsStatusText.Text = ex.Message;
+            OnRawOutputReceived(this, $"[Error] Stem separation failed: {ex.Message}");
+            GlobalStatusText.Text = $"Stem separation failed: {ex.Message}";
+        }
+        finally
+        {
+            AiStemsRunButton.IsEnabled = true;
+            AiStemsProgress.IsVisible = false;
+            EndGlobalActivity();
+        }
+    }
+
+    private void AiStemsOpenOutButton_Click(object? sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(_lastAiStemsOutputPath))
+            PlatformUtils.OpenFolder(_lastAiStemsOutputPath);
     }
 
     private async void RegisterNativeHostButton_Click(object? sender, RoutedEventArgs e)

@@ -1345,6 +1345,103 @@
                 </Border>
             </TabItem>
 
+            <!-- AI MEDIA STUDIO TAB (WHISPER SUBTITLES & VOCAL/STEM ISOLATION) -->
+            <TabItem x:Name="AiStudioTab" Header="AI Studio">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,15,0,0">
+                    <StackPanel Spacing="14" Margin="0,0,6,16">
+                        <!-- Card 1: Whisper Auto-Subtitles & Transcription -->
+                        <Border Background="#1E1E24" BorderBrush="#2E2E3E" BorderThickness="1" CornerRadius="10" Padding="18">
+                            <StackPanel Spacing="12">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <StackPanel Grid.Column="0" Spacing="2">
+                                        <TextBlock x:Name="AiWhisperHeader" Text="Whisper AI Auto-Subtitles &amp; Transcripts" FontSize="15" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                        <TextBlock x:Name="AiWhisperSubtitle" Text="Generate accurate offline SRT/VTT subtitles, plain transcripts, and extractive summaries from any local video or audio file." FontSize="12" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <Border Grid.Column="1" Background="#312E81" CornerRadius="6" Padding="8,4" VerticalAlignment="Top">
+                                        <TextBlock Text="WHISPER AI" FontSize="10" FontWeight="Bold" Foreground="#C7D2FE"/>
+                                    </Border>
+                                </Grid>
+
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBox x:Name="AiWhisperFileBox" Grid.Column="0" FlowDirection="LeftToRight" Watermark="Select a local video or audio file (.mp4, .mkv, .mp3, .wav)..."/>
+                                    <Button x:Name="AiWhisperBrowseButton" Grid.Column="1" Margin="8,0,0,0" Padding="14,8" Background="#374151" Foreground="White" FontSize="12" FontWeight="SemiBold" Content="Browse..." Click="AiWhisperBrowseButton_Click"/>
+                                </Grid>
+
+                                <Grid ColumnDefinitions="*,12,*,12,*">
+                                    <StackPanel Grid.Column="0" Spacing="4">
+                                        <TextBlock Text="Whisper Model" FontSize="11" Foreground="#9CA3AF"/>
+                                        <ComboBox x:Name="AiWhisperModelCombo" SelectedIndex="1" HorizontalAlignment="Stretch">
+                                            <ComboBoxItem Content="tiny (Fastest)"/>
+                                            <ComboBoxItem Content="base (Balanced)"/>
+                                            <ComboBoxItem Content="small (Accurate)"/>
+                                            <ComboBoxItem Content="medium (High Accuracy)"/>
+                                            <ComboBoxItem Content="large (Studio Quality)"/>
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Spacing="4">
+                                        <TextBlock Text="Language (or auto)" FontSize="11" Foreground="#9CA3AF"/>
+                                        <TextBox x:Name="AiWhisperLangBox" FlowDirection="LeftToRight" Text="auto" Watermark="auto, en, ar, es..."/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="4" Spacing="4" VerticalAlignment="Bottom">
+                                        <WrapPanel Orientation="Horizontal">
+                                            <CheckBox x:Name="AiWhisperSrtCheck" Content="SRT" IsChecked="True" Margin="0,0,10,0"/>
+                                            <CheckBox x:Name="AiWhisperVttCheck" Content="VTT" IsChecked="True" Margin="0,0,10,0"/>
+                                            <CheckBox x:Name="AiWhisperTxtCheck" Content="TXT" IsChecked="True" Margin="0,0,10,0"/>
+                                            <CheckBox x:Name="AiWhisperSummaryCheck" Content="Summary" IsChecked="True"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Grid>
+
+                                <ProgressBar x:Name="AiWhisperProgress" IsIndeterminate="True" Height="4" Foreground="#6366F1" IsVisible="False"/>
+
+                                <Grid ColumnDefinitions="Auto,*,Auto">
+                                    <Button x:Name="AiWhisperRunButton" Grid.Column="0" Padding="16,9" Background="#6366F1" Foreground="White" FontWeight="Bold" FontSize="12" Content="Generate Subtitles &amp; Transcript" Click="AiWhisperRunButton_Click"/>
+                                    <TextBlock x:Name="AiWhisperStatusText" Grid.Column="1" VerticalAlignment="Center" Margin="12,0" FontSize="12" Foreground="#94A3B8" TextTrimming="CharacterEllipsis"/>
+                                    <Button x:Name="AiWhisperOpenOutButton" Grid.Column="2" Padding="12,7" Background="#1E293B" Foreground="#38BDF8" FontSize="12" Content="Open Folder" IsVisible="False" Click="AiWhisperOpenOutButton_Click"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Card 2: AI Vocal & Instrumental Stem Separation -->
+                        <Border Background="#1E1E24" BorderBrush="#2E2E3E" BorderThickness="1" CornerRadius="10" Padding="18">
+                            <StackPanel Spacing="12">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <StackPanel Grid.Column="0" Spacing="2">
+                                        <TextBlock x:Name="AiStemsHeader" Text="AI Vocal &amp; Instrumental Stem Separator (Karaoke Studio)" FontSize="15" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                        <TextBlock x:Name="AiStemsSubtitle" Text="Isolate clean vocals or create karaoke instrumental tracks using Demucs AI (with automatic zero-dependency FFmpeg fallback)." FontSize="12" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <Border Grid.Column="1" Background="#064E3B" CornerRadius="6" Padding="8,4" VerticalAlignment="Top">
+                                        <TextBlock Text="STEMS / KARAOKE" FontSize="10" FontWeight="Bold" Foreground="#6EE7B7"/>
+                                    </Border>
+                                </Grid>
+
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBox x:Name="AiStemsFileBox" Grid.Column="0" FlowDirection="LeftToRight" Watermark="Select an audio or video file (.mp3, .wav, .flac, .mp4)..."/>
+                                    <Button x:Name="AiStemsBrowseButton" Grid.Column="1" Margin="8,0,0,0" Padding="14,8" Background="#374151" Foreground="White" FontSize="12" FontWeight="SemiBold" Content="Browse..." Click="AiStemsBrowseButton_Click"/>
+                                </Grid>
+
+                                <StackPanel Spacing="4" MaxWidth="360" HorizontalAlignment="Left">
+                                    <TextBlock Text="Separation Mode" FontSize="11" Foreground="#9CA3AF"/>
+                                    <ComboBox x:Name="AiStemsModeCombo" SelectedIndex="0" HorizontalAlignment="Stretch">
+                                        <ComboBoxItem Content="Both (Vocals + Instrumental)"/>
+                                        <ComboBoxItem Content="Instrumental / Karaoke Only"/>
+                                        <ComboBoxItem Content="Isolated Vocals Only"/>
+                                    </ComboBox>
+                                </StackPanel>
+
+                                <ProgressBar x:Name="AiStemsProgress" IsIndeterminate="True" Height="4" Foreground="#10B981" IsVisible="False"/>
+
+                                <Grid ColumnDefinitions="Auto,*,Auto">
+                                    <Button x:Name="AiStemsRunButton" Grid.Column="0" Padding="16,9" Background="#059669" Foreground="White" FontWeight="Bold" FontSize="12" Content="Separate Vocals &amp; Instrumental" Click="AiStemsRunButton_Click"/>
+                                    <TextBlock x:Name="AiStemsStatusText" Grid.Column="1" VerticalAlignment="Center" Margin="12,0" FontSize="12" Foreground="#94A3B8" TextTrimming="CharacterEllipsis"/>
+                                    <Button x:Name="AiStemsOpenOutButton" Grid.Column="2" Padding="12,7" Background="#1E293B" Foreground="#6EE7B7" FontSize="12" Content="Open Folder" IsVisible="False" Click="AiStemsOpenOutButton_Click"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
             <!-- CONSOLE LOGS TAB WITH INDIVIDUAL LINE COLORS -->
             <TabItem x:Name="LogsTab" Header="Console Logs">
                 <Border Background="#1E1E24" CornerRadius="8" Padding="16" Margin="0,15,0,0">
