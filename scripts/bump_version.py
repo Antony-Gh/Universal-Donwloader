@@ -142,6 +142,36 @@ def update_all_versions(
             ),
         ),
         (
+            "src/UniversalDownloader.Avalonia/ChangeLogWindow.axaml",
+            lambda t: _apply_regex_replacements(
+                t,
+                [
+                    (r'(x:Name="VersionBadgeText"\s+Text="v)[^"]+(")', rf'\g<1>{v}\g<2>'),
+                    (r'(Text="Version )\d+\.\d+\.\d+( )', rf'\g<1>{v}\g<2>'),
+                ],
+            ),
+        ),
+        (
+            "src/UniversalDownloader.Avalonia/ChangeLogWindow.axaml.cs",
+            lambda t: _apply_regex_replacements(
+                t,
+                [
+                    (r'(public ChangeLogWindow\(\) : this\(")[^"]+(")', rf'\g<1>{v}\g<2>'),
+                    (r'(يقدم الإصدار )\d+\.\d+\.\d+( )', rf'\g<1>{v}\g<2>'),
+                ],
+            ),
+        ),
+        (
+            "android/app/src/main/java/com/universaldownloader/app/ui/i18n/AppStrings.kt",
+            lambda t: _apply_regex_replacements(
+                t,
+                [
+                    (r'(whatsNewTitle\s*=\s*"What\'s New in v)[^"]+(")', rf'\g<1>{v}\g<2>'),
+                    (r'(whatsNewTitle\s*=\s*"ما الجديد في الإصدار )[^"]+(")', rf'\g<1>{v}\g<2>'),
+                ],
+            ),
+        ),
+        (
             "android/app/build.gradle.kts",
             lambda t: _apply_regex_replacements(
                 t,

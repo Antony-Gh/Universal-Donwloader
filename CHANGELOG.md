@@ -2,6 +2,39 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [5.0.0] - 2026-12-03
+
+### 🌟 Major Release: AI Media Studio, Visual Auto-Rules, PC↔Android Wi-Fi QR Transfer, History Thumbnails & Zero-Dependency `.7z` Auto-Updates
+
+Universal Media Downloader v5.0.0 transforms the suite into an all-in-one media workstation across Desktop and Android — adding an integrated **AI Media Studio** (Whisper auto-subtitles & vocal/instrumental stem separation), a visual **Smart Auto-Rules Builder**, 1-click **PC-to-Android Wi-Fi QR Transfer**, cached **Desktop History thumbnails & Image Viewer lightbox**, and **zero-dependency native `.7z` auto-update extraction**.
+
+### Added
+
+- **Zero-Dependency Native `.7z` Auto-Update Extraction (Desktop & Android)**:
+  - Bundled `SharpCompress 0.50.12` in `UniversalDownloader.Core` with `UpdateChecker.TryExtract7zArchive()` (including path-traversal protection and 7-Zip CLI fallback) so Windows, Linux, and macOS auto-extract ultra-compressed `.7z` releases without requiring 7-Zip installed.
+  - Bundled `org.apache.commons:commons-compress:1.27.1` + `org.tukaani:xz:1.10` on Android so `AppUpdateChecker.downloadApk()` transparently extracts `.apk` installers from `.7z` release archives with live progress.
+
+- **Desktop History Thumbnails & Built-in Image Viewer Lightbox**:
+  - Added cached, lock-free `HistoryThumbnailConverter` (`Bitmap.DecodeToWidth(88)`) displaying crisp 44×44 rounded thumbnails and media-type icon fallbacks in `HistoryListBox`.
+  - Added `ImageViewerWindow.axaml/.cs` dark-themed lightbox with 100% Zoom / Fit Window toggle, pixel dimensions, file size, Open in Default App, Show in Folder, Copy Path, Escape-to-close, and EN/AR localization.
+
+- **1-Click PC-to-Android Wi-Fi QR Transfer**:
+  - Added zero-admin-privilege `LanFileShareServer.cs` (`TcpListener`) with LAN IP detection, mobile HTML preview landing page, `/info` JSON metadata, HTTP `206 Partial Content` Range streaming, live transfer counter, and `QRCoder` PNG generation.
+  - Added `ShareQrWindow.axaml/.cs` and a **Send (QR)** button on every Desktop History row, paired with Android's **Receive from PC (Wi-Fi)** flow (`DownloaderRepository.receiveFromPcLan`) saving files directly to `Downloads/UniversalDownloader` and History.
+
+- **Visual Auto-Rules Builder UI (Smart Routing on Desktop & Android)**:
+  - Added `enabled` rule toggles and `quality` actions in `universal_downloader/rules.py` and shared `~/.universal_downloader/rules.json` persistence in `RulesStore.cs`.
+  - Added `RulesWindow.axaml/.cs` on Desktop and `SmartRulesStore.kt` + Material 3 dialog on Android to visually create, toggle, delete, and reset automatic routing rules by platform, keywords, and duration.
+
+- **Desktop AI Media Studio Tab (Whisper Subtitles & Vocal/Stem Isolation)**:
+  - Added `--transcribe-file`, `--stems-file`, and `--stems-mode` CLI flags in `universal_downloader/cli.py` and `TranscribeLocalFileAsync()` / `SeparateStemsLocalFileAsync()` in `DownloaderClient.cs`.
+  - Added the **AI Studio** tab in Avalonia Desktop with dedicated cards for **Whisper AI Auto-Subtitles & Transcripts** (model, language, SRT/VTT/TXT/Summary) and **AI Vocal & Instrumental Stem Separator (Karaoke Studio)** using Demucs AI with automatic zero-dependency FFmpeg fallback.
+
+- **Automatic Version Syncing in `scripts/bump_version.py`**:
+  - Extended `scripts/bump_version.py` to automatically synchronize Desktop (`ChangeLogWindow.axaml`, `ChangeLogWindow.axaml.cs`) and Android (`AppStrings.kt`) What's New version strings whenever bumping or syncing versions.
+
+---
+
 ## [4.9.0] - 2026-12-01
 
 ### 🚀 Instant Desktop Startup, Cover Image Downloads, Full Android Feature Parity & Ultra `.7z` Releases

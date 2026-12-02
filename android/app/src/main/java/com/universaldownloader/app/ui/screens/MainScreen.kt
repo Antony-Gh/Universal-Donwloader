@@ -679,16 +679,16 @@ fun MainScreen(viewModel: MainViewModel) {
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("🖼️", fontSize = 14.sp)
+                                Text("📲", fontSize = 14.sp)
                                 Column {
                                     Text(
-                                        if (state.language == AppLanguage.AR) "تحميل صور الغلاف وعرض الصور بالسجل" else "Cover Image Downloads & Image History",
+                                        if (state.language == AppLanguage.AR) "استقبال الملفات من الحاسوب عبر Wi-Fi" else "PC-to-Android Wi-Fi QR Transfer",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 12.sp,
                                         color = TextPrimary,
                                     )
                                     Text(
-                                        if (state.language == AppLanguage.AR) "تحميل صور الغلاف من فيسبوك وسناب شات وX مع عرض معاينة مصغرة لصور البروفايل والغلاف في سجل التحميلات." else "Download public cover photos from Facebook, Snapchat, and X with inline thumbnail previews in History.",
+                                        if (state.language == AppLanguage.AR) "استقبل الفيديوهات والصوتيات والصور مباشرة من الحاسوب عبر الشبكة المحلية." else "Receive downloaded videos, audio, and images directly from Desktop over local Wi-Fi.",
                                         fontSize = 11.sp,
                                         color = TextMuted,
                                     )
@@ -696,33 +696,16 @@ fun MainScreen(viewModel: MainViewModel) {
                             }
 
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("📊", fontSize = 14.sp)
+                                Text("🧭", fontSize = 14.sp)
                                 Column {
                                     Text(
-                                        if (state.language == AppLanguage.AR) "حساب فوري لحجم التنزيل وتحديث الروابط" else "Dynamic Est. Size & URL Refresher",
+                                        if (state.language == AppLanguage.AR) "منشئ القواعد الذكية التلقائية" else "Visual Smart Auto-Rules Builder",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 12.sp,
                                         color = TextPrimary,
                                     )
                                     Text(
-                                        if (state.language == AppLanguage.AR) "إعادة حساب الحجم المتوقع فورياً عبر الدقات والترميزات، وإمكانية تحديث الروابط المنتهية بدون إعادة التحميل." else "Real-time estimated filesize badge across qualities/codecs plus an expired link refresher.",
-                                        fontSize = 11.sp,
-                                        color = TextMuted,
-                                    )
-                                }
-                            }
-
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("🎚️", fontSize = 14.sp)
-                                Column {
-                                    Text(
-                                        if (state.language == AppLanguage.AR) "تطابق كامل لمزايا سطح المكتب" else "Full Desktop Feature Parity",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.sp,
-                                        color = TextPrimary,
-                                    )
-                                    Text(
-                                        if (state.language == AppLanguage.AR) "توحيد مستوى الصوت، اختيار صيغ الصوت والفيديو، تحديد السرعة، فحص Checksum، وخيارات Wi-Fi والبطارية." else "Audio normalization, format & container selection, speed limiter, checksum validator, and Wi-Fi/battery controls.",
+                                        if (state.language == AppLanguage.AR) "أنشئ قواعد تلقائية لتحديد الجودة أو تحويل الصوت حسب المنصة أو كلمات العنوان." else "Create automatic routing rules by platform or title keywords to switch quality or audio format.",
                                         fontSize = 11.sp,
                                         color = TextMuted,
                                     )
@@ -733,13 +716,30 @@ fun MainScreen(viewModel: MainViewModel) {
                                 Text("📦", fontSize = 14.sp)
                                 Column {
                                     Text(
-                                        if (state.language == AppLanguage.AR) "إصدارات 7z فائقة الضغط وتشغيل أسرع" else "Ultra .7z Releases & Faster Startup",
+                                        if (state.language == AppLanguage.AR) "فك ضغط تحديثات .7z المدمج" else "Zero-Dependency .7z Update Extraction",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 12.sp,
                                         color = TextPrimary,
                                     )
                                     Text(
-                                        if (state.language == AppLanguage.AR) "ضغط جميع ملفات الإصدارات بصيغة .7z لتقليل الحجم، وتحسينات كبيرة لسرعة تشغيل تطبيق الحاسوب." else "Maximum LZMA2 .7z release compression and instant non-blocking Desktop launch.",
+                                        if (state.language == AppLanguage.AR) "استخراج ملفات APK تلقائياً من أرشيفات .7z فائقة الضغط لتحديثات أسرع وأصغر حجماً." else "Automatically extracts APK installers from ultra-compressed .7z release archives for 1-tap upgrades.",
+                                        fontSize = 11.sp,
+                                        color = TextMuted,
+                                    )
+                                }
+                            }
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("🎙️", fontSize = 14.sp)
+                                Column {
+                                    Text(
+                                        if (state.language == AppLanguage.AR) "استوديو الذكاء الاصطناعي وعارض الصور" else "AI Media Studio & Image Lightbox",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp,
+                                        color = TextPrimary,
+                                    )
+                                    Text(
+                                        if (state.language == AppLanguage.AR) "دعم Whisper وفصل الصوت على الحاسوب ومعاينة مصغرة لصور البروفايل والغلاف في السجل." else "Desktop AI Studio (Whisper + vocal stems) plus cached thumbnails and built-in image viewer.",
                                         fontSize = 11.sp,
                                         color = TextMuted,
                                     )

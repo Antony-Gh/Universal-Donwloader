@@ -11,7 +11,7 @@ public partial class ChangeLogWindow : Window
 {
     private readonly bool _isArabic;
 
-    public ChangeLogWindow() : this("4.9.0", false)
+    public ChangeLogWindow() : this("5.0.0", false)
     {
     }
 
@@ -36,20 +36,20 @@ public partial class ChangeLogWindow : Window
             WhatsNewSubtitleText.Text = "تم تحديث برنامج Universal Media Downloader بنجاح. إليك أبرز المزايا والإصلاحات الجديدة.";
             ReleaseStatusBadge.Text = "أحدث إصدار";
             HighlightsHeader.Text = "أبرز التحسينات والمزايا الجديدة";
-            ReleaseSummaryTitle.Text = "🚀 تشغيل فوري، تحميل صور الغلاف، تكامل أندرويد وضغط 7z فائق";
-            ReleaseSummaryDesc.Text = "يقدم الإصدار 4.9.0 سرعة تشغيل فائقة لنسخة الحاسوب، تحميل صور الغلاف من فيسبوك وسناب شات، تسجيل الصور في السجل، وتكامل جميع مزايا الحاسوب على أندرويد.";
+            ReleaseSummaryTitle.Text = "🌟 استوديو الذكاء الاصطناعي، القواعد الذكية، النقل عبر QR وفك ضغط 7z المدمج";
+            ReleaseSummaryDesc.Text = "يقدم الإصدار 5.0.0 استوديو الذكاء الاصطناعي (Whisper وفصل الصوت والموسيقى)، ومنشئ القواعد الذكية، والنقل الفوري للهاتف عبر Wi-Fi QR، ومعاينة الصور بالسجل، وفك ضغط التحديثات المدمج.";
 
-            Feature1Title.Text = "تشغيل فوري وسريع لنسخة سطح المكتب";
-            Feature1Desc.Text = "إلغاء العمليات المعطلة للواجهة عند بدء التشغيل ونقل فحص المحرك وتحميل السجل للخلفية لفتح التطبيق خلال أجزاء من الثانية.";
+            Feature1Title.Text = "استوديو الذكاء الاصطناعي لسطح المكتب (Whisper وفصل الصوت)";
+            Feature1Desc.Text = "توليد ترجمات SRT/VTT وملخصات تلقائية بدون إنترنت، أو فصل الغناء والموسيقى (كاريوكي) من أي ملف صوتي أو فيديو محلي.";
 
-            Feature2Title.Text = "تحميل صور الغلاف والبروفايل وعرضها في السجل";
-            Feature2Desc.Text = "إمكانية تحميل صور الغلاف من فيسبوك وسناب شات وX بنقرة واحدة، مع تسجيل جميع صور البروفايل والغلاف تلقائياً في سجل التحميلات.";
+            Feature2Title.Text = "نقل الملفات للهاتف عبر Wi-Fi برمز QR بنقرة واحدة";
+            Feature2Desc.Text = "أرسل أي ملف من سجل التحميلات مباشرة لهاتفك الأندرويد عبر الشبكة المحلية بدون كابلات.";
 
-            Feature3Title.Text = "تطابق كامل لمزايا سطح المكتب على أندرويد";
-            Feature3Desc.Text = "إضافة الحجم المتوقع الفوري، تحديث الروابط المنتهية، فحص Checksum، توحيد مستوى الصوت، تحديد السرعة، وخيارات Wi-Fi والبطارية.";
+            Feature3Title.Text = "منشئ القواعد الذكية وعارض الصور المدمج في السجل";
+            Feature3Desc.Text = "إنشاء قواعد توجيه تلقائية بواجهة مرئية، مع صور مصغرة وعارض صور مدمج بتكبير 100% في سجل الحاسوب.";
 
-            Feature4Title.Text = "ضغط الإصدارات بصيغة .7z فائقة الضغط ونافذة ما الجديد";
-            Feature4Desc.Text = "ضغط جميع ملفات الإصدارات بتقنية LZMA2 لتقليل الحجم بشكل كبير، مع نافذة سجل التغييرات التلقائية بعد كل تحديث.";
+            Feature4Title.Text = "فك ضغط تحديثات .7z تلقائياً بدون برامج إضافية";
+            Feature4Desc.Text = "دعم أصلي لفك ضغط أرشيفات .7z فائقة الضغط على الحاسوب والأندرويد لتحديثات سلسة بنقرة واحدة.";
 
             FullChangelogHeader.Text = "سجل التغييرات الكامل";
             ViewOnlineButton.Content = "عرض السجل كاملاً على GitHub";
@@ -97,11 +97,11 @@ public partial class ChangeLogWindow : Window
         }
 
         ChangelogRawText.Text = $"Universal Media Downloader v{currentVersion}\n" +
-                                "- Dramatically faster Desktop startup by removing UI-blocking SHA-256 and FFmpeg PATH probes.\n" +
-                                "- Cover & banner photo downloads for Facebook, Snapchat, X, and YouTube (--cover).\n" +
-                                "- Profile pictures & cover photos are now recorded in SQLite History (with image thumbnails on Android).\n" +
-                                "- Full Desktop feature parity on Android (Est. Size, URL refresher, checksum validator, audio normalization, format/container picker, speed limiter, Wi-Fi/battery controls).\n" +
-                                "- Ultra-compressed LZMA2 .7z release archives across Windows, Linux, macOS, Android, and Browser Extension.";
+                                "- Zero-dependency native .7z auto-update extraction on Desktop (SharpCompress) and Android (Commons Compress + XZ).\n" +
+                                "- Cached Desktop History thumbnails and built-in dark Image Viewer lightbox (100% zoom, copy path, show folder).\n" +
+                                "- 1-click PC-to-Android Wi-Fi QR Transfer with local HTTP Range streaming.\n" +
+                                "- Visual Smart Auto-Rules Builder on Desktop and Android.\n" +
+                                "- Desktop AI Media Studio tab for Whisper auto-subtitles/transcripts and vocal/instrumental stem separation.";
     }
 
     private void ViewOnlineButton_Click(object? sender, RoutedEventArgs e)
