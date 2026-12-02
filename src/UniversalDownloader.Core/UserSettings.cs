@@ -38,6 +38,10 @@ public class UserSettings
     public PostCompletionAction PostCompletionAction { get; set; } = PostCompletionAction.None;
     public bool AutoScanDownloads { get; set; } = false;
     public string LastSeenVersion { get; set; } = string.Empty;
+    public bool AutoBackupEnabled { get; set; } = false;
+    public string BackupTarget { get; set; } = string.Empty;
+    public string BackupUsername { get; set; } = string.Empty;
+    public string BackupPassword { get; set; } = string.Empty;
 
     public static string SettingsFilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),

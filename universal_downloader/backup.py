@@ -63,6 +63,40 @@ def copy_to_network_share(
     return dest_file
 
 
+def upload_s3(
+    file_path: Path,
+    s3_uri: str,
+    access_key: Optional[str] = None,
+    secret_key: Optional[str] = None,
+) -> bool:
+    """Upload a local file to an S3-compatible bucket (s3://bucket/prefix) using boto3 if installed."""
+    stripped = s3_uri[len("s3://"):].strip("/")
+    if not stripped:
+        return False
+    parts = stripped.split("/", 1)
+    bucket = parts[0]
+    prefix = parts[1].strip("/") if len(parts) > 1 else ""
+    key = f"{prefix}/{file_path.name}" if prefix else file_path.name
+
+    try:
+        import boto3  # type: ignore
+
+        kwargs = {}
+        if access_key and secret_key:
+            kwargs["aws_access_key_id"] = access_key
+            kwargs["aws_secret_access_key"] = secret_key
+        client = boto3.client("s3", **kwargs)
+        client.upload_file(str(file_path), bucket, key)
+        LOGGER.info("Uploaded %s to s3://%s/%s", file_path.name, bucket, key)
+        return True
+    except ImportError:
+        LOGGER.warning("boto3 is required for s3:// backup targets (install via 'pip install boto3').")
+        return False
+    except Exception as exc:
+        LOGGER.warning("S3 upload failed: %s", exc)
+        return False
+
+
 def backup_media_file(
     file_path: Path | str,
     target: str,
@@ -70,7 +104,7 @@ def backup_media_file(
     username: Optional[str] = None,
     password: Optional[str] = None,
 ) -> bool:
-    """Dispatch file backup based on target schema (WebDAV URL vs local/SMB path)."""
+    """Dispatch file backup based on target schema (S3, WebDAV URL, or local/cloud-mounted/SMB path)."""
     source = Path(file_path).resolve()
     if not source.is_file():
         LOGGER.warning("Backup source file not found: %s", source)
@@ -80,10 +114,13 @@ def backup_media_file(
     if not norm_target:
         return False
 
+    if norm_target.startswith("s3://"):
+        return upload_s3(source, norm_target, access_key=username, secret_key=password)
+
     if norm_target.startswith("http://") or norm_target.startswith("https://") or norm_target.startswith("webdav://"):
         return upload_webdav(source, norm_target, username=username, password=password)
 
-    # Local, mounted volume, UNC path (\\server\share), or SMB directory
+    # Local, OneDrive/Google Drive/Dropbox mounted volume, UNC path (\\server\share), or SMB directory
     try:
         copy_to_network_share(source, norm_target)
         return True

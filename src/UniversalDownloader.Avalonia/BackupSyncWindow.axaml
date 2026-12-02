@@ -1,0 +1,88 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="UniversalDownloader.Avalonia.BackupSyncWindow"
+        Title="Cloud Backup &amp; Sync"
+        Width="680"
+        Height="590"
+        MinWidth="560"
+        MinHeight="500"
+        WindowStartupLocation="CenterOwner"
+        Background="#0E0E14"
+        Foreground="#F4F4F8"
+        CanResize="True">
+    <Grid RowDefinitions="Auto,*,Auto" Margin="20">
+        <!-- Header -->
+        <Border Grid.Row="0" Background="#161622" BorderBrush="#2A2A3E" BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,0,0,12">
+            <StackPanel Spacing="3">
+                <TextBlock x:Name="HeaderTitleText" Text="Cloud Backup &amp; Cross-Machine Sync" FontSize="17" FontWeight="Bold" Foreground="#FFFFFF"/>
+                <TextBlock x:Name="HeaderSubtitleText" Text="Automatically mirror downloads to OneDrive, Google Drive, Dropbox, NAS/SMB, WebDAV, or S3 — and export/import your settings, smart rules, and history." FontSize="12" Foreground="#94A3B8" TextWrapping="Wrap"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Main Content -->
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="12" Margin="0,0,4,4">
+                <!-- Card 1: Automatic Mirroring & Cloud Target -->
+                <Border Background="#14141E" BorderBrush="#26263A" BorderThickness="1" CornerRadius="10" Padding="16">
+                    <StackPanel Spacing="10">
+                        <CheckBox x:Name="AutoBackupCheck" Content="Automatically mirror every completed download to backup target" FontWeight="SemiBold" Foreground="#F8FAFC"/>
+
+                        <!-- Detected Cloud Drives Quick Chips -->
+                        <StackPanel x:Name="DetectedCloudsPanel" Spacing="5" IsVisible="False">
+                            <TextBlock x:Name="DetectedCloudsLabel" Text="Detected Local Cloud Drives (1-Click Select):" FontSize="11" Foreground="#94A3B8"/>
+                            <WrapPanel x:Name="DetectedCloudsWrap" Orientation="Horizontal"/>
+                        </StackPanel>
+
+                        <StackPanel Spacing="4">
+                            <TextBlock x:Name="TargetLabel" Text="Backup Destination (Cloud Sync Folder, \\NAS\Share, https://WebDAV, or s3://bucket/prefix)" FontSize="11" Foreground="#9CA3AF"/>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBox x:Name="BackupTargetBox" Grid.Column="0" FlowDirection="LeftToRight" Watermark="e.g. C:\Users\You\OneDrive\UniversalDownloader or https://nextcloud/remote.php/dav/files/user/"/>
+                                <Button x:Name="BrowseFolderButton" Grid.Column="1" Margin="8,0,0,0" Padding="12,7" Background="#374151" Foreground="White" FontSize="12" Content="Browse..." Click="BrowseFolderButton_Click"/>
+                            </Grid>
+                        </StackPanel>
+
+                        <Grid ColumnDefinitions="*,12,*">
+                            <StackPanel Grid.Column="0" Spacing="4">
+                                <TextBlock x:Name="UserLabel" Text="Username / Access Key (WebDAV or S3 — optional)" FontSize="11" Foreground="#9CA3AF"/>
+                                <TextBox x:Name="BackupUserBox" FlowDirection="LeftToRight" Watermark="Optional"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Spacing="4">
+                                <TextBlock x:Name="PassLabel" Text="Password / Secret Key (optional)" FontSize="11" Foreground="#9CA3AF"/>
+                                <TextBox x:Name="BackupPassBox" FlowDirection="LeftToRight" PasswordChar="•" Watermark="Optional"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <ProgressBar x:Name="SyncProgressBar" IsIndeterminate="True" Height="4" Foreground="#38BDF8" IsVisible="False"/>
+
+                        <Grid ColumnDefinitions="Auto,*">
+                            <Button x:Name="MirrorNowButton" Grid.Column="0" Padding="14,8" Background="#059669" Foreground="White" FontWeight="Bold" FontSize="12" Content="Mirror Downloads Now" Click="MirrorNowButton_Click"/>
+                            <TextBlock x:Name="MirrorStatusText" Grid.Column="1" VerticalAlignment="Center" Margin="12,0,0,0" FontSize="11" Foreground="#6EE7B7" TextTrimming="CharacterEllipsis"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Card 2: Portable Settings, Smart Rules & History Sync Bundle -->
+                <Border Background="#14141E" BorderBrush="#26263A" BorderThickness="1" CornerRadius="10" Padding="16">
+                    <StackPanel Spacing="10">
+                        <TextBlock x:Name="BundleHeaderText" Text="Portable Settings, Smart Rules &amp; History Sync Bundle" FontSize="14" FontWeight="Bold" Foreground="#A5B4FC"/>
+                        <TextBlock x:Name="BundleDescText" Text="Export your desktop settings (settings.json), custom Smart Auto-Rules (rules.json), and SQLite download history (downloads.db) into a single ZIP file to transfer to another computer." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
+
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Button x:Name="ExportBundleButton" Padding="14,8" Background="#2563EB" Foreground="White" FontWeight="Bold" FontSize="12" Content="Export Sync Bundle (.zip)" Click="ExportBundleButton_Click"/>
+                            <Button x:Name="ImportBundleButton" Padding="14,8" Background="#1E293B" Foreground="#93C5FD" FontWeight="SemiBold" FontSize="12" Content="Import Sync Bundle (.zip)" Click="ImportBundleButton_Click"/>
+                        </StackPanel>
+
+                        <TextBlock x:Name="BundleStatusText" Text="" FontSize="11" Foreground="#38BDF8" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Footer -->
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" Margin="0,12,0,0">
+            <TextBlock x:Name="FooterHintText" Grid.Column="0" VerticalAlignment="Center" FontSize="11" Foreground="#64748B" Text="Changes apply to all future downloads automatically."/>
+            <Button x:Name="CloseButton" Grid.Column="1" Margin="0,0,8,0" Padding="16,8" Background="#374151" Foreground="White" FontSize="12" Content="Cancel" Click="CloseButton_Click"/>
+            <Button x:Name="SaveButton" Grid.Column="2" Padding="20,8" Background="#4F46E5" Foreground="White" FontWeight="Bold" FontSize="12" Content="Save Settings" Click="SaveButton_Click"/>
+        </Grid>
+    </Grid>
+</Window>

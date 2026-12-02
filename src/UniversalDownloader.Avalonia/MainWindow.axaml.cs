@@ -764,6 +764,7 @@ public partial class MainWindow : Window
         ProfilePicButtonText.Text = T("ProfilePic");
         CoverImageButtonText.Text = T("CoverImage");
         SmartRulesButton.Content = T("SmartAutoRules");
+        CloudBackupButton.Content = T("CloudBackupSync");
         AddToQueueButton.Content = T("AddToQueue");
         CancelButton.Content = T("Cancel");
         LiveTerminalHeader.Text = T("LiveTerminal");
@@ -1483,6 +1484,9 @@ public partial class MainWindow : Window
             WriteThumbnail = WriteThumbnailCheck.IsChecked ?? false,
             AutoChecksum = AutoChecksumCheck.IsChecked ?? false,
             ConcurrentFragments = (int)(FragmentsNumeric.Value ?? 4),
+            BackupTarget = _settings.AutoBackupEnabled && !string.IsNullOrWhiteSpace(_settings.BackupTarget) ? _settings.BackupTarget : null,
+            BackupUser = _settings.AutoBackupEnabled && !string.IsNullOrWhiteSpace(_settings.BackupUsername) ? _settings.BackupUsername : null,
+            BackupPassword = _settings.AutoBackupEnabled && !string.IsNullOrWhiteSpace(_settings.BackupPassword) ? _settings.BackupPassword : null,
             Quality = GetSelectedQualityString(),
             PreferCodec = GetSelectedCodecString(),
             PauseOnBattery = QueueBatterySaverCheck?.IsChecked == true,
@@ -4400,6 +4404,25 @@ public partial class MainWindow : Window
         GlobalStatusText.Text = _settings.Language == "ar"
             ? "تم تحديث قواعد التوجيه الذكية."
             : "Smart routing rules updated.";
+    }
+
+    private async void CloudBackupButton_Click(object? sender, RoutedEventArgs e)
+    {
+        var backupWin = new BackupSyncWindow(_settings, GetEffectiveOutputDirectory(), _settings.Language == "ar");
+        await backupWin.ShowDialog(this);
+        if (backupWin.BundleImported)
+        {
+            _ = LoadHistoryAsync();
+            GlobalStatusText.Text = _settings.Language == "ar"
+                ? "تم استيراد حزمة النسخ الاحتياطي وتحديث السجل."
+                : "Backup bundle imported and History refreshed.";
+        }
+        else if (backupWin.SettingsSaved)
+        {
+            GlobalStatusText.Text = _settings.Language == "ar"
+                ? "تم حفظ إعدادات النسخ الاحتياطي السحابي."
+                : "Cloud Backup & Sync settings saved.";
+        }
     }
 
     private string? _lastAiWhisperOutputPath;
