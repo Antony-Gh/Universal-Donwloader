@@ -323,6 +323,13 @@ fun MainScreen(viewModel: MainViewModel) {
                                         viewModel.openShrinkTrimDialog()
                                     },
                                 )
+                                DropdownMenuItem(
+                                    text = { Text(strings.karaokeStudio) },
+                                    onClick = {
+                                        showUpdateMenu = false
+                                        viewModel.openKaraokeDialog()
+                                    },
+                                )
                             }
                         }
                     },
@@ -1300,6 +1307,94 @@ fun MainScreen(viewModel: MainViewModel) {
             confirmButton = {
                 TextButton(
                     onClick = { viewModel.dismissShrinkTrimDialog() },
+                    enabled = !state.isRunningMediaTool,
+                ) {
+                    Text(strings.close, color = TextSecondary)
+                }
+            },
+        )
+    }
+
+    if (state.isKaraokeDialogOpen) {
+        var selectedUri by remember { mutableStateOf<Uri?>(null) }
+        var selectedFileName by remember { mutableStateOf("") }
+
+        val pickAudioLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.OpenDocument(),
+        ) { uri ->
+            if (uri != null) {
+                selectedUri = uri
+                selectedFileName = uri.lastPathSegment?.substringAfterLast('/') ?: "selected_track.mp3"
+            }
+        }
+
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissKaraokeDialog() },
+            containerColor = SurfaceCard,
+            shape = RoundedCornerShape(16.dp),
+            title = {
+                Text(strings.karaokeStudio, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    Text(strings.karaokeStudioDesc, color = TextSecondary, fontSize = 12.sp)
+
+                    OutlinedButton(
+                        onClick = { pickAudioLauncher.launch(arrayOf("audio/*", "video/*")) },
+                        enabled = !state.isRunningMediaTool,
+                        modifier = Modifier.fillMaxWidth(),
+                        border = BorderStroke(1.dp, AccentSky),
+                    ) {
+                        Text(
+                            if (selectedFileName.isBlank()) "Select Audio / Video Track" else selectedFileName,
+                            color = AccentSky,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontSize = 12.sp,
+                        )
+                    }
+
+                    Button(
+                        onClick = { selectedUri?.let { viewModel.separateKaraokeStems(it, selectedFileName, "both") } },
+                        enabled = selectedUri != null && !state.isRunningMediaTool,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
+                    ) {
+                        Text("Both (Vocals + Instrumental)", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = { selectedUri?.let { viewModel.separateKaraokeStems(it, selectedFileName, "karaoke") } },
+                            enabled = selectedUri != null && !state.isRunningMediaTool,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("Karaoke Only", color = AccentSky, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        OutlinedButton(
+                            onClick = { selectedUri?.let { viewModel.separateKaraokeStems(it, selectedFileName, "vocals") } },
+                            enabled = selectedUri != null && !state.isRunningMediaTool,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("Vocals Only", color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+
+                    if (state.isRunningMediaTool) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = SuccessGreen)
+                    }
+                    state.mediaToolStatusMessage?.let { msg ->
+                        Text(
+                            msg,
+                            color = if (msg.startsWith("Saved")) SuccessGreen else AccentSky,
+                            fontSize = 11.sp,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { viewModel.dismissKaraokeDialog() },
                     enabled = !state.isRunningMediaTool,
                 ) {
                     Text(strings.close, color = TextSecondary)

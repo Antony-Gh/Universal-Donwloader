@@ -119,6 +119,8 @@ data class AppStrings(
     val pickPlaylistVideos: String,
     val queueSelected: String,
     val shrinkTrimStudio: String,
+    val karaokeStudio: String,
+    val karaokeStudioDesc: String,
 )
 
 val EnglishStrings = AppStrings(
@@ -233,6 +235,8 @@ val EnglishStrings = AppStrings(
     pickPlaylistVideos = "Playlist / Channel Picker",
     queueSelected = "+ Queue Selected",
     shrinkTrimStudio = "Shrink & Clip Studio",
+    karaokeStudio = "Karaoke / Vocal Separator",
+    karaokeStudioDesc = "Separate clean vocals or create karaoke instrumental tracks offline using bundled FFmpeg.",
 )
 
 val ArabicStrings = AppStrings(
@@ -347,6 +351,8 @@ val ArabicStrings = AppStrings(
     pickPlaylistVideos = "اختيار فيديوهات القائمة / القناة",
     queueSelected = "+ إضافة المحدد للقائمة",
     shrinkTrimStudio = "ضغط وقص الفيديو (Discord/WhatsApp)",
+    karaokeStudio = "فصل الصوت والكاريوكي",
+    karaokeStudioDesc = "فصل الغناء أو استخراج الموسيقى (كاريوكي) من أي ملف صوتي أو فيديو بدون إنترنت.",
 )
 
 fun stringsFor(language: AppLanguage): AppStrings =

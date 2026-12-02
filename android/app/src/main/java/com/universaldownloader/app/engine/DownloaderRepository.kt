@@ -1893,6 +1893,82 @@ class DownloaderRepository(private val appContext: Context) {
         }
     }
 
+    /**
+     * Separate vocals and/or karaoke instrumental stems from a local audio/video file
+     * using Android's bundled FFmpeg (zero external downloads required).
+     * mode: "both", "karaoke", or "vocals"
+     */
+    suspend fun separateStemsLocalFile(
+        uri: Uri,
+        displayName: String,
+        mode: String = "both",
+        onLog: (String) -> Unit,
+    ): Result<Map<String, File>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val safeName = displayName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "track.mp3" }
+            val tempIn = File(appContext.cacheDir, "stems_in_${System.currentTimeMillis()}_$safeName")
+            appContext.contentResolver.openInputStream(uri)?.use { input ->
+                tempIn.outputStream().use { out -> input.copyTo(out) }
+            } ?: throw IllegalArgumentException("Unable to read selected audio/video file.")
+
+            try {
+                val outDir = File(getOutputDirectory(audioOnly = true), "stems").apply { mkdirs() }
+                val baseStem = safeName.substringBeforeLast('.').ifBlank { "track" }
+                val ts = System.currentTimeMillis()
+                val outputs = linkedMapOf<String, File>()
+
+                if (mode == "both" || mode == "karaoke") {
+                    val instDest = File(outDir, "${baseStem}_instrumental_$ts.mp3")
+                    onLog("[Karaoke] Extracting instrumental track...")
+                    val args = listOf(
+                        "-y", "-hide_banner", "-loglevel", "error",
+                        "-i", tempIn.absolutePath,
+                        "-vn",
+                        "-af", "pan=stereo|c0=c0-0.85*c1|c1=c1-0.85*c0,equalizer=f=350:t=q:w=1:g=-4",
+                        "-c:a", "libmp3lame", "-b:a", "320k",
+                        instDest.absolutePath,
+                    )
+                    val (code, out) = runBundledFfmpeg(args)
+                    if (code == 0 && instDest.exists() && instDest.length() > 0L) {
+                        scanMediaFile(instDest)
+                        outputs["instrumental"] = instDest
+                        onLog("[Complete] Instrumental saved: ${instDest.name}")
+                    } else {
+                        throw RuntimeException("Karaoke extraction failed: ${out.takeLast(250)}")
+                    }
+                }
+
+                if (mode == "both" || mode == "vocals") {
+                    val vocDest = File(outDir, "${baseStem}_vocals_$ts.mp3")
+                    onLog("[Karaoke] Extracting isolated vocals...")
+                    val args = listOf(
+                        "-y", "-hide_banner", "-loglevel", "error",
+                        "-i", tempIn.absolutePath,
+                        "-vn",
+                        "-af", "pan=mono|c0=0.5*c0+0.5*c1,highpass=f=220,lowpass=f=3800",
+                        "-c:a", "libmp3lame", "-b:a", "320k",
+                        vocDest.absolutePath,
+                    )
+                    val (code, out) = runBundledFfmpeg(args)
+                    if (code == 0 && vocDest.exists() && vocDest.length() > 0L) {
+                        scanMediaFile(vocDest)
+                        outputs["vocals"] = vocDest
+                        onLog("[Complete] Vocals saved: ${vocDest.name}")
+                    } else {
+                        throw RuntimeException("Vocals isolation failed: ${out.takeLast(250)}")
+                    }
+                }
+
+                if (outputs.isEmpty()) {
+                    throw RuntimeException("No stem files were produced.")
+                }
+                outputs.toMap()
+            } finally {
+                tempIn.delete()
+            }
+        }
+    }
+
     private fun isIgnoredLine(line: String): Boolean {
         return ignoredLogPatterns.any { line.contains(it, ignoreCase = true) }
     }

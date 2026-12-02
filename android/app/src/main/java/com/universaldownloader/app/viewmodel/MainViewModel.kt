@@ -101,6 +101,7 @@ data class MainUiState(
     val playlistEntries: List<com.universaldownloader.app.model.PlaylistEntry> = emptyList(),
     val playlistPickerError: String? = null,
     val isShrinkTrimDialogOpen: Boolean = false,
+    val isKaraokeDialogOpen: Boolean = false,
     val isRunningMediaTool: Boolean = false,
     val mediaToolStatusMessage: String? = null,
 ) {
@@ -1554,6 +1555,56 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 },
                 onFailure = { err ->
                     val msg = err.message ?: "Clip trim failed"
+                    appendLog("[Error] $msg")
+                    _uiState.update { it.copy(isRunningMediaTool = false, mediaToolStatusMessage = msg) }
+                },
+            )
+        }
+    }
+
+    fun openKaraokeDialog() {
+        _uiState.update { it.copy(isKaraokeDialogOpen = true, mediaToolStatusMessage = null) }
+    }
+
+    fun dismissKaraokeDialog() {
+        if (_uiState.value.isRunningMediaTool) return
+        _uiState.update { it.copy(isKaraokeDialogOpen = false, mediaToolStatusMessage = null) }
+    }
+
+    fun separateKaraokeStems(uri: android.net.Uri, displayName: String, mode: String) {
+        if (_uiState.value.isRunningMediaTool) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isRunningMediaTool = true,
+                    mediaToolStatusMessage = "Separating stems ($mode)...",
+                )
+            }
+            val result = repo.separateStemsLocalFile(uri, displayName, mode) { appendLog(it) }
+            result.fold(
+                onSuccess = { stemsMap ->
+                    withContext(Dispatchers.IO) {
+                        stemsMap.forEach { (stemKey, file) ->
+                            historyStore.record(
+                                url = "local://stems/$stemKey/${file.name}",
+                                title = "Stem (${stemKey.uppercase()}): ${file.name}",
+                                platform = "KARAOKE STUDIO",
+                                filePath = file.absolutePath,
+                            )
+                        }
+                    }
+                    loadHistory()
+                    val names = stemsMap.values.joinToString(", ") { it.name }
+                    _uiState.update {
+                        it.copy(
+                            isRunningMediaTool = false,
+                            mediaToolStatusMessage = "Saved ${stemsMap.size} stem(s): $names",
+                            globalStatus = "Saved ${stemsMap.size} stem track(s)",
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    val msg = err.message ?: "Stem separation failed"
                     appendLog("[Error] $msg")
                     _uiState.update { it.copy(isRunningMediaTool = false, mediaToolStatusMessage = msg) }
                 },
