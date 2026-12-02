@@ -3844,12 +3844,19 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OpenMediaFile_Click(object? sender, RoutedEventArgs e)
+    private async void OpenMediaFile_Click(object? sender, RoutedEventArgs e)
     {
         if (sender is Button btn && btn.DataContext is HistoryRecordModel record)
         {
             if (!string.IsNullOrWhiteSpace(record.PrimaryFilepath) && File.Exists(record.PrimaryFilepath))
             {
+                if (record.IsImageFile)
+                {
+                    var viewer = new ImageViewerWindow(record.PrimaryFilepath, record.Title, _settings.Language == "ar");
+                    await viewer.ShowDialog(this);
+                    return;
+                }
+
                 if (_miniPlayer.Load(record.PrimaryFilepath))
                 {
                     MiniPlayerCard.IsVisible = true;

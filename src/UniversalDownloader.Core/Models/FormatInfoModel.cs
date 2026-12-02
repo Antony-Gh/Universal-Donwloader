@@ -154,5 +154,45 @@ public record HistoryRecordModel
     [JsonPropertyName("downloaded_at")]
     public string DownloadedAt { get; init; } = string.Empty;
 
+    [JsonIgnore]
     public string DateFormatted => DownloadedAt.Length >= 19 ? DownloadedAt.Substring(0, 19).Replace("T", " ") : DownloadedAt;
+
+    [JsonIgnore]
+    public bool IsImageFile
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(PrimaryFilepath))
+            {
+                var ext = Path.GetExtension(PrimaryFilepath).ToLowerInvariant();
+                if (ext is ".jpg" or ".jpeg" or ".png" or ".webp" or ".gif" or ".bmp")
+                    return true;
+            }
+            return ContentType.Equals("profile", StringComparison.OrdinalIgnoreCase)
+                || ContentType.Equals("cover", StringComparison.OrdinalIgnoreCase)
+                || ContentType.Equals("image", StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [JsonIgnore]
+    public string OpenActionLabel => IsImageFile ? "View" : "Play";
+
+    [JsonIgnore]
+    public string ThumbnailCandidatePath =>
+        IsImageFile && !string.IsNullOrWhiteSpace(PrimaryFilepath)
+            ? PrimaryFilepath
+            : ThumbnailUrl;
+
+    [JsonIgnore]
+    public string MetadataSubtitle
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(DateFormatted)) parts.Add(DateFormatted);
+            if (!string.IsNullOrWhiteSpace(Platform)) parts.Add(Platform.ToUpperInvariant());
+            if (Filesize > 0) parts.Add(PlatformUtils.FormatBytes(Filesize));
+            return string.Join(" • ", parts);
+        }
+    }
 }

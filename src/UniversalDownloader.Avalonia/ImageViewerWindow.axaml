@@ -1,0 +1,43 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="UniversalDownloader.Avalonia.ImageViewerWindow"
+        Title="Image Viewer"
+        Width="860"
+        Height="640"
+        MinWidth="520"
+        MinHeight="400"
+        WindowStartupLocation="CenterOwner"
+        Background="#0B0B10"
+        Foreground="#F4F4F8"
+        CanResize="True">
+    <Grid RowDefinitions="Auto,*,Auto" Margin="16">
+        <!-- Header Bar -->
+        <Border Grid.Row="0" Background="#161622" BorderBrush="#27273A" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,12">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                    <TextBlock x:Name="TitleText" Text="Image Preview" FontSize="15" FontWeight="Bold" Foreground="#F8FAFC" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="MetaText" Text="" FontSize="11" Foreground="#94A3B8" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="12,0,0,0">
+                    <Button x:Name="ZoomToggleButton" Padding="10,6" Background="#1E293B" Foreground="#38BDF8" FontSize="12" FontWeight="SemiBold" Content="100% Zoom" Click="ZoomToggleButton_Click"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Image Stage -->
+        <Border Grid.Row="1" Background="#111118" BorderBrush="#222230" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
+            <ScrollViewer x:Name="ImageScrollViewer" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                <Image x:Name="PreviewImage" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12"/>
+            </ScrollViewer>
+        </Border>
+
+        <!-- Footer Actions -->
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,Auto,*,Auto" Margin="0,12,0,0">
+            <Button x:Name="OpenExternalButton" Grid.Column="0" Margin="0,0,8,0" Padding="12,7" Background="#2563EB" Foreground="White" FontSize="12" FontWeight="SemiBold" Content="Open in Default App" Click="OpenExternalButton_Click"/>
+            <Button x:Name="OpenFolderButton" Grid.Column="1" Margin="0,0,8,0" Padding="12,7" Background="#1E293B" Foreground="#E2E8F0" FontSize="12" Content="Show in Folder" Click="OpenFolderButton_Click"/>
+            <Button x:Name="CopyPathButton" Grid.Column="2" Padding="12,7" Background="#1E293B" Foreground="#93C5FD" FontSize="12" Content="Copy Path" Click="CopyPathButton_Click"/>
+            <TextBlock x:Name="StatusText" Grid.Column="3" VerticalAlignment="Center" Margin="12,0" FontSize="11" Foreground="#6EE7B7"/>
+            <Button x:Name="CloseButton" Grid.Column="4" Padding="18,7" Background="#374151" Foreground="White" FontSize="12" FontWeight="Bold" Content="Close" Click="CloseButton_Click"/>
+        </Grid>
+    </Grid>
+</Window>

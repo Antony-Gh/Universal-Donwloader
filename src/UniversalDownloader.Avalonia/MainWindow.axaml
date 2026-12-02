@@ -52,6 +52,7 @@
         <StreamGeometry x:Key="MusicNoteIcon">M12,3V13.55C11.41,13.21 10.73,13 10,13A4,4 0 0,0 6,17A4,4 0 0,0 10,21A4,4 0 0,0 14,17V7H18V3H12Z</StreamGeometry>
         <StreamGeometry x:Key="QueueIcon">M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z</StreamGeometry>
         <StreamGeometry x:Key="HardDriveIcon">M6,2H18A2,2 0 0,1 20,4V20A2,2 0 0,1 18,22H6A2,2 0 0,1 4,20V4A2,2 0 0,1 6,2M12,4A1,1 0 0,0 11,5A1,1 0 0,0 12,6A1,1 0 0,0 13,5A1,1 0 0,0 12,4M6,17V20H18V17H6M16,18.5A0.75,0.75 0 0,0 15.25,17.75A0.75,0.75 0 0,0 14.5,18.5A0.75,0.75 0 0,0 15.25,19.25A0.75,0.75 0 0,0 16,18.5Z</StreamGeometry>
+        <local:HistoryThumbnailConverter x:Key="HistoryThumbConverter"/>
     </Window.Resources>
 
     <Window.Styles>
@@ -1155,13 +1156,24 @@
                             </ListBox.Styles>
                             <ListBox.ItemTemplate>
                                 <DataTemplate x:DataType="models:HistoryRecordModel">
-                                    <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" Margin="4">
-                                        <TextBlock Grid.Column="0" Text="{Binding DateFormatted}" Width="140" VerticalAlignment="Center" Foreground="#9CA3AF"/>
-                                        <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" FontWeight="Medium" Foreground="#F4F4F8" TextTrimming="CharacterEllipsis"/>
+                                    <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" Margin="4,5">
+                                        <!-- Thumbnail Preview (or Media Type Icon Fallback) -->
+                                        <Border Grid.Column="0" Width="44" Height="44" CornerRadius="6" Background="#27272A" BorderBrush="#3F3F46" BorderThickness="1" Margin="0,0,10,0" ClipToBounds="True" VerticalAlignment="Center">
+                                            <Panel>
+                                                <PathIcon Data="{StaticResource VideoIcon}" Width="16" Height="16" Foreground="#71717A" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !IsImageFile}"/>
+                                                <PathIcon Data="{StaticResource ImageIcon}" Width="16" Height="16" Foreground="#34D399" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsImageFile}"/>
+                                                <Image Source="{Binding ThumbnailCandidatePath, Converter={StaticResource HistoryThumbConverter}}" Stretch="UniformToFill"/>
+                                            </Panel>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                            <TextBlock Text="{Binding Title}" FontWeight="Medium" Foreground="#F4F4F8" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding MetadataSubtitle}" FontSize="11" Foreground="#9CA3AF" TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
                                         <Button Grid.Column="2" Margin="8,0,4,0" Padding="8,4" Background="#3B82F6" Foreground="White" FontSize="11" Click="OpenMediaFile_Click">
                                             <StackPanel Orientation="Horizontal" Spacing="4">
-                                                <PathIcon Data="{StaticResource PlayIcon}" Width="10" Height="10" Foreground="White"/>
-                                                <TextBlock Text="Play" VerticalAlignment="Center"/>
+                                                <PathIcon Data="{StaticResource PlayIcon}" Width="10" Height="10" Foreground="White" IsVisible="{Binding !IsImageFile}"/>
+                                                <PathIcon Data="{StaticResource ImageIcon}" Width="10" Height="10" Foreground="White" IsVisible="{Binding IsImageFile}"/>
+                                                <TextBlock Text="{Binding OpenActionLabel}" VerticalAlignment="Center"/>
                                             </StackPanel>
                                         </Button>
                                         <Button Grid.Column="3" Margin="4,0,0,0" Padding="8,4" Background="#374151" Foreground="White" FontSize="11" Click="ShowFolder_Click">
