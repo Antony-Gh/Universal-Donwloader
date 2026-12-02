@@ -985,6 +985,174 @@ RunTest("PlatformUtils.SanitizePathForMediaExecutables strips directories with b
     }
 });
 
+RunTest("HistoryRecordModel detects image files, action labels, thumbnail paths, and metadata subtitles", () =>
+{
+    var imgRec = new HistoryRecordModel
+    {
+        Title = "Profile Picture: alice.jpg",
+        Platform = "facebook",
+        ContentType = "profile",
+        Filesize = 204800,
+        PrimaryFilepath = @"C:\Downloads\alice.jpg",
+        ThumbnailUrl = "",
+        DownloadedAt = "2026-12-03T10:15:30Z",
+    };
+    AssertTrue(imgRec.IsImageFile, "JPEG profile record recognized as image");
+    AssertEqual("View", imgRec.OpenActionLabel);
+    AssertEqual(@"C:\Downloads\alice.jpg", imgRec.ThumbnailCandidatePath);
+    AssertTrue(imgRec.MetadataSubtitle.Contains("FACEBOOK"), "Subtitle contains uppercase platform");
+    AssertTrue(imgRec.MetadataSubtitle.Contains("200"), "Subtitle contains formatted size");
+
+    var coverRec = new HistoryRecordModel
+    {
+        Title = "Cover Photo",
+        Platform = "snapchat",
+        ContentType = "cover",
+        PrimaryFilepath = @"C:\Downloads\snap_cover.webp",
+    };
+    AssertTrue(coverRec.IsImageFile, "WEBP cover record recognized as image");
+    AssertEqual("View", coverRec.OpenActionLabel);
+
+    var vidRec = new HistoryRecordModel
+    {
+        Title = "Demo Video",
+        Platform = "youtube",
+        ContentType = "video",
+        PrimaryFilepath = @"C:\Downloads\demo.mp4",
+        ThumbnailUrl = "https://i.ytimg.com/vi/abc/hqdefault.jpg",
+    };
+    AssertTrue(!vidRec.IsImageFile, "MP4 video record is not an image");
+    AssertEqual("Play", vidRec.OpenActionLabel);
+    AssertEqual("https://i.ytimg.com/vi/abc/hqdefault.jpg", vidRec.ThumbnailCandidatePath);
+});
+
+RunTest("RulesStore saves and reloads smart routing rules with condition and action summaries", () =>
+{
+    var defaults = RulesStore.GetDefaultRules();
+    AssertTrue(defaults.Count >= 3, "Default smart routing rules populated");
+
+    var tempPath = Path.Combine(Path.GetTempPath(), $"ud_rules_test_{Guid.NewGuid():N}.json");
+    try
+    {
+        var custom = new List<RoutingRuleModel>
+        {
+            new RoutingRuleModel
+            {
+                Name = "YouTube Music Auto-MP3",
+                Enabled = true,
+                Platforms = new List<string> { "youtube", "soundcloud" },
+                Keywords = new List<string> { "music", "mix" },
+                MinDuration = 60,
+                MaxDuration = 600,
+                Actions = new RoutingRuleActions
+                {
+                    Format = "audio",
+                    Quality = "720p",
+                    AudioFormat = "mp3",
+                    OutputSubfolder = "Music",
+                    Transcribe = true,
+                },
+            },
+            new RoutingRuleModel
+            {
+                Name = "Disabled Test Rule",
+                Enabled = false,
+            },
+        };
+
+        RulesStore.SaveRules(custom, tempPath);
+        AssertTrue(File.Exists(tempPath), "Rules JSON saved to disk");
+
+        var reloaded = RulesStore.LoadRules(tempPath);
+        AssertEqual(2, reloaded.Count);
+        AssertEqual("YouTube Music Auto-MP3", reloaded[0].Name);
+        AssertTrue(reloaded[0].Enabled, "First rule enabled");
+        AssertTrue(!reloaded[1].Enabled, "Second rule disabled");
+        AssertEqual("mp3", reloaded[0].Actions.AudioFormat);
+        AssertEqual("Music", reloaded[0].Actions.OutputSubfolder);
+        AssertTrue(reloaded[0].ConditionSummary.Contains("youtube"), "ConditionSummary includes platform");
+        AssertTrue(reloaded[0].ActionSummary.Contains("MP3"), "ActionSummary includes audio format");
+    }
+    finally
+    {
+        try { File.Delete(tempPath); } catch { }
+    }
+});
+
+RunTest("LanFileShareServer serves /info, /download, 206 Range requests, and generates valid QR PNGs", () =>
+{
+    var tempFile = Path.Combine(Path.GetTempPath(), $"ud_lan_share_{Guid.NewGuid():N}.txt");
+    var payload = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-UniversalDownloader-LAN-Share-Test";
+    File.WriteAllText(tempFile, payload);
+    try
+    {
+        using var server = new LanFileShareServer(tempFile);
+        AssertTrue(server.Port > 0, "Ephemeral TCP port bound");
+        AssertTrue(server.ShareUrl.StartsWith("http://"), "ShareUrl formatted with http://");
+
+        // Verify QR PNG generation (PNG magic bytes: 89 50 4E 47 0D 0A 1A 0A)
+        var qrBytes = LanFileShareServer.GenerateQrPngBytes(server.ShareUrl, 4);
+        AssertTrue(qrBytes.Length > 100, "QR PNG has valid byte length");
+        AssertTrue(qrBytes[0] == 0x89 && qrBytes[1] == 0x50 && qrBytes[2] == 0x4E && qrBytes[3] == 0x47, "QR output has PNG header");
+
+        var localBase = $"http://127.0.0.1:{server.Port}";
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+
+        // 1. /info JSON endpoint
+        var infoResp = http.GetStringAsync($"{localBase}/info").GetAwaiter().GetResult();
+        using (var infoDoc = JsonDocument.Parse(infoResp))
+        {
+            AssertEqual(Path.GetFileName(tempFile), infoDoc.RootElement.GetProperty("filename").GetString());
+            AssertEqual(new FileInfo(tempFile).Length, infoDoc.RootElement.GetProperty("size").GetInt64());
+        }
+
+        // 2. /download full payload & counter increment
+        var dlBody = http.GetStringAsync($"{localBase}/download").GetAwaiter().GetResult();
+        AssertEqual(payload, dlBody);
+
+        // 3. /stream 206 Partial Content Range request
+        using var rangeReq = new HttpRequestMessage(HttpMethod.Get, $"{localBase}/stream");
+        rangeReq.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(0, 9);
+        using var rangeResp = http.SendAsync(rangeReq).GetAwaiter().GetResult();
+        AssertEqual(System.Net.HttpStatusCode.PartialContent, rangeResp.StatusCode);
+        var slice = rangeResp.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+        AssertEqual("0123456789", slice);
+    }
+    finally
+    {
+        try { File.Delete(tempFile); } catch { }
+    }
+});
+
+RunTest("UpdateChecker.TryExtract7zArchive extracts valid LZMA2 7z archive and rejects corrupt input", () =>
+{
+    var sample7zBase64 = "N3q8ryccAATaK4gwgAAAAAAAAAAUAAAAAAAAAHcCSdwBABRoZWxsbyBmcm9tIHY1LjAuMCA3eiEA4ABmAF9dAACBMweuD8+SbmAP1GpefeXX3jQ80nbLYhenguGS/+VJRPGPeg+AlXIfM8RoGEyURS41lz06x30zZ98w/LR+eDoRAbvBe4FalG8k0RBi119M+pGspBy+o4Pnu4UcQAAAABcGGQEJZwAHCwEAASEhARgMZwAA";
+    var tempDir = Path.Combine(Path.GetTempPath(), $"ud_7z_test_{Guid.NewGuid():N}");
+    Directory.CreateDirectory(tempDir);
+    try
+    {
+        var archivePath = Path.Combine(tempDir, "sample.7z");
+        var extractDir = Path.Combine(tempDir, "out");
+        File.WriteAllBytes(archivePath, Convert.FromBase64String(sample7zBase64));
+
+        var ok = UpdateChecker.TryExtract7zArchive(archivePath, extractDir);
+        AssertTrue(ok, "TryExtract7zArchive returned true for valid LZMA2 .7z");
+
+        var extractedFile = Path.Combine(extractDir, "nested", "hello.txt");
+        AssertTrue(File.Exists(extractedFile), "Nested file extracted cleanly");
+        AssertEqual("hello from v5.0.0 7z!", File.ReadAllText(extractedFile));
+
+        // Corrupt archive should fail gracefully and return false
+        var badPath = Path.Combine(tempDir, "corrupt.7z");
+        File.WriteAllText(badPath, "not a 7z file");
+        AssertTrue(!UpdateChecker.TryExtract7zArchive(badPath, Path.Combine(tempDir, "bad_out")), "Corrupt archive returns false");
+    }
+    finally
+    {
+        try { Directory.Delete(tempDir, true); } catch { }
+    }
+});
+
 
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;
