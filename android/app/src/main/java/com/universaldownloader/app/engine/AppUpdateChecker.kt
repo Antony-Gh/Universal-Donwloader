@@ -4,6 +4,7 @@ import android.os.Build
 import com.universaldownloader.app.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.apache.commons.compress.archivers.sevenz.SevenZFile
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -251,6 +252,12 @@ class AppUpdateChecker {
         onProgress: (Float) -> Unit,
     ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
+            val isSevenZip = downloadUrl.substringBefore('?').endsWith(".7z", ignoreCase = true)
+            val downloadTarget = if (isSevenZip) {
+                File(destFile.parentFile ?: destFile.absoluteFile.parentFile, "${destFile.nameWithoutExtension}.7z")
+            } else {
+                destFile
+            }
             val conn = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = true
                 connectTimeout = 15_000
@@ -260,12 +267,13 @@ class AppUpdateChecker {
             try {
                 val code = conn.responseCode
                 if (code !in 200..299) {
-                    throw RuntimeException("APK download failed with HTTP $code")
+                    throw RuntimeException("Update download failed with HTTP $code")
                 }
                 val total = conn.contentLengthLong.takeIf { it > 0L } ?: expectedBytes
-                destFile.parentFile?.mkdirs()
+                val downloadWeight = if (isSevenZip) 85f else 100f
+                downloadTarget.parentFile?.mkdirs()
                 conn.inputStream.use { input ->
-                    destFile.outputStream().use { output ->
+                    downloadTarget.outputStream().use { output ->
                         val buffer = ByteArray(65_536)
                         var copied = 0L
                         while (true) {
@@ -274,16 +282,62 @@ class AppUpdateChecker {
                             output.write(buffer, 0, read)
                             copied += read
                             if (total > 0L) {
-                                onProgress(((copied * 100f) / total).coerceIn(0f, 100f))
+                                onProgress(((copied * downloadWeight) / total).coerceIn(0f, downloadWeight))
                             }
                         }
                     }
                 }
-                onProgress(100f)
-                destFile
             } finally {
                 conn.disconnect()
             }
+
+            if (isSevenZip) {
+                try {
+                    extractApkFrom7z(downloadTarget, destFile) { extractFrac ->
+                        onProgress((85f + extractFrac * 15f).coerceIn(85f, 100f))
+                    }
+                } finally {
+                    downloadTarget.delete()
+                }
+            }
+
+            onProgress(100f)
+            destFile
+        }
+    }
+
+    /**
+     * Extracts the first .apk entry from a downloaded LZMA2 .7z release archive directly to [destApk].
+     */
+    private fun extractApkFrom7z(archiveFile: File, destApk: File, onFraction: (Float) -> Unit) {
+        var extracted = false
+        SevenZFile.Builder().setFile(archiveFile).get().use { sevenZ ->
+            var entry = sevenZ.nextEntry
+            while (entry != null) {
+                if (!entry.isDirectory && entry.name.endsWith(".apk", ignoreCase = true)) {
+                    val totalSize = entry.size
+                    destApk.parentFile?.mkdirs()
+                    destApk.outputStream().use { out ->
+                        val buffer = ByteArray(65_536)
+                        var written = 0L
+                        while (true) {
+                            val read = sevenZ.read(buffer)
+                            if (read <= 0) break
+                            out.write(buffer, 0, read)
+                            written += read
+                            if (totalSize > 0L) {
+                                onFraction((written.toFloat() / totalSize.toFloat()).coerceIn(0f, 1f))
+                            }
+                        }
+                    }
+                    extracted = true
+                    break
+                }
+                entry = sevenZ.nextEntry
+            }
+        }
+        if (!extracted || !destApk.exists() || destApk.length() == 0L) {
+            throw RuntimeException("Downloaded .7z archive did not contain a valid Android APK.")
         }
     }
 }

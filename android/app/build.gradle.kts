@@ -166,6 +166,10 @@ dependencies {
     // Async Thumbnail Loading
     implementation("io.coil-kt:coil-compose:2.7.0")
 
+    // Native .7z (LZMA2) Archive Extraction for Ultra-Compressed Release Updates
+    implementation("org.apache.commons:commons-compress:1.27.1")
+    implementation("org.tukaani:xz:1.10")
+
     // Native Embedded Python + yt-dlp + FFmpeg Engine
     implementation("io.github.junkfood02.youtubedl-android:library:$cfgYtdlVersion")
     implementation("io.github.junkfood02.youtubedl-android:ffmpeg:$cfgYtdlVersion")

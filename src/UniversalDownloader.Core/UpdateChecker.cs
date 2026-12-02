@@ -543,44 +543,95 @@ del "%~f0"
         return true;
     }
 
+    /// <summary>
+    /// Extracts a .7z archive natively in-process using SharpCompress (LZMA2 supported without 7-Zip installed),
+    /// falling back to an external 7z executable if present.
+    /// </summary>
+    public static bool TryExtract7zArchive(string archivePath, string extractDir)
+    {
+        try
+        {
+            if (Directory.Exists(extractDir)) Directory.Delete(extractDir, recursive: true);
+            Directory.CreateDirectory(extractDir);
+
+            using (var archive = SharpCompress.Archives.SevenZip.SevenZipArchive.OpenArchive(archivePath))
+            {
+                var fullExtractDir = Path.GetFullPath(extractDir);
+                foreach (var entry in archive.Entries)
+                {
+                    if (entry.IsDirectory || string.IsNullOrWhiteSpace(entry.Key))
+                        continue;
+
+                    var cleanKey = entry.Key.Replace('/', Path.DirectorySeparatorChar).TrimStart(Path.DirectorySeparatorChar);
+                    var destPath = Path.GetFullPath(Path.Combine(fullExtractDir, cleanKey));
+                    if (!destPath.StartsWith(fullExtractDir, StringComparison.OrdinalIgnoreCase))
+                        continue; // Guard against path traversal
+
+                    var parentDir = Path.GetDirectoryName(destPath);
+                    if (!string.IsNullOrWhiteSpace(parentDir))
+                        Directory.CreateDirectory(parentDir);
+
+                    using var entryStream = entry.OpenEntryStream();
+                    using var outStream = File.Create(destPath);
+                    entryStream.CopyTo(outStream);
+                }
+            }
+            return true;
+        }
+        catch
+        {
+            // Fallback to external 7-Zip CLI if installed
+            try
+            {
+                string? sevenZip = null;
+                var candidates = new[]
+                {
+                    @"C:\Program Files\7-Zip\7z.exe",
+                    @"C:\Program Files (x86)\7-Zip\7z.exe",
+                };
+                foreach (var c in candidates)
+                {
+                    if (File.Exists(c)) { sevenZip = c; break; }
+                }
+                if (sevenZip == null)
+                {
+                    var exeName = PlatformUtils.IsWindows ? "7z.exe" : "7z";
+                    var pathEnv = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+                    foreach (var dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        var p = Path.Combine(dir.Trim(), exeName);
+                        if (File.Exists(p)) { sevenZip = p; break; }
+                    }
+                }
+                if (sevenZip == null) return false;
+
+                if (Directory.Exists(extractDir)) Directory.Delete(extractDir, recursive: true);
+                Directory.CreateDirectory(extractDir);
+
+                using var proc = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = sevenZip,
+                    Arguments = $"x -y -o\"{extractDir}\" \"{archivePath}\"",
+                    CreateNoWindow = true,
+                    UseShellExecute = false,
+                });
+                proc?.WaitForExit(120_000);
+                return proc?.ExitCode == 0;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+    }
+
     private static string? TryExtractWindows7zUpdate(string archivePath)
     {
         try
         {
-            string? sevenZip = null;
-            var candidates = new[]
-            {
-                @"C:\Program Files\7-Zip\7z.exe",
-                @"C:\Program Files (x86)\7-Zip\7z.exe",
-            };
-            foreach (var c in candidates)
-            {
-                if (File.Exists(c)) { sevenZip = c; break; }
-            }
-            if (sevenZip == null)
-            {
-                var pathEnv = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
-                foreach (var dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-                {
-                    var p = Path.Combine(dir.Trim(), "7z.exe");
-                    if (File.Exists(p)) { sevenZip = p; break; }
-                }
-            }
-            if (sevenZip == null) return null;
-
             var extractDir = Path.Combine(Path.GetTempPath(), $"ud_update_extract_{Environment.ProcessId}");
-            if (Directory.Exists(extractDir)) Directory.Delete(extractDir, recursive: true);
-            Directory.CreateDirectory(extractDir);
-
-            using var proc = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-            {
-                FileName = sevenZip,
-                Arguments = $"x -y -o\"{extractDir}\" \"{archivePath}\"",
-                CreateNoWindow = true,
-                UseShellExecute = false,
-            });
-            proc?.WaitForExit(120_000);
-            if (proc?.ExitCode != 0) return null;
+            if (!TryExtract7zArchive(archivePath, extractDir))
+                return null;
 
             var msi = Directory.GetFiles(extractDir, "*.msi", SearchOption.AllDirectories).FirstOrDefault();
             if (!string.IsNullOrWhiteSpace(msi)) return msi;

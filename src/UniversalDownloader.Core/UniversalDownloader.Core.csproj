@@ -9,4 +9,8 @@
     <Description>High-speed IPC client and model definitions for Universal Media Downloader.</Description>
   </PropertyGroup>
 
+  <ItemGroup>
+    <PackageReference Include="SharpCompress" Version="0.50.12" />
+  </ItemGroup>
+
 </Project>
