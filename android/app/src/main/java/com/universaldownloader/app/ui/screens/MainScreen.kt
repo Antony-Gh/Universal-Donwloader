@@ -53,6 +53,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
@@ -123,6 +124,7 @@ import com.universaldownloader.app.model.QualityOption
 import com.universaldownloader.app.model.QueueItemStatus
 import com.universaldownloader.app.model.StreamFormat
 import com.universaldownloader.app.ui.components.InfoLabel
+import com.universaldownloader.app.ui.components.QrScannerDialog
 import com.universaldownloader.app.ui.components.WebViewCookieLoginDialog
 import com.universaldownloader.app.ui.i18n.AppLanguage
 import com.universaldownloader.app.ui.i18n.LocalAppStrings
@@ -771,6 +773,23 @@ fun MainScreen(viewModel: MainViewModel) {
 
     if (state.isLanReceiveDialogOpen) {
         var lanUrlInput by remember { mutableStateOf("") }
+        var showQrScanner by remember { mutableStateOf(false) }
+
+        if (showQrScanner) {
+            QrScannerDialog(
+                title = strings.scanQrCode,
+                subtitle = strings.scanQrSubtitle,
+                cancelLabel = strings.close,
+                grantPermissionLabel = strings.grantCameraPermission,
+                onQrCodeScanned = { scannedUrl ->
+                    showQrScanner = false
+                    lanUrlInput = scannedUrl
+                    viewModel.receiveFromPcLan(scannedUrl)
+                },
+                onDismiss = { showQrScanner = false },
+            )
+        }
+
         AlertDialog(
             onDismissRequest = { viewModel.dismissLanReceiveDialog() },
             containerColor = SurfaceCard,
@@ -781,6 +800,17 @@ fun MainScreen(viewModel: MainViewModel) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     Text(strings.receiveFromPcDesc, color = TextSecondary, fontSize = 12.sp)
+                    OutlinedButton(
+                        onClick = { showQrScanner = true },
+                        enabled = !state.isReceivingFromPc,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, AccentSky),
+                    ) {
+                        Icon(Icons.Default.QrCodeScanner, contentDescription = null, tint = AccentSky, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(strings.scanQrCode, color = AccentSky, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
                     OutlinedTextField(
                         value = lanUrlInput,
                         onValueChange = { lanUrlInput = it },

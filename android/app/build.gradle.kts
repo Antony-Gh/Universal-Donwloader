@@ -170,6 +170,14 @@ dependencies {
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("org.tukaani:xz:1.10")
 
+    // CameraX + ML Kit Barcode Scanning for 1-Tap PC-to-Android Wi-Fi QR Transfer
+    val cameraXVersion = "1.4.0"
+    implementation("androidx.camera:camera-core:$cameraXVersion")
+    implementation("androidx.camera:camera-camera2:$cameraXVersion")
+    implementation("androidx.camera:camera-lifecycle:$cameraXVersion")
+    implementation("androidx.camera:camera-view:$cameraXVersion")
+    implementation("com.google.mlkit:barcode-scanning:17.3.0")
+
     // Native Embedded Python + yt-dlp + FFmpeg Engine
     implementation("io.github.junkfood02.youtubedl-android:library:$cfgYtdlVersion")
     implementation("io.github.junkfood02.youtubedl-android:ffmpeg:$cfgYtdlVersion")

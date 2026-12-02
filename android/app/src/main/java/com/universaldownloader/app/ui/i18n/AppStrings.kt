@@ -113,6 +113,9 @@ data class AppStrings(
     val receiveFromPcDesc: String,
     val smartAutoRules: String,
     val smartAutoRulesDesc: String,
+    val scanQrCode: String,
+    val scanQrSubtitle: String,
+    val grantCameraPermission: String,
 )
 
 val EnglishStrings = AppStrings(
@@ -221,6 +224,9 @@ val EnglishStrings = AppStrings(
     receiveFromPcDesc = "Paste the Wi-Fi transfer link shown in Desktop's Send to Phone (QR) window on the same network.",
     smartAutoRules = "Smart Auto-Rules",
     smartAutoRulesDesc = "Automatically switch quality or audio format based on platform or title keywords.",
+    scanQrCode = "Scan QR Code",
+    scanQrSubtitle = "Point your camera at the QR code shown on Desktop's Send to Phone window.",
+    grantCameraPermission = "Grant Camera Permission",
 )
 
 val ArabicStrings = AppStrings(
@@ -329,6 +335,9 @@ val ArabicStrings = AppStrings(
     receiveFromPcDesc = "الصق رابط النقل عبر Wi-Fi الظاهر في نافذة الإرسال للهاتف على الحاسوب على نفس الشبكة.",
     smartAutoRules = "القواعد الذكية",
     smartAutoRulesDesc = "تغيير الجودة أو صيغة الصوت تلقائياً حسب المنصة أو كلمات العنوان.",
+    scanQrCode = "مسح رمز QR بالكاميرا",
+    scanQrSubtitle = "وجّه الكاميرا نحو رمز QR الظاهر على شاشة الحاسوب لبدء الاستقبال فوراً.",
+    grantCameraPermission = "منح إذن الكاميرا",
 )
 
 fun stringsFor(language: AppLanguage): AppStrings =
