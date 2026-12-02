@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.universaldownloader.app.UniversalDownloaderApp
+import com.universaldownloader.app.data.SmartRoutingRule
+import com.universaldownloader.app.data.SmartRulesStore
 import com.universaldownloader.app.engine.AppUpdateChecker
 import com.universaldownloader.app.engine.AppUpdateInfo
 import com.universaldownloader.app.engine.VersionPolicyResult
@@ -91,6 +93,8 @@ data class MainUiState(
     val isReceivingFromPc: Boolean = false,
     val lanReceiveProgress: Float = 0f,
     val lanReceiveStatusMessage: String? = null,
+    val smartRules: List<SmartRoutingRule> = emptyList(),
+    val isSmartRulesDialogOpen: Boolean = false,
 ) {
     val isAnyTaskRunning: Boolean
         get() = engineStatus == EngineStatus.INITIALIZING ||
@@ -112,12 +116,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val historyStore = app.historyStore
     private val prefsStore = app.preferencesStore
     private val subStore = app.subscriptionStore
+    private val smartRulesStore = SmartRulesStore(app)
     private val updateChecker = AppUpdateChecker()
 
     private val _uiState = MutableStateFlow(
         MainUiState(
             options = prefsStore.loadOptions(),
             language = if (prefsStore.loadLanguageCode() == "ar") AppLanguage.AR else AppLanguage.EN,
+            smartRules = smartRulesStore.loadRules(),
         )
     )
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
@@ -961,7 +967,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val cleaned = repo.normalizeUrl(state.urlInput)
         if (cleaned.isBlank() || state.isDownloading || state.engineStatus != EngineStatus.READY) return
 
-        val effectiveOptions = state.options.copy(explicitFormatId = explicitFormatId)
+        val baseOptions = state.options.copy(explicitFormatId = explicitFormatId)
+        val (effectiveOptions, appliedRuleNames) = if (explicitFormatId == null) {
+            smartRulesStore.applyRules(
+                rules = state.smartRules,
+                platform = state.metadata?.platform ?: repo.detectPlatformLabel(cleaned),
+                title = state.metadata?.title ?: cleaned,
+                durationSec = state.metadata?.durationSeconds,
+                baseOptions = baseOptions,
+            )
+        } else {
+            baseOptions to emptyList()
+        }
+        if (appliedRuleNames.isNotEmpty()) {
+            appendLog("[Rules] Applied Smart Auto-Rules: ${appliedRuleNames.joinToString(", ")}")
+        }
         val processId = "dl_${UUID.randomUUID()}"
         activeProcessId = processId
 
@@ -1308,6 +1328,60 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 lanReceiveStatusMessage = null,
             )
         }
+    }
+
+    fun openSmartRulesDialog() {
+        _uiState.update { it.copy(isSmartRulesDialogOpen = true) }
+    }
+
+    fun dismissSmartRulesDialog() {
+        _uiState.update { it.copy(isSmartRulesDialogOpen = false) }
+    }
+
+    fun toggleSmartRule(ruleId: String) {
+        val updated = _uiState.value.smartRules.map { r ->
+            if (r.id == ruleId) r.copy(enabled = !r.enabled) else r
+        }
+        smartRulesStore.saveRules(updated)
+        _uiState.update { it.copy(smartRules = updated) }
+    }
+
+    fun deleteSmartRule(ruleId: String) {
+        val updated = _uiState.value.smartRules.filterNot { it.id == ruleId }
+        smartRulesStore.saveRules(updated)
+        _uiState.update { it.copy(smartRules = updated) }
+    }
+
+    fun addSmartRule(
+        name: String,
+        platformsCsv: String,
+        keywordsCsv: String,
+        audioOnly: Boolean,
+        qualityValue: String?,
+        audioFormatValue: String?,
+    ) {
+        val trimmedName = name.trim()
+        if (trimmedName.isBlank()) return
+        val plats = platformsCsv.split(',').map { it.trim() }.filter { it.isNotBlank() }
+        val kws = keywordsCsv.split(',').map { it.trim() }.filter { it.isNotBlank() }
+        val rule = SmartRoutingRule(
+            name = trimmedName,
+            enabled = true,
+            platforms = plats,
+            keywords = kws,
+            audioOnly = audioOnly,
+            qualityValue = qualityValue?.takeIf { it.isNotBlank() },
+            audioFormatValue = audioFormatValue?.takeIf { it.isNotBlank() },
+        )
+        val updated = _uiState.value.smartRules + rule
+        smartRulesStore.saveRules(updated)
+        _uiState.update { it.copy(smartRules = updated) }
+    }
+
+    fun resetSmartRulesDefaults() {
+        val defaults = smartRulesStore.getDefaultRules()
+        smartRulesStore.saveRules(defaults)
+        _uiState.update { it.copy(smartRules = defaults) }
     }
 
     fun receiveFromPcLan(rawUrl: String) {

@@ -1,0 +1,132 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:core="clr-namespace:UniversalDownloader.Core;assembly=UniversalDownloader.Core"
+        x:Class="UniversalDownloader.Avalonia.RulesWindow"
+        Title="Smart Auto-Rules Builder"
+        Width="740"
+        Height="640"
+        MinWidth="600"
+        MinHeight="500"
+        WindowStartupLocation="CenterOwner"
+        Background="#0E0E14"
+        Foreground="#F4F4F8"
+        CanResize="True">
+    <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="20">
+        <!-- Header -->
+        <Border Grid.Row="0" Background="#161622" BorderBrush="#2A2A3E" BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,0,0,12">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Spacing="3">
+                    <TextBlock x:Name="HeaderTitleText" Text="Smart Auto-Rules Builder" FontSize="17" FontWeight="Bold" Foreground="#FFFFFF"/>
+                    <TextBlock x:Name="HeaderSubtitleText" Text="Automatically route downloads to specific formats, qualities, or folders based on platform, title keywords, or duration." FontSize="12" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                </StackPanel>
+                <Button x:Name="ResetDefaultsButton" Grid.Column="1" VerticalAlignment="Center" Margin="12,0,0,0" Padding="10,6" Background="#1E293B" Foreground="#93C5FD" FontSize="11" Content="Reset Defaults" Click="ResetDefaultsButton_Click"/>
+            </Grid>
+        </Border>
+
+        <!-- Existing Rules List -->
+        <Border Grid.Row="1" Background="#12121A" BorderBrush="#242436" BorderThickness="1" CornerRadius="10" Padding="10" Margin="0,0,0,12">
+            <ListBox x:Name="RulesListBox" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.Styles>
+                    <Style Selector="ListBoxItem">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                    </Style>
+                </ListBox.Styles>
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="core:RoutingRuleModel">
+                        <Border Background="#1A1A26" BorderBrush="#2C2C40" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,6">
+                            <Grid ColumnDefinitions="Auto,*,Auto">
+                                <CheckBox Grid.Column="0" IsChecked="{Binding Enabled}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" Foreground="#F8FAFC"/>
+                                    <TextBlock Text="{Binding ConditionSummary}" FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding ActionSummary}" FontSize="11" Foreground="#34D399" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <Button Grid.Column="2" VerticalAlignment="Center" Margin="10,0,0,0" Padding="10,5" Background="#7F1D1D" Foreground="#FCA5A5" FontSize="11" Content="Delete" Click="DeleteRuleButton_Click"/>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Border>
+
+        <!-- Add New Rule Form -->
+        <Border Grid.Row="2" Background="#161622" BorderBrush="#2A2A3E" BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,0,0,12">
+            <StackPanel Spacing="8">
+                <TextBlock x:Name="AddRuleHeaderText" Text="+ Add New Routing Rule" FontSize="13" FontWeight="Bold" Foreground="#A5B4FC"/>
+
+                <Grid ColumnDefinitions="*,10,*,10,*">
+                    <StackPanel Grid.Column="0" Spacing="3">
+                        <TextBlock x:Name="RuleNameLabel" Text="Rule Name" FontSize="11" Foreground="#9CA3AF"/>
+                        <TextBox x:Name="RuleNameBox" Watermark="e.g. YouTube Music -> MP3"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Spacing="3">
+                        <TextBlock x:Name="PlatformsLabel" Text="Platforms (comma-separated)" FontSize="11" Foreground="#9CA3AF"/>
+                        <TextBox x:Name="PlatformsBox" FlowDirection="LeftToRight" Watermark="e.g. youtube, soundcloud"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="4" Spacing="3">
+                        <TextBlock x:Name="KeywordsLabel" Text="Title Keywords (comma-separated)" FontSize="11" Foreground="#9CA3AF"/>
+                        <TextBox x:Name="KeywordsBox" Watermark="e.g. podcast, music, mix"/>
+                    </StackPanel>
+                </Grid>
+
+                <Grid ColumnDefinitions="*,10,*,10,*,10,*">
+                    <StackPanel Grid.Column="0" Spacing="3">
+                        <TextBlock x:Name="TargetFormatLabel" Text="Format" FontSize="11" Foreground="#9CA3AF"/>
+                        <ComboBox x:Name="TargetFormatCombo" SelectedIndex="0" HorizontalAlignment="Stretch">
+                            <ComboBoxItem Content="Auto"/>
+                            <ComboBoxItem Content="audio"/>
+                            <ComboBoxItem Content="video"/>
+                        </ComboBox>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Spacing="3">
+                        <TextBlock x:Name="TargetQualityLabel" Text="Quality" FontSize="11" Foreground="#9CA3AF"/>
+                        <ComboBox x:Name="TargetQualityCombo" SelectedIndex="0" HorizontalAlignment="Stretch">
+                            <ComboBoxItem Content="Auto"/>
+                            <ComboBoxItem Content="1080p"/>
+                            <ComboBoxItem Content="720p"/>
+                            <ComboBoxItem Content="480p"/>
+                            <ComboBoxItem Content="best"/>
+                        </ComboBox>
+                    </StackPanel>
+                    <StackPanel Grid.Column="4" Spacing="3">
+                        <TextBlock x:Name="AudioFormatLabel" Text="Audio Format" FontSize="11" Foreground="#9CA3AF"/>
+                        <ComboBox x:Name="AudioFormatCombo" SelectedIndex="0" HorizontalAlignment="Stretch">
+                            <ComboBoxItem Content="Auto"/>
+                            <ComboBoxItem Content="mp3"/>
+                            <ComboBoxItem Content="m4a"/>
+                            <ComboBoxItem Content="opus"/>
+                            <ComboBoxItem Content="flac"/>
+                        </ComboBox>
+                    </StackPanel>
+                    <StackPanel Grid.Column="6" Spacing="3">
+                        <TextBlock x:Name="SubfolderLabel" Text="Output Subfolder" FontSize="11" Foreground="#9CA3AF"/>
+                        <TextBox x:Name="SubfolderBox" Watermark="e.g. Music"/>
+                    </StackPanel>
+                </Grid>
+
+                <Grid ColumnDefinitions="Auto,12,Auto,12,Auto,*,Auto">
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <TextBlock x:Name="MinDurLabel" Text="Min sec:" FontSize="11" Foreground="#9CA3AF" VerticalAlignment="Center"/>
+                        <TextBox x:Name="MinDurationBox" Width="70" FlowDirection="LeftToRight" Watermark="0"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <TextBlock x:Name="MaxDurLabel" Text="Max sec:" FontSize="11" Foreground="#9CA3AF" VerticalAlignment="Center"/>
+                        <TextBox x:Name="MaxDurationBox" Width="70" FlowDirection="LeftToRight" Watermark="∞"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <CheckBox x:Name="RuleTranscribeCheck" Content="Whisper Subs" FontSize="11"/>
+                        <CheckBox x:Name="RuleSplitChaptersCheck" Content="Split Chapters" FontSize="11"/>
+                    </StackPanel>
+                    <Button x:Name="AddRuleButton" Grid.Column="6" Padding="14,7" Background="#059669" Foreground="White" FontWeight="Bold" FontSize="12" Content="+ Add Rule" Click="AddRuleButton_Click"/>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <!-- Footer -->
+        <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto">
+            <TextBlock x:Name="StatusText" Grid.Column="0" VerticalAlignment="Center" FontSize="11" Foreground="#6EE7B7"/>
+            <Button x:Name="CancelButton" Grid.Column="1" Margin="0,0,8,0" Padding="16,8" Background="#374151" Foreground="White" FontSize="12" Content="Close" Click="CancelButton_Click"/>
+            <Button x:Name="SaveButton" Grid.Column="2" Padding="20,8" Background="#4F46E5" Foreground="White" FontWeight="Bold" FontSize="12" Content="Save Rules" Click="SaveButton_Click"/>
+        </Grid>
+    </Grid>
+</Window>

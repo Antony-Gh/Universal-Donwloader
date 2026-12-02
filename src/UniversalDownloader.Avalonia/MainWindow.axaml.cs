@@ -762,6 +762,7 @@ public partial class MainWindow : Window
         StartDownloadText.Text = T("StartDownload");
         ProfilePicButtonText.Text = T("ProfilePic");
         CoverImageButtonText.Text = T("CoverImage");
+        SmartRulesButton.Content = T("SmartAutoRules");
         AddToQueueButton.Content = T("AddToQueue");
         CancelButton.Content = T("Cancel");
         LiveTerminalHeader.Text = T("LiveTerminal");
@@ -4316,6 +4317,15 @@ public partial class MainWindow : Window
             OnRawOutputReceived(this, $"[Error] Conversion failed: {ex.Message}");
             GlobalStatusText.Text = $"Conversion failed: {ex.Message}";
         }
+    }
+
+    private async void SmartRulesButton_Click(object? sender, RoutedEventArgs e)
+    {
+        var rulesWin = new RulesWindow(_settings.Language == "ar");
+        await rulesWin.ShowDialog(this);
+        GlobalStatusText.Text = _settings.Language == "ar"
+            ? "تم تحديث قواعد التوجيه الذكية."
+            : "Smart routing rules updated.";
     }
 
     private async void RegisterNativeHostButton_Click(object? sender, RoutedEventArgs e)

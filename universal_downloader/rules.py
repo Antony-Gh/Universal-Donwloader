@@ -29,6 +29,7 @@ class RoutingRule:
     min_duration: Optional[float] = None
     max_duration: Optional[float] = None
     actions: dict[str, Any] = field(default_factory=dict)
+    enabled: bool = True
 
     def matches(
         self,
@@ -38,6 +39,8 @@ class RoutingRule:
         duration: Optional[float] = None,
     ) -> bool:
         """Evaluate if the current media metadata matches this rule's conditions."""
+        if not self.enabled:
+            return False
         plat_norm = (platform or "").strip().lower()
         title_norm = (title or "").strip().lower()
         uploader_norm = (uploader or "").strip().lower()
@@ -129,6 +132,7 @@ class RulesEngine:
                             min_duration=item.get("min_duration"),
                             max_duration=item.get("max_duration"),
                             actions=item.get("actions", {}),
+                            enabled=bool(item.get("enabled", True)),
                         )
                     )
                 return rules
@@ -150,6 +154,7 @@ class RulesEngine:
                 "min_duration": r.min_duration,
                 "max_duration": r.max_duration,
                 "actions": r.actions,
+                "enabled": r.enabled,
             }
             for r in self.rules
         ]
@@ -173,9 +178,11 @@ class RulesEngine:
 
                 # Process actions
                 actions = rule.actions
-                if "format" in actions:
+                if "format" in actions and actions["format"]:
                     config.format = actions["format"]
-                if "audio_format" in actions:
+                if "quality" in actions and actions["quality"]:
+                    config.quality = str(actions["quality"])
+                if "audio_format" in actions and actions["audio_format"]:
                     config.audio_format = actions["audio_format"]
                 if "preset" in actions:
                     config.preset = actions["preset"]

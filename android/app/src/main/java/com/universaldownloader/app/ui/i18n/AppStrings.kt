@@ -111,6 +111,8 @@ data class AppStrings(
     val onlyWifiDesc: String,
     val receiveFromPc: String,
     val receiveFromPcDesc: String,
+    val smartAutoRules: String,
+    val smartAutoRulesDesc: String,
 )
 
 val EnglishStrings = AppStrings(
@@ -217,6 +219,8 @@ val EnglishStrings = AppStrings(
     onlyWifiDesc = "Prevents downloading over cellular mobile data to conserve bandwidth.",
     receiveFromPc = "Receive from PC (Wi-Fi)",
     receiveFromPcDesc = "Paste the Wi-Fi transfer link shown in Desktop's Send to Phone (QR) window on the same network.",
+    smartAutoRules = "Smart Auto-Rules",
+    smartAutoRulesDesc = "Automatically switch quality or audio format based on platform or title keywords.",
 )
 
 val ArabicStrings = AppStrings(
@@ -323,6 +327,8 @@ val ArabicStrings = AppStrings(
     onlyWifiDesc = "يمنع التنزيل عند استخدام بيانات الجوال لتوفير باقة الإنترنت.",
     receiveFromPc = "استقبال من الحاسوب (Wi-Fi)",
     receiveFromPcDesc = "الصق رابط النقل عبر Wi-Fi الظاهر في نافذة الإرسال للهاتف على الحاسوب على نفس الشبكة.",
+    smartAutoRules = "القواعد الذكية",
+    smartAutoRulesDesc = "تغيير الجودة أو صيغة الصوت تلقائياً حسب المنصة أو كلمات العنوان.",
 )
 
 fun stringsFor(language: AppLanguage): AppStrings =

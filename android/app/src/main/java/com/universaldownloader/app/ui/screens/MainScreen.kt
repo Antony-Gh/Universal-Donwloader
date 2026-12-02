@@ -299,6 +299,13 @@ fun MainScreen(viewModel: MainViewModel) {
                                         viewModel.openLanReceiveDialog()
                                     },
                                 )
+                                DropdownMenuItem(
+                                    text = { Text(strings.smartAutoRules) },
+                                    onClick = {
+                                        showUpdateMenu = false
+                                        viewModel.openSmartRulesDialog()
+                                    },
+                                )
                             }
                         }
                     },
@@ -828,6 +835,149 @@ fun MainScreen(viewModel: MainViewModel) {
                     enabled = !state.isReceivingFromPc,
                 ) {
                     Text(strings.close, color = TextSecondary)
+                }
+            },
+        )
+    }
+
+    if (state.isSmartRulesDialogOpen) {
+        var newRuleName by remember { mutableStateOf("") }
+        var newPlatforms by remember { mutableStateOf("") }
+        var newKeywords by remember { mutableStateOf("") }
+        var newAudioOnly by remember { mutableStateOf(false) }
+        var newQuality by remember { mutableStateOf("") }
+
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissSmartRulesDialog() },
+            containerColor = SurfaceCard,
+            shape = RoundedCornerShape(16.dp),
+            title = {
+                Text(strings.smartAutoRules, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Text(strings.smartAutoRulesDesc, color = TextSecondary, fontSize = 12.sp)
+
+                    state.smartRules.forEach { rule ->
+                        Surface(
+                            color = SurfaceCardAlt,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, BorderSubtle),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Switch(
+                                    checked = rule.enabled,
+                                    onCheckedChange = { viewModel.toggleSmartRule(rule.id) },
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(rule.name, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                    Text(rule.conditionSummary, color = TextSecondary, fontSize = 10.sp)
+                                    Text(rule.actionSummary, color = SuccessGreen, fontSize = 10.sp)
+                                }
+                                IconButton(onClick = { viewModel.deleteSmartRule(rule.id) }) {
+                                    Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = ErrorRed)
+                                }
+                            }
+                        }
+                    }
+
+                    Text(
+                        if (state.language == AppLanguage.AR) "+ إضافة قاعدة جديدة" else "+ Add New Rule",
+                        color = AccentSky,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                    )
+
+                    OutlinedTextField(
+                        value = newRuleName,
+                        onValueChange = { newRuleName = it },
+                        placeholder = { Text(if (state.language == AppLanguage.AR) "اسم القاعدة" else "Rule name (e.g. Music -> MP3)", color = TextMuted, fontSize = 12.sp) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = newPlatforms,
+                        onValueChange = { newPlatforms = it },
+                        placeholder = { Text(if (state.language == AppLanguage.AR) "المنصات (مثل youtube, soundcloud)" else "Platforms (e.g. youtube, soundcloud)", color = TextMuted, fontSize = 12.sp) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = newKeywords,
+                        onValueChange = { newKeywords = it },
+                        placeholder = { Text(if (state.language == AppLanguage.AR) "كلمات العنوان (مثل podcast, mix)" else "Keywords (e.g. podcast, music)", color = TextMuted, fontSize = 12.sp) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(if (state.language == AppLanguage.AR) "صوت فقط (MP3)" else "Audio Only (MP3)", color = TextPrimary, fontSize = 12.sp)
+                        Switch(checked = newAudioOnly, onCheckedChange = { newAudioOnly = it })
+                    }
+                    if (!newAudioOnly) {
+                        OutlinedTextField(
+                            value = newQuality,
+                            onValueChange = { newQuality = it },
+                            placeholder = { Text(if (state.language == AppLanguage.AR) "الدقة المستهدفة (مثل 720p, 1080p)" else "Target Quality (e.g. 720p, 1080p)", color = TextMuted, fontSize = 12.sp) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { viewModel.resetSmartRulesDefaults() },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(if (state.language == AppLanguage.AR) "افتراضي" else "Defaults", fontSize = 11.sp, color = TextSecondary)
+                        }
+                        Button(
+                            onClick = {
+                                viewModel.addSmartRule(
+                                    name = newRuleName,
+                                    platformsCsv = newPlatforms,
+                                    keywordsCsv = newKeywords,
+                                    audioOnly = newAudioOnly,
+                                    qualityValue = if (newAudioOnly) null else newQuality.trim().ifBlank { null },
+                                    audioFormatValue = if (newAudioOnly) "mp3" else null,
+                                )
+                                newRuleName = ""
+                                newPlatforms = ""
+                                newKeywords = ""
+                                newAudioOnly = false
+                                newQuality = ""
+                            },
+                            enabled = newRuleName.isNotBlank(),
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
+                        ) {
+                            Text(if (state.language == AppLanguage.AR) "+ إضافة" else "+ Add Rule", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { viewModel.dismissSmartRulesDialog() },
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentIndigo),
+                ) {
+                    Text(strings.close, color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
         )
