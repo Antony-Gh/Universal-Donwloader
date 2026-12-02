@@ -421,3 +421,34 @@ data class QueueItem(
     val progress: Float = 0f,
     val detail: String = "Waiting in queue",
 )
+
+data class PlaylistEntry(
+    val index: Int,
+    val id: String,
+    val url: String,
+    val title: String,
+    val uploader: String,
+    val durationSeconds: Long?,
+    val thumbnailUrl: String?,
+    val estimatedBytes: Long = 0L,
+    val isSelected: Boolean = true,
+) {
+    val durationFormatted: String
+        get() {
+            val sec = durationSeconds ?: return ""
+            if (sec <= 0L) return ""
+            val h = sec / 3600
+            val m = (sec % 3600) / 60
+            val s = sec % 60
+            return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s)
+            else String.format(Locale.US, "%d:%02d", m, s)
+        }
+
+    val estimatedSizeFormatted: String
+        get() {
+            if (estimatedBytes <= 0L) return ""
+            val mb = estimatedBytes / (1024.0 * 1024.0)
+            return if (mb >= 1024.0) String.format(Locale.US, "~%.2f GB", mb / 1024.0)
+            else String.format(Locale.US, "~%.1f MB", mb)
+        }
+}

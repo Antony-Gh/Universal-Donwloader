@@ -95,6 +95,11 @@ data class MainUiState(
     val lanReceiveStatusMessage: String? = null,
     val smartRules: List<SmartRoutingRule> = emptyList(),
     val isSmartRulesDialogOpen: Boolean = false,
+    val isPlaylistPickerOpen: Boolean = false,
+    val isLoadingPlaylistEntries: Boolean = false,
+    val playlistPickerTitle: String = "",
+    val playlistEntries: List<com.universaldownloader.app.model.PlaylistEntry> = emptyList(),
+    val playlistPickerError: String? = null,
 ) {
     val isAnyTaskRunning: Boolean
         get() = engineStatus == EngineStatus.INITIALIZING ||
@@ -1382,6 +1387,90 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val defaults = smartRulesStore.getDefaultRules()
         smartRulesStore.saveRules(defaults)
         _uiState.update { it.copy(smartRules = defaults) }
+    }
+
+    fun openPlaylistPicker() {
+        val rawUrl = _uiState.value.urlInput.trim()
+        if (rawUrl.isBlank()) {
+            _uiState.update { it.copy(globalStatus = "Enter a playlist or channel URL first.") }
+            return
+        }
+        _uiState.update {
+            it.copy(
+                isPlaylistPickerOpen = true,
+                isLoadingPlaylistEntries = true,
+                playlistPickerTitle = "",
+                playlistEntries = emptyList(),
+                playlistPickerError = null,
+            )
+        }
+        viewModelScope.launch {
+            val result = repo.fetchPlaylistEntries(rawUrl, _uiState.value.options.cookiesFilePath)
+            result.fold(
+                onSuccess = { (title, entries) ->
+                    _uiState.update {
+                        it.copy(
+                            isLoadingPlaylistEntries = false,
+                            playlistPickerTitle = title,
+                            playlistEntries = entries,
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isLoadingPlaylistEntries = false,
+                            playlistPickerError = err.message ?: "Failed to load playlist entries.",
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun dismissPlaylistPicker() {
+        _uiState.update { it.copy(isPlaylistPickerOpen = false, playlistPickerError = null) }
+    }
+
+    fun togglePlaylistEntrySelection(index: Int) {
+        _uiState.update { st ->
+            st.copy(
+                playlistEntries = st.playlistEntries.map { e ->
+                    if (e.index == index) e.copy(isSelected = !e.isSelected) else e
+                }
+            )
+        }
+    }
+
+    fun setAllPlaylistEntriesSelected(selected: Boolean) {
+        _uiState.update { st ->
+            st.copy(playlistEntries = st.playlistEntries.map { it.copy(isSelected = selected) })
+        }
+    }
+
+    fun queueSelectedPlaylistEntries() {
+        val st = _uiState.value
+        val selected = st.playlistEntries.filter { it.isSelected }
+        if (selected.isEmpty()) return
+        val newItems = selected.map { entry ->
+            QueueItem(
+                id = UUID.randomUUID().toString(),
+                url = entry.url,
+                title = entry.title,
+                options = st.options,
+                status = QueueItemStatus.QUEUED,
+                detail = "Queued from playlist (#${entry.index})",
+            )
+        }
+        _uiState.update {
+            it.copy(
+                queue = it.queue + newItems,
+                isPlaylistPickerOpen = false,
+                selectedTab = 1,
+                globalStatus = "Queued ${newItems.size} selected playlist video(s).",
+            )
+        }
+        appendLog("[Playlist] Queued ${newItems.size} selected video(s) from '${st.playlistPickerTitle}'.")
     }
 
     fun receiveFromPcLan(rawUrl: String) {

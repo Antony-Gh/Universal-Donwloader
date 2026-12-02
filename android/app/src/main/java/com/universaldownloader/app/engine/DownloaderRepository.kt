@@ -1625,6 +1625,91 @@ class DownloaderRepository(private val appContext: Context) {
         }
     }
 
+    /**
+     * Fast flat-playlist / channel inspection returning selectable entries with thumbnails,
+     * durations, and estimated download sizes for the Visual Playlist Picker.
+     */
+    suspend fun fetchPlaylistEntries(
+        rawUrl: String,
+        cookiesFilePath: String? = null,
+    ): Result<Pair<String, List<com.universaldownloader.app.model.PlaylistEntry>>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val url = normalizeUrl(rawUrl)
+            val request = YoutubeDLRequest(url).apply {
+                addOption("--flat-playlist")
+                addOption("--dump-single-json")
+                addOption("--no-warnings")
+                addOption("--ignore-errors")
+                addOption("--playlist-end", "100")
+                if (!cookiesFilePath.isNullOrBlank() && File(cookiesFilePath).exists()) {
+                    addOption("--cookies", cookiesFilePath)
+                }
+            }
+            val response = YoutubeDL.getInstance().execute(request)
+            val stdout = response.out.orEmpty().trim()
+            val jsonStart = stdout.indexOf('{')
+            if (jsonStart < 0) throw RuntimeException("No playlist or channel entries returned.")
+            val root = JSONObject(stdout.substring(jsonStart))
+            val playlistTitle = root.optString("title", "").ifBlank { "Playlist / Channel" }
+            val defaultUploader = root.optString("uploader", "").ifBlank { root.optString("channel", "") }
+            val entriesArr = root.optJSONArray("entries") ?: org.json.JSONArray()
+
+            val result = mutableListOf<com.universaldownloader.app.model.PlaylistEntry>()
+            for (i in 0 until entriesArr.length()) {
+                val item = entriesArr.optJSONObject(i) ?: continue
+                val id = item.optString("id", "")
+                val rawItemUrl = item.optString("url", "").ifBlank { item.optString("webpage_url", "") }
+                val resolvedUrl = when {
+                    rawItemUrl.startsWith("http://", ignoreCase = true) || rawItemUrl.startsWith("https://", ignoreCase = true) -> rawItemUrl
+                    id.isNotBlank() && (url.contains("youtube.com", ignoreCase = true) || url.contains("youtu.be", ignoreCase = true)) ->
+                        "https://www.youtube.com/watch?v=$id"
+                    else -> rawItemUrl
+                }
+                if (resolvedUrl.isBlank()) continue
+
+                val title = item.optString("title", "").ifBlank { "Video #${i + 1}" }
+                val uploader = item.optString("uploader", "").ifBlank { item.optString("channel", defaultUploader) }
+                val dur = item.optDouble("duration", -1.0).takeIf { !it.isNaN() && it > 0.0 }?.toLong()
+
+                var thumb = item.optString("thumbnail", "").ifBlank { null }
+                if (thumb == null) {
+                    val thumbs = item.optJSONArray("thumbnails")
+                    if (thumbs != null && thumbs.length() > 0) {
+                        thumb = thumbs.optJSONObject(thumbs.length() - 1)?.optString("url", "")?.ifBlank { null }
+                    }
+                }
+                if (thumb == null && id.length == 11 && resolvedUrl.contains("youtube.com", ignoreCase = true)) {
+                    thumb = "https://i.ytimg.com/vi/$id/mqdefault.jpg"
+                }
+
+                var estBytes = item.optLong("filesize", 0L).takeIf { it > 0L }
+                    ?: item.optLong("filesize_approx", 0L).takeIf { it > 0L }
+                    ?: 0L
+                if (estBytes <= 0L && dur != null && dur > 0L) {
+                    estBytes = dur * 225_000L
+                }
+
+                result.add(
+                    com.universaldownloader.app.model.PlaylistEntry(
+                        index = i + 1,
+                        id = id,
+                        url = resolvedUrl,
+                        title = title,
+                        uploader = uploader,
+                        durationSeconds = dur,
+                        thumbnailUrl = thumb,
+                        estimatedBytes = estBytes,
+                        isSelected = true,
+                    )
+                )
+            }
+            if (result.isEmpty()) {
+                throw RuntimeException("No selectable videos found in this playlist or channel URL.")
+            }
+            playlistTitle to result
+        }
+    }
+
     private fun isIgnoredLine(line: String): Boolean {
         return ignoredLogPatterns.any { line.contains(it, ignoreCase = true) }
     }

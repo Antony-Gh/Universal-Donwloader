@@ -5,6 +5,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using UniversalDownloader.Core;
 using UniversalDownloader.Core.Models;
 
 namespace UniversalDownloader.Avalonia;
@@ -52,15 +53,33 @@ public class PlaylistVideoCardModel : INotifyPropertyChanged
     private string _qualityStatusText = string.Empty;
     private string _selectedQualityValue = "best";
     private bool _isQueued;
+    private bool _isSelected = true;
+    private bool _isVisibleInFilter = true;
 
     public int Index { get; init; }
     public string IndexBadge => $"#{Index}";
     public string Url { get; init; } = string.Empty;
     public string Title { get; init; } = string.Empty;
     public string Uploader { get; init; } = string.Empty;
+    public double? DurationSeconds { get; init; }
     public string DurationFormatted { get; init; } = string.Empty;
     public bool HasDuration => !string.IsNullOrWhiteSpace(DurationFormatted);
     public string? ThumbnailUrl { get; init; }
+    public long EstimatedBytes { get; init; }
+    public bool HasEstimatedSize => EstimatedBytes > 0;
+    public string EstimatedSizeFormatted => EstimatedBytes > 0 ? $"~{PlatformUtils.FormatBytes(EstimatedBytes)}" : string.Empty;
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set { if (_isSelected != value) { _isSelected = value; OnPropertyChanged(); } }
+    }
+
+    public bool IsVisibleInFilter
+    {
+        get => _isVisibleInFilter;
+        set { if (_isVisibleInFilter != value) { _isVisibleInFilter = value; OnPropertyChanged(); } }
+    }
 
     public ObservableCollection<QualityOptionChip> Qualities { get; } = new();
 
@@ -138,14 +157,23 @@ public class PlaylistVideoCardModel : INotifyPropertyChanged
 
     public static PlaylistVideoCardModel FromEntry(PlaylistEntryModel entry)
     {
+        long estBytes = entry.Filesize ?? entry.FilesizeApprox ?? 0;
+        if (estBytes <= 0 && entry.Duration is double dur && dur > 0)
+        {
+            // Conservative ~1.8 Mbps combined AV bitrate estimate (~225 KB/s) when playlist metadata omits filesize
+            estBytes = (long)(dur * 225_000.0);
+        }
+
         var card = new PlaylistVideoCardModel
         {
             Index = entry.Index,
             Url = entry.Url,
             Title = string.IsNullOrWhiteSpace(entry.Title) ? $"Video #{entry.Index}" : entry.Title,
             Uploader = entry.Uploader,
+            DurationSeconds = entry.Duration,
             DurationFormatted = entry.DurationFormatted,
             ThumbnailUrl = entry.Thumbnail,
+            EstimatedBytes = estBytes,
             IsThumbnailLoading = !string.IsNullOrWhiteSpace(entry.Thumbnail),
         };
 

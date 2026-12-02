@@ -65,6 +65,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -306,6 +307,13 @@ fun MainScreen(viewModel: MainViewModel) {
                                     onClick = {
                                         showUpdateMenu = false
                                         viewModel.openSmartRulesDialog()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(strings.pickPlaylistVideos) },
+                                    onClick = {
+                                        showUpdateMenu = false
+                                        viewModel.openPlaylistPicker()
                                     },
                                 )
                             }
@@ -1008,6 +1016,157 @@ fun MainScreen(viewModel: MainViewModel) {
                     colors = ButtonDefaults.buttonColors(containerColor = AccentIndigo),
                 ) {
                     Text(strings.close, color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            },
+        )
+    }
+
+    if (state.isPlaylistPickerOpen) {
+        var filterQuery by remember { mutableStateOf("") }
+        val filteredEntries = remember(state.playlistEntries, filterQuery) {
+            val q = filterQuery.trim()
+            if (q.isEmpty()) state.playlistEntries
+            else state.playlistEntries.filter {
+                it.title.contains(q, ignoreCase = true) || it.uploader.contains(q, ignoreCase = true)
+            }
+        }
+        val selectedEntries = remember(state.playlistEntries) { state.playlistEntries.filter { it.isSelected } }
+        val totalSelectedMb = remember(selectedEntries) { selectedEntries.sumOf { it.estimatedBytes } / (1024.0 * 1024.0) }
+        val sizeSummary = if (totalSelectedMb >= 1024.0) {
+            String.format(java.util.Locale.US, "~%.2f GB", totalSelectedMb / 1024.0)
+        } else if (totalSelectedMb > 0.0) {
+            String.format(java.util.Locale.US, "~%.1f MB", totalSelectedMb)
+        } else ""
+
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissPlaylistPicker() },
+            containerColor = SurfaceCard,
+            shape = RoundedCornerShape(16.dp),
+            title = {
+                Column {
+                    Text(
+                        state.playlistPickerTitle.ifBlank { strings.pickPlaylistVideos },
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (state.playlistEntries.isNotEmpty()) {
+                        Text(
+                            "${selectedEntries.size}/${state.playlistEntries.size} selected" + if (sizeSummary.isNotBlank()) " • $sizeSummary" else "",
+                            color = SuccessGreen,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+                ) {
+                    if (state.isLoadingPlaylistEntries) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(vertical = 18.dp),
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = AccentSky)
+                            Text("Scanning playlist / channel videos...", color = TextSecondary, fontSize = 12.sp)
+                        }
+                    } else if (state.playlistPickerError != null) {
+                        Text(state.playlistPickerError.orEmpty(), color = ErrorRed, fontSize = 12.sp)
+                    } else {
+                        OutlinedTextField(
+                            value = filterQuery,
+                            onValueChange = { filterQuery = it },
+                            placeholder = { Text("Filter videos...", color = TextMuted, fontSize = 12.sp) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = { viewModel.setAllPlaylistEntriesSelected(true) },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(vertical = 4.dp),
+                            ) { Text("Select All", fontSize = 11.sp, color = AccentSky) }
+                            OutlinedButton(
+                                onClick = { viewModel.setAllPlaylistEntriesSelected(false) },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(vertical = 4.dp),
+                            ) { Text("Clear", fontSize = 11.sp, color = TextSecondary) }
+                        }
+
+                        LazyColumn(
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                        ) {
+                            items(filteredEntries, key = { it.index }) { entry ->
+                                Surface(
+                                    color = SurfaceCardAlt,
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, if (entry.isSelected) AccentIndigo else BorderSubtle),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { viewModel.togglePlaylistEntrySelection(entry.index) },
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Checkbox(
+                                            checked = entry.isSelected,
+                                            onCheckedChange = { viewModel.togglePlaylistEntrySelection(entry.index) },
+                                        )
+                                        if (!entry.thumbnailUrl.isNullOrBlank()) {
+                                            SubcomposeAsyncImage(
+                                                model = entry.thumbnailUrl,
+                                                contentDescription = entry.title,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .size(width = 56.dp, height = 36.dp)
+                                                    .clip(RoundedCornerShape(6.dp)),
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                "#${entry.index} ${entry.title}",
+                                                color = TextPrimary,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            val metaParts = listOfNotNull(
+                                                entry.durationFormatted.takeIf { it.isNotBlank() },
+                                                entry.estimatedSizeFormatted.takeIf { it.isNotBlank() },
+                                            ).joinToString(" • ")
+                                            if (metaParts.isNotBlank()) {
+                                                Text(metaParts, color = TextSecondary, fontSize = 10.sp)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { viewModel.queueSelectedPlaylistEntries() },
+                    enabled = selectedEntries.isNotEmpty() && !state.isLoadingPlaylistEntries,
+                    colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
+                ) {
+                    Text("${strings.queueSelected} (${selectedEntries.size})", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissPlaylistPicker() }) {
+                    Text(strings.close, color = TextSecondary)
                 }
             },
         )

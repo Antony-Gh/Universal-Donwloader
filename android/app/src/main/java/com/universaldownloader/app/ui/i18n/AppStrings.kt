@@ -116,6 +116,8 @@ data class AppStrings(
     val scanQrCode: String,
     val scanQrSubtitle: String,
     val grantCameraPermission: String,
+    val pickPlaylistVideos: String,
+    val queueSelected: String,
 )
 
 val EnglishStrings = AppStrings(
@@ -227,6 +229,8 @@ val EnglishStrings = AppStrings(
     scanQrCode = "Scan QR Code",
     scanQrSubtitle = "Point your camera at the QR code shown on Desktop's Send to Phone window.",
     grantCameraPermission = "Grant Camera Permission",
+    pickPlaylistVideos = "Playlist / Channel Picker",
+    queueSelected = "+ Queue Selected",
 )
 
 val ArabicStrings = AppStrings(
@@ -338,6 +342,8 @@ val ArabicStrings = AppStrings(
     scanQrCode = "مسح رمز QR بالكاميرا",
     scanQrSubtitle = "وجّه الكاميرا نحو رمز QR الظاهر على شاشة الحاسوب لبدء الاستقبال فوراً.",
     grantCameraPermission = "منح إذن الكاميرا",
+    pickPlaylistVideos = "اختيار فيديوهات القائمة / القناة",
+    queueSelected = "+ إضافة المحدد للقائمة",
 )
 
 fun stringsFor(language: AppLanguage): AppStrings =

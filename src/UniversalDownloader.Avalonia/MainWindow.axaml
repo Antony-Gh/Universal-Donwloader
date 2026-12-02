@@ -429,15 +429,25 @@
                                     <Button x:Name="QueueAllPlaylistButton" Grid.Column="2" Padding="12,6" Background="#4F46E5" Foreground="White" FontSize="12" FontWeight="SemiBold" Content="+ Add All to Queue" VerticalAlignment="Center" Click="QueueAllPlaylistButton_Click"/>
                                 </Grid>
 
+                                <!-- Visual Selection & Filter Toolbar -->
+                                <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,2,0,0">
+                                    <CheckBox x:Name="PlaylistSelectAllCheck" Grid.Column="0" Content="Select All" IsChecked="True" FontSize="11" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,10,0" Click="PlaylistSelectAllCheck_Click"/>
+                                    <TextBox x:Name="PlaylistFilterBox" Grid.Column="1" Watermark="Filter videos by title or uploader..." FontSize="12" Margin="0,0,10,0" TextChanged="PlaylistFilterBox_TextChanged"/>
+                                    <TextBlock x:Name="PlaylistSelectionSummary" Grid.Column="2" Text="" FontSize="11" Foreground="#6EE7B7" VerticalAlignment="Center" Margin="0,0,10,0" FontWeight="SemiBold"/>
+                                    <Button x:Name="QueueSelectedPlaylistButton" Grid.Column="3" Padding="11,5" Background="#059669" Foreground="White" FontSize="11" FontWeight="Bold" Content="+ Queue Selected" VerticalAlignment="Center" Click="QueueSelectedPlaylistButton_Click"/>
+                                </Grid>
+
                                 <!-- Scrollable List of Per-Video Cards -->
                                 <ScrollViewer MaxHeight="440" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                                     <ItemsControl x:Name="PlaylistCardsItemsControl">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="local:PlaylistVideoCardModel">
-                                                <Border Background="#121218" BorderBrush="#27272A" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,4,8">
-                                                    <Grid ColumnDefinitions="Auto,*,Auto">
+                                                <Border IsVisible="{Binding IsVisibleInFilter}" Background="#121218" BorderBrush="#27272A" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,4,8">
+                                                    <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+                                                        <!-- Selection Checkbox -->
+                                                        <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" VerticalAlignment="Center" Margin="0,0,8,0" Click="PlaylistCardSelection_Click"/>
                                                         <!-- Thumbnail with index & duration overlays -->
-                                                        <Border Grid.Column="0" Width="132" Height="74" CornerRadius="6" ClipToBounds="True" Background="#090A0F" Margin="0,0,12,0" VerticalAlignment="Center">
+                                                        <Border Grid.Column="1" Width="132" Height="74" CornerRadius="6" ClipToBounds="True" Background="#090A0F" Margin="0,0,12,0" VerticalAlignment="Center">
                                                             <Panel>
                                                                 <Image Source="{Binding ThumbnailBitmap}" Stretch="UniformToFill"/>
                                                                 <PathIcon Classes="spinner" Data="{StaticResource SpinnerIcon}" Width="20" Height="20" Foreground="#38BDF8" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsThumbnailLoading}"/>
@@ -451,9 +461,14 @@
                                                         </Border>
 
                                                         <!-- Video Details & Supported Qualities -->
-                                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4" Margin="0,0,12,0" ClipToBounds="True">
+                                                        <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="4" Margin="0,0,12,0" ClipToBounds="True">
                                                             <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" Foreground="#F4F4F8" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}"/>
-                                                            <TextBlock Text="{Binding Uploader}" FontSize="11" Foreground="#94A3B8" TextTrimming="CharacterEllipsis"/>
+                                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                                <TextBlock Text="{Binding Uploader}" FontSize="11" Foreground="#94A3B8" TextTrimming="CharacterEllipsis"/>
+                                                                <Border Background="#064E3B" CornerRadius="4" Padding="5,1" IsVisible="{Binding HasEstimatedSize}">
+                                                                    <TextBlock Text="{Binding EstimatedSizeFormatted}" FontSize="10" Foreground="#6EE7B7" FontWeight="SemiBold"/>
+                                                                </Border>
+                                                            </StackPanel>
 
                                                             <!-- Loading supported qualities indicator -->
                                                             <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,0,0" IsVisible="{Binding IsLoadingQualities}">
@@ -490,7 +505,7 @@
                                                         </StackPanel>
 
                                                         <!-- Per-Video Actions -->
-                                                        <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="6" Width="96">
+                                                        <StackPanel Grid.Column="3" VerticalAlignment="Center" Spacing="6" Width="96">
                                                             <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="8,5" Background="#6366F1" Foreground="White" FontSize="11" FontWeight="SemiBold" Click="DownloadPlaylistCard_Click">
                                                                 <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center">
                                                                     <PathIcon Data="{StaticResource DownloadArrowIcon}" Width="11" Height="11" Foreground="White"/>

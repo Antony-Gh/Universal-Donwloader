@@ -3451,6 +3451,9 @@ public partial class MainWindow : Window
         }
 
         LoadAllQualitiesButton.IsVisible = manualCards > 0;
+        PlaylistFilterBox.Text = string.Empty;
+        PlaylistSelectAllCheck.IsChecked = true;
+        UpdatePlaylistSelectionSummary();
         PlaylistCardsPanel.IsVisible = true;
 
         _playlistQualityCts = new CancellationTokenSource();
@@ -3682,6 +3685,76 @@ public partial class MainWindow : Window
 
         UpdateQueueSummary();
         GlobalStatusText.Text = $"Added {added} playlist video(s) to queue ({_queueItems.Count} total).";
+    }
+
+    private void UpdatePlaylistSelectionSummary()
+    {
+        if (PlaylistSelectionSummary == null) return;
+        var selected = _playlistCards.Where(c => c.IsSelected).ToList();
+        var totalBytes = selected.Sum(c => c.EstimatedBytes);
+        var sizePart = totalBytes > 0 ? $" • ~{PlatformUtils.FormatBytes(totalBytes)}" : string.Empty;
+        PlaylistSelectionSummary.Text = $"{selected.Count}/{_playlistCards.Count} selected{sizePart}";
+        QueueSelectedPlaylistButton.IsEnabled = selected.Count > 0;
+        if (PlaylistSelectAllCheck != null && _playlistCards.Count > 0)
+        {
+            PlaylistSelectAllCheck.IsChecked = selected.Count == _playlistCards.Count;
+        }
+    }
+
+    private void PlaylistSelectAllCheck_Click(object? sender, RoutedEventArgs e)
+    {
+        bool checkAll = PlaylistSelectAllCheck.IsChecked == true;
+        foreach (var card in _playlistCards.Where(c => c.IsVisibleInFilter))
+        {
+            card.IsSelected = checkAll;
+        }
+        UpdatePlaylistSelectionSummary();
+    }
+
+    private void PlaylistCardSelection_Click(object? sender, RoutedEventArgs e)
+    {
+        UpdatePlaylistSelectionSummary();
+    }
+
+    private void PlaylistFilterBox_TextChanged(object? sender, TextChangedEventArgs e)
+    {
+        var query = PlaylistFilterBox.Text?.Trim() ?? string.Empty;
+        foreach (var card in _playlistCards)
+        {
+            card.IsVisibleInFilter = string.IsNullOrWhiteSpace(query)
+                || card.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || card.Uploader.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || card.IndexBadge.Contains(query, StringComparison.OrdinalIgnoreCase);
+        }
+        UpdatePlaylistSelectionSummary();
+    }
+
+    private void QueueSelectedPlaylistButton_Click(object? sender, RoutedEventArgs e)
+    {
+        var selected = _playlistCards.Where(c => c.IsSelected).ToList();
+        if (selected.Count == 0)
+        {
+            GlobalStatusText.Text = "Select at least one playlist video first.";
+            return;
+        }
+
+        SaveUserSettings();
+        int added = 0;
+        foreach (var card in selected)
+        {
+            _queueItems.Add(new QueueItemModel
+            {
+                Url = card.Url,
+                Title = card.Title,
+                Options = BuildOptionsForPlaylistCard(card),
+                StatusDetail = "Waiting in queue",
+            });
+            card.IsQueued = true;
+            added++;
+        }
+
+        UpdateQueueSummary();
+        GlobalStatusText.Text = $"Added {added} selected video(s) to queue ({_queueItems.Count} total).";
     }
 
     private async void LoadCardQualities_Click(object? sender, RoutedEventArgs e)
