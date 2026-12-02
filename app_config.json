@@ -1,8 +1,8 @@
 {
   "app_name": "Universal Media Downloader",
   "short_name": "Universal Downloader",
-  "version_name": "4.9.0",
-  "version_code": 490,
+  "version_name": "5.0.0",
+  "version_code": 500,
   "github_owner": "Antony-Gh",
   "github_repo": "Universal-Donwloader",
   "show_telemetry_info": false,
