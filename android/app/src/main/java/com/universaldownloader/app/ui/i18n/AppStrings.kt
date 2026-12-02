@@ -109,6 +109,8 @@ data class AppStrings(
     val pauseOnBatteryDesc: String,
     val onlyWifi: String,
     val onlyWifiDesc: String,
+    val receiveFromPc: String,
+    val receiveFromPcDesc: String,
 )
 
 val EnglishStrings = AppStrings(
@@ -213,6 +215,8 @@ val EnglishStrings = AppStrings(
     pauseOnBatteryDesc = "Automatically pauses downloads when battery is low or not connected to power.",
     onlyWifi = "Download over Wi-Fi only",
     onlyWifiDesc = "Prevents downloading over cellular mobile data to conserve bandwidth.",
+    receiveFromPc = "Receive from PC (Wi-Fi)",
+    receiveFromPcDesc = "Paste the Wi-Fi transfer link shown in Desktop's Send to Phone (QR) window on the same network.",
 )
 
 val ArabicStrings = AppStrings(
@@ -317,6 +321,8 @@ val ArabicStrings = AppStrings(
     pauseOnBatteryDesc = "إيقاف التنزيل مؤقتاً عند انخفاض مستوى البطارية لتوفير الطاقة.",
     onlyWifi = "التحميل عبر واي فاي فقط",
     onlyWifiDesc = "يمنع التنزيل عند استخدام بيانات الجوال لتوفير باقة الإنترنت.",
+    receiveFromPc = "استقبال من الحاسوب (Wi-Fi)",
+    receiveFromPcDesc = "الصق رابط النقل عبر Wi-Fi الظاهر في نافذة الإرسال للهاتف على الحاسوب على نفس الشبكة.",
 )
 
 fun stringsFor(language: AppLanguage): AppStrings =

@@ -292,6 +292,13 @@ fun MainScreen(viewModel: MainViewModel) {
                                         viewModel.openRefreshUrlDialog()
                                     },
                                 )
+                                DropdownMenuItem(
+                                    text = { Text(strings.receiveFromPc) },
+                                    onClick = {
+                                        showUpdateMenu = false
+                                        viewModel.openLanReceiveDialog()
+                                    },
+                                )
                             }
                         }
                     },
@@ -750,6 +757,77 @@ fun MainScreen(viewModel: MainViewModel) {
                     },
                 ) {
                     Text(strings.viewFullChangelog, color = AccentSky, fontSize = 11.sp)
+                }
+            },
+        )
+    }
+
+    if (state.isLanReceiveDialogOpen) {
+        var lanUrlInput by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissLanReceiveDialog() },
+            containerColor = SurfaceCard,
+            shape = RoundedCornerShape(16.dp),
+            title = {
+                Text(strings.receiveFromPc, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    Text(strings.receiveFromPcDesc, color = TextSecondary, fontSize = 12.sp)
+                    OutlinedTextField(
+                        value = lanUrlInput,
+                        onValueChange = { lanUrlInput = it },
+                        placeholder = { Text("http://192.168.1.15:54321", color = TextMuted, fontSize = 12.sp) },
+                        singleLine = true,
+                        enabled = !state.isReceivingFromPc,
+                        modifier = Modifier.fillMaxWidth(),
+                        trailingIcon = {
+                            IconButton(onClick = {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()
+                                if (!clip.isNullOrBlank()) lanUrlInput = clip
+                            }) {
+                                Icon(Icons.Default.ContentPaste, contentDescription = null, tint = AccentSky)
+                            }
+                        },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = AccentIndigo,
+                            unfocusedBorderColor = BorderSubtle,
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary,
+                        ),
+                    )
+                    if (state.isReceivingFromPc) {
+                        LinearProgressIndicator(
+                            progress = { (state.lanReceiveProgress / 100f).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = SuccessGreen,
+                        )
+                    }
+                    state.lanReceiveStatusMessage?.let { statusMsg ->
+                        Text(
+                            text = statusMsg,
+                            color = if (statusMsg.startsWith("Saved:")) SuccessGreen else AccentSky,
+                            fontSize = 11.sp,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { viewModel.receiveFromPcLan(lanUrlInput) },
+                    enabled = lanUrlInput.isNotBlank() && !state.isReceivingFromPc,
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentIndigo),
+                ) {
+                    Text(if (state.isReceivingFromPc) "${state.lanReceiveProgress.toInt()}%" else strings.download, color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { viewModel.dismissLanReceiveDialog() },
+                    enabled = !state.isReceivingFromPc,
+                ) {
+                    Text(strings.close, color = TextSecondary)
                 }
             },
         )

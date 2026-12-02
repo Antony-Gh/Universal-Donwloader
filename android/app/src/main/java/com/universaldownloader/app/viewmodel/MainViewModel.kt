@@ -87,6 +87,10 @@ data class MainUiState(
     val refreshUrlCurrentAddress: String = "",
     val isProbingRefreshUrl: Boolean = false,
     val refreshUrlStatusMessage: String? = null,
+    val isLanReceiveDialogOpen: Boolean = false,
+    val isReceivingFromPc: Boolean = false,
+    val lanReceiveProgress: Float = 0f,
+    val lanReceiveStatusMessage: String? = null,
 ) {
     val isAnyTaskRunning: Boolean
         get() = engineStatus == EngineStatus.INITIALIZING ||
@@ -1279,6 +1283,77 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         it.copy(
                             isDownloadingCoverImage = false,
                             globalStatus = "Cover image failed: $msg",
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun openLanReceiveDialog() {
+        _uiState.update {
+            it.copy(
+                isLanReceiveDialogOpen = true,
+                lanReceiveProgress = 0f,
+                lanReceiveStatusMessage = null,
+            )
+        }
+    }
+
+    fun dismissLanReceiveDialog() {
+        if (_uiState.value.isReceivingFromPc) return
+        _uiState.update {
+            it.copy(
+                isLanReceiveDialogOpen = false,
+                lanReceiveStatusMessage = null,
+            )
+        }
+    }
+
+    fun receiveFromPcLan(rawUrl: String) {
+        if (rawUrl.isBlank() || _uiState.value.isReceivingFromPc) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isReceivingFromPc = true,
+                    lanReceiveProgress = 0f,
+                    lanReceiveStatusMessage = "Connecting to PC...",
+                )
+            }
+            val result = repo.receiveFromPcLan(
+                rawUrl = rawUrl,
+                onProgress = { pct ->
+                    _uiState.update { it.copy(lanReceiveProgress = pct) }
+                },
+                onLog = { line -> appendLog(line) },
+            )
+            result.fold(
+                onSuccess = { savedFile ->
+                    withContext(Dispatchers.IO) {
+                        historyStore.record(
+                            url = rawUrl.trim(),
+                            title = savedFile.name,
+                            platform = "WI-FI TRANSFER",
+                            filePath = savedFile.absolutePath,
+                        )
+                    }
+                    loadHistory()
+                    _uiState.update {
+                        it.copy(
+                            isReceivingFromPc = false,
+                            lanReceiveProgress = 100f,
+                            lanReceiveStatusMessage = "Saved: ${savedFile.name}",
+                            globalStatus = "Received from PC: ${savedFile.name}",
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    val msg = err.message ?: "Wi-Fi transfer failed"
+                    appendLog("[Error] $msg")
+                    _uiState.update {
+                        it.copy(
+                            isReceivingFromPc = false,
+                            lanReceiveStatusMessage = msg,
                         )
                     }
                 },

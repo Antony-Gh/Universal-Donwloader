@@ -1,0 +1,47 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="UniversalDownloader.Avalonia.ShareQrWindow"
+        Title="Send to Phone (Wi-Fi QR)"
+        Width="440"
+        Height="560"
+        MinWidth="380"
+        MinHeight="500"
+        WindowStartupLocation="CenterOwner"
+        Background="#0E0E14"
+        Foreground="#F4F4F8"
+        CanResize="False">
+    <Grid RowDefinitions="Auto,*,Auto" Margin="22">
+        <!-- Header -->
+        <StackPanel Grid.Row="0" Spacing="4" Margin="0,0,0,14">
+            <TextBlock x:Name="HeaderTitleText" Text="Send to Phone over Wi-Fi" FontSize="17" FontWeight="Bold" Foreground="#FFFFFF"/>
+            <TextBlock x:Name="HeaderSubtitleText" Text="Scan this QR code with your phone camera or paste the link in the Android app (same Wi-Fi network)." FontSize="12" Foreground="#94A3B8" TextWrapping="Wrap"/>
+        </StackPanel>
+
+        <!-- QR Card -->
+        <Border Grid.Row="1" Background="#161622" BorderBrush="#2A2A3E" BorderThickness="1" CornerRadius="12" Padding="18">
+            <StackPanel Spacing="12" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Border Background="#FFFFFF" CornerRadius="10" Padding="12" HorizontalAlignment="Center">
+                    <Image x:Name="QrCodeImage" Width="220" Height="220" Stretch="Uniform"/>
+                </Border>
+                <TextBlock x:Name="FileNameText" Text="filename.mp4" FontSize="13" FontWeight="SemiBold" Foreground="#F8FAFC" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="350"/>
+                <TextBlock x:Name="FileSizeText" Text="" FontSize="11" Foreground="#94A3B8" HorizontalAlignment="Center"/>
+
+                <!-- Share URL Pill -->
+                <Border Background="#0E0E14" BorderBrush="#334155" BorderThickness="1" CornerRadius="8" Padding="10,7">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBox x:Name="ShareUrlBox" Grid.Column="0" IsReadOnly="True" BorderThickness="0" Background="Transparent" Foreground="#38BDF8" FontFamily="Cascadia Code, Consolas, monospace" FontSize="12" VerticalAlignment="Center"/>
+                        <Button x:Name="CopyUrlButton" Grid.Column="1" Margin="8,0,0,0" Padding="10,4" Background="#1E293B" Foreground="#E2E8F0" FontSize="11" Content="Copy" Click="CopyUrlButton_Click"/>
+                    </Grid>
+                </Border>
+
+                <TextBlock x:Name="TransferStatusText" Text="Waiting for phone connection..." FontSize="11" Foreground="#34D399" HorizontalAlignment="Center"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Footer -->
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,14,0,0">
+            <TextBlock x:Name="FirewallHintText" Grid.Column="0" VerticalAlignment="Center" FontSize="10" Foreground="#64748B" TextWrapping="Wrap" Text="Server stops automatically when you close this window."/>
+            <Button x:Name="CloseButton" Grid.Column="1" Margin="12,0,0,0" Padding="18,8" Background="#4F46E5" Foreground="White" FontWeight="Bold" FontSize="12" Content="Done" Click="CloseButton_Click"/>
+        </Grid>
+    </Grid>
+</Window>

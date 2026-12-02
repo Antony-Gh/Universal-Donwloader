@@ -4028,6 +4028,23 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void ShareHistoryItemQr_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.DataContext is HistoryRecordModel record)
+        {
+            if (string.IsNullOrWhiteSpace(record.PrimaryFilepath) || !File.Exists(record.PrimaryFilepath))
+            {
+                GlobalStatusText.Text = _settings.Language == "ar"
+                    ? "الملف غير موجود على القرص للمشاركة."
+                    : "Cannot share: file not found on disk.";
+                return;
+            }
+
+            var qrWin = new ShareQrWindow(record.PrimaryFilepath, _settings.Language == "ar");
+            await qrWin.ShowDialog(this);
+        }
+    }
+
     private void SetDownloading(bool active)
     {
         DownloadButton.IsEnabled = !active && !_versionBlocked;

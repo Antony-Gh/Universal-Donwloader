@@ -1535,6 +1535,96 @@ class DownloaderRepository(private val appContext: Context) {
         }
     }
 
+    /**
+     * Receive a file shared by the Desktop app's LAN QR Share server (e.g. http://192.168.1.15:54321/).
+     * Queries /info for filename & size, streams /download to Downloads/UniversalDownloader, and scans into MediaStore.
+     */
+    suspend fun receiveFromPcLan(
+        rawUrl: String,
+        onProgress: (Float) -> Unit,
+        onLog: (String) -> Unit,
+    ): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            val trimmed = rawUrl.trim().trimEnd('/')
+            if (trimmed.isBlank()) throw IllegalArgumentException("Enter the Wi-Fi transfer URL shown on Desktop.")
+            val baseUrl = if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) {
+                trimmed
+            } else {
+                "http://$trimmed"
+            }
+
+            var fileName = "pc_transfer_${System.currentTimeMillis()}"
+            var expectedBytes = 0L
+            val downloadEndpoint = if (baseUrl.endsWith("/download", ignoreCase = true)) {
+                baseUrl
+            } else {
+                // Probe /info metadata from Desktop LanFileShareServer
+                runCatching {
+                    val infoConn = (URL("$baseUrl/info").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 8_000
+                        readTimeout = 8_000
+                    }
+                    try {
+                        if (infoConn.responseCode in 200..299) {
+                            val body = infoConn.inputStream.bufferedReader().use { it.readText() }
+                            val obj = JSONObject(body)
+                            obj.optString("filename", "").takeIf { it.isNotBlank() }?.let { fileName = it }
+                            expectedBytes = obj.optLong("size", 0L)
+                        }
+                    } finally {
+                        infoConn.disconnect()
+                    }
+                }
+                "$baseUrl/download"
+            }
+
+            onLog("[LAN] Connecting to PC transfer: $downloadEndpoint")
+            val conn = (URL(downloadEndpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                instanceFollowRedirects = true
+                connectTimeout = 10_000
+                readTimeout = 60_000
+            }
+            try {
+                if (conn.responseCode !in 200..299) {
+                    throw RuntimeException("PC transfer failed with HTTP ${conn.responseCode}. Make sure both devices are on the same Wi-Fi.")
+                }
+                val total = conn.contentLengthLong.takeIf { it > 0L } ?: expectedBytes
+                val safeName = fileName.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "pc_transfer_${System.currentTimeMillis()}" }
+                val outDir = getOutputDirectory(audioOnly = false).apply { mkdirs() }
+                var dest = File(outDir, safeName)
+                if (dest.exists()) {
+                    val stem = dest.nameWithoutExtension
+                    val ext = dest.extension.takeIf { it.isNotBlank() }?.let { ".$it" } ?: ""
+                    dest = File(outDir, "${stem}_${System.currentTimeMillis()}$ext")
+                }
+
+                conn.inputStream.use { input ->
+                    dest.outputStream().use { output ->
+                        val buffer = ByteArray(65_536)
+                        var copied = 0L
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read <= 0) break
+                            output.write(buffer, 0, read)
+                            copied += read
+                            if (total > 0L) {
+                                onProgress(((copied * 100f) / total).coerceIn(0f, 100f))
+                            }
+                        }
+                    }
+                }
+                onProgress(100f)
+                scanMediaFile(dest)
+                onLog("[Complete] Received from PC: ${dest.name}")
+                dest
+            } finally {
+                conn.disconnect()
+            }
+        }
+    }
+
     private fun isIgnoredLine(line: String): Boolean {
         return ignoredLogPatterns.any { line.contains(it, ignoreCase = true) }
     }
