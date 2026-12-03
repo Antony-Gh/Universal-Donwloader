@@ -2734,7 +2734,13 @@ def main(argv: Optional[list[str]] = None) -> int:
 
                 return 1
 
-        # Interactive Mode
+        # Interactive Mode (skip blocking on input() when invoked by GUI/non-TTY subprocess)
+        if config.json_output or config.json_stream:
+            print(json.dumps({"success": False, "error": "No URL or command specified."}))
+            return 2
+        if not sys.stdin or not sys.stdin.isatty():
+            failure("No URL or command specified.", config)
+            return 2
         return interactive_mode(engine)
 
     except DependencyError as exc:

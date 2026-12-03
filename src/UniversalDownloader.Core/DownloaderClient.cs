@@ -1831,6 +1831,7 @@ public class DownloaderClient
         var psi = new ProcessStartInfo
         {
             FileName = _executableOrPython,
+            RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8,
@@ -1902,6 +1903,7 @@ public class DownloaderClient
         };
 
         process.Start();
+        try { process.StandardInput.Close(); } catch { }
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
 

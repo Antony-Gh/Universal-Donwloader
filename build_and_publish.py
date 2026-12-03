@@ -175,6 +175,51 @@ def compute_sha256(filepath: Path) -> str:
     return h.hexdigest()
 
 
+def _prepare_backend_output_path(dist_bin: Path) -> None:
+    """Ensure dist/downloader(.exe) is writable before PyInstaller runs, clearing stale or orphaned locks."""
+    dist_dir = dist_bin.parent
+    if dist_dir.exists():
+        for stale in dist_dir.glob(f"{dist_bin.stem}.old.*{dist_bin.suffix}"):
+            try:
+                stale.unlink()
+            except OSError:
+                pass
+
+    if not dist_bin.exists():
+        return
+
+    try:
+        dist_bin.unlink()
+        return
+    except PermissionError:
+        pass
+
+    # Terminate orphaned child/bootloader processes running this exact repo dist binary
+    if sys.platform.startswith("win"):
+        resolved = str(dist_bin.resolve()).replace("'", "''")
+        ps_cmd = (
+            f"Get-CimInstance Win32_Process | "
+            f"Where-Object {{ $_.ExecutablePath -eq '{resolved}' }} | "
+            f"ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}"
+        )
+        subprocess.run(["powershell", "-NoProfile", "-Command", ps_cmd], check=False, capture_output=True)
+        time.sleep(0.4)
+        try:
+            if dist_bin.exists():
+                dist_bin.unlink()
+            return
+        except PermissionError:
+            pass
+
+    # Windows NTFS allows renaming a mapped executable when deletion is temporarily held
+    fallback_old = dist_bin.with_name(f"{dist_bin.stem}.old.{os.getpid()}{dist_bin.suffix}")
+    try:
+        dist_bin.replace(fallback_old)
+        print_warning(f"Moved locked previous binary aside -> {fallback_old.name}")
+    except OSError as exc:
+        print_warning(f"Could not clear existing {dist_bin}: {exc}")
+
+
 def build_python_backend() -> Optional[Path]:
     """Build standalone Python executable via PyInstaller for the current host OS."""
     print_step("Compiling Python Backend with PyInstaller")
@@ -189,10 +234,12 @@ def build_python_backend() -> Optional[Path]:
     if not spec_file.exists():
         raise FileNotFoundError(f"Missing spec file: {spec_file}")
 
-    run_command([sys.executable, "-m", "PyInstaller", "downloader.spec", "--noconfirm", "--clean"])
-
     exe_name = "downloader.exe" if sys.platform.startswith("win") else "downloader"
     dist_bin = ROOT_DIR / "dist" / exe_name
+    _prepare_backend_output_path(dist_bin)
+
+    run_command([sys.executable, "-m", "PyInstaller", "downloader.spec", "--noconfirm", "--clean"])
+
     if dist_bin.exists():
         print_success(f"Built Python standalone binary: {dist_bin} ({dist_bin.stat().st_size / 1024 / 1024:.1f} MB)")
         # Verify compiled backend execution sanity
@@ -482,6 +529,8 @@ def package_tar_release(platform_name: str, rid: str, version: str, include_raw:
 
     pkg_name = f"UniversalDownloader-v{version}-{platform_name}"
     staging = BUILD_TMP_DIR / pkg_name
+    if staging.exists():
+        shutil.rmtree(staging, ignore_errors=True)
     staging.mkdir(parents=True, exist_ok=True)
 
     rid_dir = BUILD_TMP_DIR / rid
