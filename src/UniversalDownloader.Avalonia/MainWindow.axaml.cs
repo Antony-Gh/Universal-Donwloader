@@ -42,6 +42,7 @@ public partial class MainWindow : Window
     private readonly UniversalDownloader.Core.Media.MiniMediaPlayer _miniPlayer = new();
     private readonly DispatcherTimer _miniPlayerTimer;
     private bool _isMiniPlayerSeeking = false;
+    private bool _isRefreshingThemeCombo = false;
     private bool _isExiting = false;
     public void ForceExit() => _isExiting = true;
     private long _lastProgressUpdateMs = 0;
@@ -720,6 +721,22 @@ public partial class MainWindow : Window
         ThemeCatppuccinItem.Content = T("ThemeCatppuccin");
         ThemeEmeraldItem.Content = T("ThemeEmerald");
 
+        // Force Avalonia ComboBox SelectionBoxItem to re-read the updated localized header
+        int savedThemeIndex = ThemeComboBox.SelectedIndex;
+        if (savedThemeIndex >= 0)
+        {
+            _isRefreshingThemeCombo = true;
+            try
+            {
+                ThemeComboBox.SelectedIndex = -1;
+                ThemeComboBox.SelectedIndex = savedThemeIndex;
+            }
+            finally
+            {
+                _isRefreshingThemeCombo = false;
+            }
+        }
+
         DownloadTab.Header = T("TabDownload");
         QueueTab.Header = T("TabQueue");
         StreamsTab.Header = T("TabStreams");
@@ -852,7 +869,7 @@ public partial class MainWindow : Window
 
     private void ThemeComboBox_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (ThemeComboBox == null) return;
+        if (_isRefreshingThemeCombo || ThemeComboBox == null || ThemeComboBox.SelectedIndex < 0) return;
         string themeId = ThemeComboBox.SelectedIndex switch
         {
             1 => "amoled",
