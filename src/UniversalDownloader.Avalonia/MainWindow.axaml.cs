@@ -75,7 +75,7 @@ public partial class MainWindow : Window
 
     private static HttpClient CreateHttpClient()
     {
-        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+        var client = DownloaderClient.CreateIpv4PreferredHttpClient(TimeSpan.FromSeconds(15));
         client.DefaultRequestHeaders.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36");
         client.DefaultRequestHeaders.Add("Accept", "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8");
         return client;
@@ -1123,7 +1123,6 @@ public partial class MainWindow : Window
         UpdateEngineButton.IsVisible = true;
         GlobalStatusText.Text = Localization.Get(_settings.Language, "UpdateStopped");
         OnRawOutputReceived(this, "[Engine] Update stopped by user.");
-        EndGlobalActivity();
     }
 
     private async void WhatsNewButton_Click(object? sender, RoutedEventArgs e)
@@ -1289,7 +1288,6 @@ public partial class MainWindow : Window
         UpdateBannerProgress.IsVisible = false;
         UpdateBannerMessage.Text = Localization.Get(_settings.Language, "UpdateStopped");
         GlobalStatusText.Text = Localization.Get(_settings.Language, "UpdateStopped");
-        EndGlobalActivity();
     }
 
     private void ViewReleaseNotesButton_Click(object? sender, RoutedEventArgs e)
@@ -1379,15 +1377,13 @@ public partial class MainWindow : Window
 
     private void BeginGlobalActivity(string? statusText = null)
     {
-        var count = Interlocked.Increment(ref _activeTaskCount);
+        Interlocked.Increment(ref _activeTaskCount);
         Dispatcher.UIThread.Post(() =>
         {
-            if (count > 0)
-            {
-                GlobalSpinner.IsVisible = true;
-                GlobalActivityBar.IsVisible = true;
-            }
-            if (!string.IsNullOrWhiteSpace(statusText))
+            bool active = Volatile.Read(ref _activeTaskCount) > 0;
+            GlobalSpinner.IsVisible = active;
+            GlobalActivityBar.IsVisible = active;
+            if (active && !string.IsNullOrWhiteSpace(statusText))
             {
                 GlobalStatusText.Text = statusText;
             }
@@ -1400,15 +1396,12 @@ public partial class MainWindow : Window
         if (count < 0)
         {
             Interlocked.Exchange(ref _activeTaskCount, 0);
-            count = 0;
         }
         Dispatcher.UIThread.Post(() =>
         {
-            if (count == 0)
-            {
-                GlobalSpinner.IsVisible = false;
-                GlobalActivityBar.IsVisible = false;
-            }
+            bool active = Volatile.Read(ref _activeTaskCount) > 0;
+            GlobalSpinner.IsVisible = active;
+            GlobalActivityBar.IsVisible = active;
         });
     }
 
@@ -1558,8 +1551,13 @@ public partial class MainWindow : Window
 
     private string GetEffectiveOutputDirectory()
     {
-        var customDir = OutputDirBox.Text?.Trim();
-        if (!string.IsNullOrWhiteSpace(customDir)) return customDir;
+        var customDir = OutputDirBox.Text?.Trim().Trim('"', '\'');
+        if (!string.IsNullOrWhiteSpace(customDir))
+        {
+            return Path.TrimEndingDirectorySeparator(customDir) is { Length: > 0 } trimmed && !Path.IsPathRooted(trimmed)
+                ? trimmed
+                : (customDir.Length > 3 ? Path.TrimEndingDirectorySeparator(customDir) : customDir);
+        }
         var defaultDownloads = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             "Downloads"
@@ -3154,7 +3152,7 @@ public partial class MainWindow : Window
 
     private async Task LoadThumbnailAsync(string thumbnailUrl, CancellationToken token)
     {
-        if (string.IsNullOrWhiteSpace(thumbnailUrl))
+        if (string.IsNullOrWhiteSpace(thumbnailUrl) || DownloaderClient.IsUnrenderableThumbnailUrl(thumbnailUrl))
         {
             await Dispatcher.UIThread.InvokeAsync(() => { ThumbnailSpinner.IsVisible = false; });
             return;
@@ -3176,7 +3174,8 @@ public partial class MainWindow : Window
             }
 
             using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
-            if (response.IsSuccessStatusCode)
+            var mediaType = response.Content.Headers.ContentType?.MediaType ?? "";
+            if (response.IsSuccessStatusCode && !mediaType.StartsWith("text/html", StringComparison.OrdinalIgnoreCase))
             {
                 var bytes = await response.Content.ReadAsByteArrayAsync(token);
                 if (!token.IsCancellationRequested && bytes != null && bytes.Length > 0)
@@ -3959,24 +3958,43 @@ public partial class MainWindow : Window
 
     private void MiniPlayerTimer_Tick(object? sender, EventArgs e)
     {
-        if (_miniPlayer.IsLoaded && !_isMiniPlayerSeeking)
+        if (!_miniPlayer.IsLoaded) return;
+
+        bool stillPlaying = _miniPlayer.IsPlaying;
+        if (!stillPlaying && _miniPlayer.IsProcessPlayback)
+        {
+            _miniPlayerTimer.Stop();
+            if (MiniPlayerCard.IsVisible)
+            {
+                MiniPlayerPauseIcon.IsVisible = false;
+                MiniPlayerPlayIcon.IsVisible = true;
+            }
+            if (StreamsMiniPlayerCard.IsVisible)
+            {
+                StreamsMiniPlayerPauseIcon.IsVisible = false;
+                StreamsMiniPlayerPlayIcon.IsVisible = true;
+            }
+            return;
+        }
+
+        if (!_isMiniPlayerSeeking)
         {
             double pos = _miniPlayer.GetCurrentPositionSeconds();
             double dur = _miniPlayer.DurationSeconds;
-            if (dur > 0)
+            string timeStr = dur > 0
+                ? $"{FormatPlayerTime(pos)} / {FormatPlayerTime(dur)}"
+                : $"{FormatPlayerTime(pos)} / --:--";
+            double pct = dur > 0 ? Math.Clamp((pos / dur) * 100.0, 0, 100) : 0;
+
+            if (MiniPlayerCard.IsVisible)
             {
-                double pct = Math.Clamp((pos / dur) * 100.0, 0, 100);
-                string timeStr = $"{FormatPlayerTime(pos)} / {FormatPlayerTime(dur)}";
-                if (MiniPlayerCard.IsVisible)
-                {
-                    MiniPlayerSeekBar.Value = pct;
-                    MiniPlayerTimeText.Text = timeStr;
-                }
-                if (StreamsMiniPlayerCard.IsVisible)
-                {
-                    StreamsMiniPlayerSeekBar.Value = pct;
-                    StreamsMiniPlayerTimeText.Text = timeStr;
-                }
+                if (dur > 0) MiniPlayerSeekBar.Value = pct;
+                MiniPlayerTimeText.Text = timeStr;
+            }
+            if (StreamsMiniPlayerCard.IsVisible)
+            {
+                if (dur > 0) StreamsMiniPlayerSeekBar.Value = pct;
+                StreamsMiniPlayerTimeText.Text = timeStr;
             }
         }
     }
@@ -3987,7 +4005,7 @@ public partial class MainWindow : Window
         return ts.TotalHours >= 1 ? ts.ToString(@"hh\:mm\:ss") : ts.ToString(@"mm\:ss");
     }
 
-    private void PreviewStream_Click(object? sender, RoutedEventArgs e)
+    private async void PreviewStream_Click(object? sender, RoutedEventArgs e)
     {
         var fmt = sender is Button btn
             ? (btn.DataContext is StreamItemViewModel vm ? vm.Format : btn.DataContext as FormatInfoModel)
@@ -3998,19 +4016,51 @@ public partial class MainWindow : Window
         var target = !string.IsNullOrWhiteSpace(fmt.DirectUrl) ? fmt.DirectUrl : UrlTextBox.Text?.Trim();
         if (string.IsNullOrWhiteSpace(target)) return;
 
-        if (_miniPlayer.Load(target))
+        if (fmt.IsImage)
+        {
+            BeginGlobalActivity("Loading image preview...");
+            try
+            {
+                var bytes = await _httpClient.GetByteArrayAsync(target);
+                if (bytes.Length > 0)
+                {
+                    var ext = string.IsNullOrWhiteSpace(fmt.Extension) ? "jpg" : fmt.Extension.TrimStart('.');
+                    var tmpImg = Path.Combine(Path.GetTempPath(), $"ud_preview_{Guid.NewGuid():N}.{ext}");
+                    await File.WriteAllBytesAsync(tmpImg, bytes);
+                    var viewer = new ImageViewerWindow(tmpImg, $"{fmt.ResolutionFormatted} • {fmt.FormatNote}", _settings.Language == "ar");
+                    await viewer.ShowDialog(this);
+                    return;
+                }
+            }
+            catch { }
+            finally
+            {
+                EndGlobalActivity();
+            }
+            PlatformUtils.OpenFile(target);
+            return;
+        }
+
+        bool isVideo = fmt.HasVideo || (!fmt.HasAudio && !string.Equals(fmt.Resolution, "audio only", StringComparison.OrdinalIgnoreCase));
+        double durationSec = _currentMetadata?.Duration ?? 0.0;
+
+        if (_miniPlayer.Load(target, isVideoHint: isVideo, durationSeconds: durationSec) && _miniPlayer.Play())
         {
             StreamsMiniPlayerCard.IsVisible = true;
             StreamsMiniPlayerTitle.Text = $"{fmt.ResolutionFormatted} • {fmt.CodecSummary}";
             StreamsMiniPlayerBadge.Text = string.IsNullOrEmpty(fmt.Extension) ? "STREAM" : fmt.Extension.ToUpperInvariant();
-            _miniPlayer.Play();
+            StreamsMiniPlayerTimeText.Text = durationSec > 0 ? $"00:00 / {FormatPlayerTime(durationSec)}" : "00:00 / --:--";
             StreamsMiniPlayerPauseIcon.IsVisible = true;
             StreamsMiniPlayerPlayIcon.IsVisible = false;
             _miniPlayerTimer.Start();
+            GlobalStatusText.Text = $"Previewing {fmt.ResolutionFormatted} ({fmt.Extension})...";
         }
         else
         {
+            _miniPlayer.Close();
+            StreamsMiniPlayerCard.IsVisible = false;
             PlatformUtils.OpenFile(target);
+            GlobalStatusText.Text = "Opened stream preview in external player/browser.";
         }
     }
 

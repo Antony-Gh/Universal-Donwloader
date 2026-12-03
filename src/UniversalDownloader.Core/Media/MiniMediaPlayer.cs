@@ -21,12 +21,15 @@ public sealed class MiniMediaPlayer : IDisposable
     private bool _isLoaded;
     private bool _isPlaying;
     private bool _isProcessPlayback;
+    private bool _isVideoStream;
     private Process? _playerProcess;
+    private Stopwatch? _processStopwatch;
+    private double _processElapsedOffsetSeconds;
     private double _durationSeconds;
     private string? _currentFilePath;
     private int _currentVolume = 85;
 
-    public bool IsPlaying => _isPlaying;
+    public bool IsPlaying => CheckStillPlaying();
     public bool IsLoaded => _isLoaded;
     public bool IsProcessPlayback => _isProcessPlayback;
     public double DurationSeconds => _durationSeconds;
@@ -37,47 +40,57 @@ public sealed class MiniMediaPlayer : IDisposable
         _isWindows = RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
     }
 
+    private bool CheckStillPlaying()
+    {
+        if (_isProcessPlayback && _isPlaying && (_playerProcess == null || _playerProcess.HasExited))
+        {
+            _isPlaying = false;
+            _processStopwatch?.Stop();
+        }
+        return _isPlaying;
+    }
+
     /// <summary>
-    /// Find ffplay binary if installed on the system or in the application bin directory.
+    /// Find runnable ffplay binary on the system or in the application bin directory.
     /// </summary>
     public static string? FindFfplay()
     {
         var exeName = OperatingSystem.IsWindows() ? "ffplay.exe" : "ffplay";
+        var candidates = new System.Collections.Generic.List<string>
+        {
+            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, exeName),
+            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "dist", exeName),
+            Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "UniversalDownloader",
+                "bin",
+                exeName
+            ),
+        };
 
-        // 1. Check local bin directory
-        var localBin = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "UniversalDownloader",
-            "bin",
-            exeName
-        );
-        if (File.Exists(localBin)) return localBin;
-
-        // 2. Check standard Windows ffmpeg paths
         if (OperatingSystem.IsWindows())
         {
-            var candidates = new[]
-            {
-                @"C:\ffmpeg\bin\ffplay.exe",
-                @"C:\Program Files\ffmpeg\bin\ffplay.exe",
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "scoop", "shims", "ffplay.exe"),
-            };
-            foreach (var c in candidates)
-            {
-                if (File.Exists(c)) return c;
-            }
+            candidates.Add(@"C:\ffmpeg\bin\ffplay.exe");
+            candidates.Add(@"C:\Program Files\ffmpeg\bin\ffplay.exe");
+            candidates.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "scoop", "shims", "ffplay.exe"));
         }
 
-        // 3. Search PATH
         var pathEnv = Environment.GetEnvironmentVariable("PATH") ?? "";
         foreach (var dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
         {
             try
             {
-                var candidate = Path.Combine(dir.Trim(), exeName);
-                if (File.Exists(candidate)) return candidate;
+                candidates.Add(Path.Combine(dir.Trim(), exeName));
             }
             catch { }
+        }
+
+        foreach (var candidate in candidates)
+        {
+            if (File.Exists(candidate) && PlatformUtils.IsBinaryRunnable(candidate))
+            {
+                return candidate;
+            }
         }
 
         return null;
@@ -86,7 +99,7 @@ public sealed class MiniMediaPlayer : IDisposable
     /// <summary>
     /// Load a local media file or streaming URL for playback.
     /// </summary>
-    public bool Load(string filePathOrUrl)
+    public bool Load(string filePathOrUrl, bool? isVideoHint = null, double durationSeconds = 0.0)
     {
         Close();
 
@@ -103,9 +116,25 @@ public sealed class MiniMediaPlayer : IDisposable
 
         if (isUrl)
         {
+            if (FindFfplay() == null)
+            {
+                _currentFilePath = null;
+                return false;
+            }
+
+            bool isAudioUrl = _currentFilePath.Contains("mime=audio", StringComparison.OrdinalIgnoreCase) ||
+                              _currentFilePath.Contains("mime%3daudio", StringComparison.OrdinalIgnoreCase) ||
+                              _currentFilePath.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase) ||
+                              _currentFilePath.EndsWith(".m4a", StringComparison.OrdinalIgnoreCase) ||
+                              _currentFilePath.EndsWith(".opus", StringComparison.OrdinalIgnoreCase) ||
+                              _currentFilePath.EndsWith(".flac", StringComparison.OrdinalIgnoreCase) ||
+                              _currentFilePath.EndsWith(".wav", StringComparison.OrdinalIgnoreCase);
+
+            _isVideoStream = isVideoHint ?? !isAudioUrl;
             _isLoaded = true;
             _isProcessPlayback = true;
-            _durationSeconds = 0.0;
+            _processElapsedOffsetSeconds = 0.0;
+            _durationSeconds = durationSeconds > 0 ? durationSeconds : 0.0;
             return true;
         }
 
@@ -138,9 +167,11 @@ public sealed class MiniMediaPlayer : IDisposable
             // Fallback to process playback (ffplay) for MKV, WebM, FLAC, Opus
             if (FindFfplay() != null)
             {
+                _isVideoStream = isVideoHint ?? !(ext is ".mp3" or ".m4a" or ".flac" or ".opus" or ".ogg" or ".wav" or ".aac");
                 _isLoaded = true;
                 _isProcessPlayback = true;
-                _durationSeconds = 0.0;
+                _processElapsedOffsetSeconds = 0.0;
+                _durationSeconds = durationSeconds > 0 ? durationSeconds : 0.0;
                 return true;
             }
 
@@ -149,7 +180,7 @@ public sealed class MiniMediaPlayer : IDisposable
 
         // POSIX simulation/fallback
         _isLoaded = true;
-        _durationSeconds = 120.0;
+        _durationSeconds = durationSeconds > 0 ? durationSeconds : 120.0;
         return true;
     }
 
@@ -165,28 +196,72 @@ public sealed class MiniMediaPlayer : IDisposable
             StopProcess();
             try
             {
-                var isVideo = _currentFilePath.Contains(".mp4", StringComparison.OrdinalIgnoreCase) ||
-                              _currentFilePath.Contains(".webm", StringComparison.OrdinalIgnoreCase) ||
-                              _currentFilePath.Contains(".mkv", StringComparison.OrdinalIgnoreCase) ||
-                              _currentFilePath.Contains(".mov", StringComparison.OrdinalIgnoreCase);
-
-                var args = isVideo
-                    ? $"-autoexit -volume {_currentVolume} -window_title \"Media Preview\" \"{_currentFilePath}\""
-                    : $"-autoexit -nodisp -volume {_currentVolume} \"{_currentFilePath}\"";
+                bool isUrl = _currentFilePath.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                             _currentFilePath.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
 
                 var psi = new ProcessStartInfo
                 {
                     FileName = ffplay,
-                    Arguments = args,
                     UseShellExecute = false,
-                    CreateNoWindow = !isVideo,
+                    CreateNoWindow = !_isVideoStream,
                 };
+
+                var curPath = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+                psi.EnvironmentVariables["PATH"] = PlatformUtils.SanitizePathForMediaExecutables(curPath);
+
+                if (isUrl)
+                {
+                    psi.ArgumentList.Add("-reconnect");
+                    psi.ArgumentList.Add("1");
+                    psi.ArgumentList.Add("-reconnect_streamed");
+                    psi.ArgumentList.Add("1");
+                    psi.ArgumentList.Add("-reconnect_delay_max");
+                    psi.ArgumentList.Add("5");
+                    psi.ArgumentList.Add("-user_agent");
+                    psi.ArgumentList.Add("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36");
+                }
+
+                psi.ArgumentList.Add("-autoexit");
+                psi.ArgumentList.Add("-volume");
+                psi.ArgumentList.Add(_currentVolume.ToString());
+
+                if (_isVideoStream)
+                {
+                    psi.ArgumentList.Add("-x");
+                    psi.ArgumentList.Add("960");
+                    psi.ArgumentList.Add("-y");
+                    psi.ArgumentList.Add("540");
+                    psi.ArgumentList.Add("-window_title");
+                    psi.ArgumentList.Add("Media Preview");
+                }
+                else
+                {
+                    psi.ArgumentList.Add("-nodisp");
+                }
+
+                psi.ArgumentList.Add(_currentFilePath);
+
                 _playerProcess = Process.Start(psi);
-                _isPlaying = _playerProcess != null && !_playerProcess.HasExited;
+                if (_playerProcess == null)
+                {
+                    _isPlaying = false;
+                    return false;
+                }
+
+                if (_playerProcess.WaitForExit(200) && _playerProcess.ExitCode != 0)
+                {
+                    _isPlaying = false;
+                    return false;
+                }
+
+                _processElapsedOffsetSeconds = 0.0;
+                _processStopwatch = Stopwatch.StartNew();
+                _isPlaying = !_playerProcess.HasExited;
                 return _isPlaying;
             }
             catch
             {
+                _isPlaying = false;
                 return false;
             }
         }
@@ -301,7 +376,14 @@ public sealed class MiniMediaPlayer : IDisposable
 
     public double GetCurrentPositionSeconds()
     {
-        if (!_isLoaded || _isProcessPlayback) return 0.0;
+        if (!_isLoaded) return 0.0;
+
+        if (_isProcessPlayback)
+        {
+            CheckStillPlaying();
+            double elapsed = _processElapsedOffsetSeconds + (_isPlaying && _processStopwatch != null ? _processStopwatch.Elapsed.TotalSeconds : 0.0);
+            return _durationSeconds > 0 ? Math.Min(elapsed, _durationSeconds) : elapsed;
+        }
 
         if (_isWindows)
         {
@@ -332,6 +414,8 @@ public sealed class MiniMediaPlayer : IDisposable
 
     private void StopProcess()
     {
+        _processStopwatch?.Stop();
+        _processElapsedOffsetSeconds = 0.0;
         if (_playerProcess != null)
         {
             try
@@ -363,6 +447,7 @@ public sealed class MiniMediaPlayer : IDisposable
         _isLoaded = false;
         _isPlaying = false;
         _isProcessPlayback = false;
+        _isVideoStream = false;
         _durationSeconds = 0.0;
         _currentFilePath = null;
     }

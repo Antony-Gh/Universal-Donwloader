@@ -1153,6 +1153,31 @@ RunTest("UpdateChecker.TryExtract7zArchive extracts valid LZMA2 7z archive and r
     }
 });
 
+RunTest("DownloaderClient URL classifiers and trailing-backslash ArgumentList handling", () =>
+{
+    AssertTrue(DownloaderClient.IsUnrenderableThumbnailUrl("https://lookaside.fbsbx.com/lookaside/crawler/media/?media_id=123"), "Rejects Facebook crawler lookaside HTML URL");
+    AssertTrue(!DownloaderClient.IsUnrenderableThumbnailUrl("https://scontent-hbe1-2.xx.fbcdn.net/v/t39.30808-1/avatar.jpg"), "Accepts valid fbcdn image URL");
+    AssertTrue(DownloaderClient.IsFacebookProfileUrl("https://www.facebook.com/tina.merzik"), "Detects vanity Facebook profile URL");
+    AssertTrue(!DownloaderClient.IsFacebookProfileUrl("https://www.facebook.com/reel/123456"), "Does not classify reel as profile");
+    AssertTrue(DownloaderClient.IsYouTubeUrl("https://youtu.be/saJdCJRVb-M?si=ywPXMvbKKoRa6Nva"), "Detects youtu.be URL");
+
+    var dirWithTrailingSlash = Path.Combine(Path.GetTempPath(), $"ud_hist_{Guid.NewGuid():N}") + Path.DirectorySeparatorChar;
+    Directory.CreateDirectory(dirWithTrailingSlash);
+    try
+    {
+        var client = new DownloaderClient();
+        var logs = new List<string>();
+        client.RawOutputReceived += (_, line) => logs.Add(line);
+        var records = client.GetHistoryAsync(limit: 5, outputDirectory: dirWithTrailingSlash).GetAwaiter().GetResult();
+        AssertTrue(records != null, "GetHistoryAsync returns list cleanly for trailing-slash directory");
+        AssertTrue(!logs.Any(l => l.Contains("--history 5 --json", StringComparison.OrdinalIgnoreCase)), "No merged CLI arguments from trailing backslash");
+    }
+    finally
+    {
+        try { Directory.Delete(dirWithTrailingSlash, true); } catch { }
+    }
+});
+
 
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;

@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using UniversalDownloader.Core.Models;
@@ -256,17 +258,7 @@ public class DownloaderClient
     {
         var cleanUrl = CleanMediaUrl(url);
 
-        // Fast-path for TikTok: avoid backend process launch + yt-dlp bot blocks by querying direct in ~300ms
-        if (IsTikTokUrl(cleanUrl) && string.IsNullOrWhiteSpace(cookiesFromBrowser) && string.IsNullOrWhiteSpace(cookiesFile))
-        {
-            var direct = await FetchTikTokMetadataDirectAsync(cleanUrl, cancellationToken);
-            if (direct != null && !string.IsNullOrWhiteSpace(direct.Title))
-            {
-                return direct;
-            }
-        }
-
-        // Fast-path for TikTok & Facebook: avoid 15-30s yt-dlp extraction, timeouts and bot blocks by querying direct APIs in <1s
+        // Fast-path for TikTok: avoid 15-30s yt-dlp extraction and bot blocks
         if (IsTikTokUrl(cleanUrl))
         {
             var direct = await FetchTikTokMetadataDirectAsync(cleanUrl, cancellationToken);
@@ -275,7 +267,8 @@ public class DownloaderClient
                 return direct;
             }
         }
-        if (IsFacebookUrl(cleanUrl) && string.IsNullOrWhiteSpace(cookiesFromBrowser) && string.IsNullOrWhiteSpace(cookiesFile))
+        // Fast-path for Facebook video/reel links (skip for profile URLs so profile.py extracts full profile info & real avatar)
+        if (IsFacebookUrl(cleanUrl) && !IsFacebookProfileUrl(cleanUrl) && string.IsNullOrWhiteSpace(cookiesFromBrowser) && string.IsNullOrWhiteSpace(cookiesFile))
         {
             var direct = await FetchFacebookMetadataDirectAsync(cleanUrl, cancellationToken);
             if (direct != null && !string.IsNullOrWhiteSpace(direct.Title))
@@ -323,6 +316,11 @@ public class DownloaderClient
         }
 
         // Direct fallbacks if backend returned null or extraction was blocked
+        if (IsYouTubeUrl(cleanUrl))
+        {
+            var direct = await FetchYouTubeMetadataDirectAsync(cleanUrl, cancellationToken);
+            if (direct != null && !string.IsNullOrWhiteSpace(direct.Title)) return direct;
+        }
         if (IsTikTokUrl(cleanUrl))
         {
             var direct = await FetchTikTokMetadataDirectAsync(cleanUrl, cancellationToken);
@@ -342,6 +340,72 @@ public class DownloaderClient
         }
 
         return (result != null && !string.IsNullOrWhiteSpace(result.Title)) ? result : null;
+    }
+
+    public static HttpClient CreateIpv4PreferredHttpClient(TimeSpan timeout)
+    {
+        var handler = new SocketsHttpHandler
+        {
+            AutomaticDecompression = DecompressionMethods.All,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+            ConnectCallback = async (context, ct) =>
+            {
+                var addrs = await Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, ct);
+                var ordered = addrs.OrderBy(a => a.AddressFamily == AddressFamily.InterNetwork ? 0 : 1).ToArray();
+                Exception? lastError = null;
+                foreach (var addr in ordered)
+                {
+                    var socket = new Socket(addr.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+                    try
+                    {
+                        using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                        attemptCts.CancelAfter(TimeSpan.FromSeconds(5));
+                        await socket.ConnectAsync(new IPEndPoint(addr, context.DnsEndPoint.Port), attemptCts.Token);
+                        return new NetworkStream(socket, ownsSocket: true);
+                    }
+                    catch (Exception ex)
+                    {
+                        lastError = ex;
+                        socket.Dispose();
+                    }
+                }
+                throw lastError ?? new SocketException((int)SocketError.HostNotFound);
+            }
+        };
+        return new HttpClient(handler) { Timeout = timeout };
+    }
+
+    public static bool IsUnrenderableThumbnailUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return true;
+        var lowered = url.Trim().ToLowerInvariant();
+        return lowered.Contains("lookaside.fbsbx.com/lookaside/crawler") ||
+               lowered.Contains("/rsrc.php/") ||
+               lowered.Contains("static.xx.fbcdn.net/rsrc");
+    }
+
+    public static bool IsYouTubeUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return false;
+        var lowered = url.ToLowerInvariant();
+        return lowered.Contains("youtube.com") || lowered.Contains("youtu.be");
+    }
+
+    public static bool IsFacebookProfileUrl(string? url)
+    {
+        if (!IsFacebookUrl(url) || !Uri.TryCreate(url, UriKind.Absolute, out var uri)) return false;
+        var lower = uri.AbsoluteUri.ToLowerInvariant();
+        if (lower.Contains("fb.watch") || lower.Contains("/videos") || lower.Contains("/reel") ||
+            lower.Contains("/watch") || lower.Contains("/posts") || lower.Contains("/share") ||
+            lower.Contains("/photo") || lower.Contains("/events") || lower.Contains("/groups/"))
+        {
+            return false;
+        }
+        var path = uri.AbsolutePath.Trim('/');
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        return path.StartsWith("profile.php", StringComparison.OrdinalIgnoreCase) ||
+               path.StartsWith("people/", StringComparison.OrdinalIgnoreCase) ||
+               !path.Contains('/');
     }
 
     public static bool IsTikTokUrl(string? url)
@@ -580,12 +644,50 @@ public class DownloaderClient
         return await FetchOpenGraphMetadataDirectAsync(cleanUrl, cancellationToken);
     }
 
+    public static async Task<MediaMetadataModel?> FetchYouTubeMetadataDirectAsync(string rawUrl, CancellationToken cancellationToken = default)
+    {
+        var cleanUrl = CleanMediaUrl(rawUrl);
+        try
+        {
+            using var http = CreateIpv4PreferredHttpClient(TimeSpan.FromSeconds(6));
+            http.DefaultRequestHeaders.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36");
+            var oembedUrl = $"https://www.youtube.com/oembed?url={Uri.EscapeDataString(cleanUrl)}&format=json";
+            var resp = await http.GetAsync(oembedUrl, cancellationToken);
+            if (resp.IsSuccessStatusCode)
+            {
+                var json = await resp.Content.ReadAsStringAsync(cancellationToken);
+                using var doc = JsonDocument.Parse(json);
+                var root = doc.RootElement;
+                var title = root.TryGetProperty("title", out var tEl) ? tEl.GetString() : null;
+                var author = root.TryGetProperty("author_name", out var aEl) ? aEl.GetString() : null;
+                var thumb = root.TryGetProperty("thumbnail_url", out var thEl) ? thEl.GetString() : null;
+                if (!string.IsNullOrWhiteSpace(title))
+                {
+                    return new MediaMetadataModel
+                    {
+                        Url = cleanUrl,
+                        Platform = "youtube",
+                        Title = title,
+                        Uploader = !string.IsNullOrWhiteSpace(author) ? author : "YouTube",
+                        Thumbnail = thumb,
+                        Qualities = new List<string> { "Best Available (Max)", "1080p", "720p", "480p", "Audio Only (MP3)" },
+                        Codecs = new List<string> { "h264", "vp9", "av01" },
+                        IsPlaylist = false,
+                        PlaylistCount = 0
+                    };
+                }
+            }
+        }
+        catch { }
+        return null;
+    }
+
     public static async Task<MediaMetadataModel?> FetchFacebookMetadataDirectAsync(string rawUrl, CancellationToken cancellationToken = default)
     {
         var cleanUrl = CleanMediaUrl(rawUrl);
         try
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(6) };
+            using var http = CreateIpv4PreferredHttpClient(TimeSpan.FromSeconds(6));
             http.DefaultRequestHeaders.Add("User-Agent", "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)");
             http.DefaultRequestHeaders.Add("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
             http.DefaultRequestHeaders.Add("Accept-Language", "en-US,en;q=0.9");
@@ -608,6 +710,10 @@ public class DownloaderClient
                     var cleanTitle = System.Net.WebUtility.HtmlDecode(rawTitle).Trim();
                     var cleanDesc = !string.IsNullOrWhiteSpace(rawDesc) ? System.Net.WebUtility.HtmlDecode(rawDesc).Trim() : null;
                     var cleanImage = !string.IsNullOrWhiteSpace(rawImage) ? System.Net.WebUtility.HtmlDecode(rawImage).Trim().Replace("&amp;", "&") : null;
+                    if (IsUnrenderableThumbnailUrl(cleanImage))
+                    {
+                        cleanImage = null;
+                    }
 
                     if (cleanTitle.StartsWith("Log in", StringComparison.OrdinalIgnoreCase) ||
                         cleanTitle.StartsWith("Sign up", StringComparison.OrdinalIgnoreCase) ||
@@ -674,7 +780,7 @@ public class DownloaderClient
     {
         try
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+            using var http = CreateIpv4PreferredHttpClient(TimeSpan.FromSeconds(6));
             http.DefaultRequestHeaders.Add("User-Agent", "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)");
             var resp = await http.GetAsync(rawUrl, cancellationToken);
             if (resp.IsSuccessStatusCode)
@@ -696,6 +802,10 @@ public class DownloaderClient
                     var cleanTitle = System.Net.WebUtility.HtmlDecode(rawTitle).Trim();
                     var cleanDesc = !string.IsNullOrWhiteSpace(rawDesc) ? System.Net.WebUtility.HtmlDecode(rawDesc).Trim() : null;
                     var cleanImage = !string.IsNullOrWhiteSpace(rawImage) ? System.Net.WebUtility.HtmlDecode(rawImage).Trim().Replace("&amp;", "&") : null;
+                    if (IsUnrenderableThumbnailUrl(cleanImage))
+                    {
+                        cleanImage = null;
+                    }
                     var cleanSite = !string.IsNullOrWhiteSpace(siteName) ? System.Net.WebUtility.HtmlDecode(siteName).Trim() : null;
 
                     return new MediaMetadataModel
@@ -791,6 +901,14 @@ public class DownloaderClient
             var thumbnail = root.TryGetProperty("thumbnail", out var thumbProp) && thumbProp.ValueKind == JsonValueKind.String
                 ? thumbProp.GetString()
                 : null;
+            if (IsUnrenderableThumbnailUrl(thumbnail))
+            {
+                thumbnail = null;
+            }
+            if (string.IsNullOrWhiteSpace(thumbnail))
+            {
+                thumbnail = formats.FirstOrDefault(f => f.IsImage && !IsUnrenderableThumbnailUrl(f.DirectUrl))?.DirectUrl;
+            }
             var durString = root.TryGetProperty("duration_string", out var dsProp) && dsProp.ValueKind == JsonValueKind.String
                 ? dsProp.GetString()
                 : null;
@@ -804,7 +922,11 @@ public class DownloaderClient
             if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(thumbnail))
             {
                 MediaMetadataModel? fallbackMeta = null;
-                if (IsTikTokUrl(url))
+                if (IsYouTubeUrl(url))
+                {
+                    fallbackMeta = await FetchYouTubeMetadataDirectAsync(url, cancellationToken);
+                }
+                else if (IsTikTokUrl(url))
                 {
                     fallbackMeta = await FetchTikTokMetadataDirectAsync(url, cancellationToken);
                 }
@@ -1708,13 +1830,20 @@ public class DownloaderClient
         var psi = new ProcessStartInfo
         {
             FileName = _executableOrPython,
-            Arguments = string.Join(" ", arguments),
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
             CreateNoWindow = true,
             WorkingDirectory = Directory.Exists(workingDir) ? workingDir : (Directory.Exists(localAppDataDir) ? localAppDataDir : Path.GetTempPath()),
         };
+
+        // Pass each argument via ArgumentList so .NET handles trailing backslashes (e.g. "F:\Universal_Downloader\")
+        // and embedded spaces without Windows CommandLineToArgvW quote escaping bugs.
+        foreach (var rawArg in arguments)
+        {
+            if (string.IsNullOrEmpty(rawArg)) continue;
+            psi.ArgumentList.Add(UnwrapOuterQuotes(rawArg));
+        }
 
         var logsDir = Path.Combine(localAppDataDir, "logs");
         try { Directory.CreateDirectory(logsDir); } catch { }
@@ -1946,6 +2075,15 @@ public class DownloaderClient
             }
         }
         catch { }
+    }
+
+    private static string UnwrapOuterQuotes(string arg)
+    {
+        if (arg.Length >= 2 && arg[0] == '"' && arg[^1] == '"')
+        {
+            return arg[1..^1];
+        }
+        return arg;
     }
 
     private async Task<string> RunProcessAndCaptureOutputAsync(

@@ -2261,6 +2261,35 @@ def main(argv: Optional[list[str]] = None) -> int:
                             print(f"Thumbnail: {payload['thumbnail']}")
                         return 0
 
+                # Fallback for YouTube URLs via oEmbed when full page extraction fails
+                if target.platform == Platform.YOUTUBE or "youtube.com" in target.normalized_url.lower() or "youtu.be" in target.normalized_url.lower():
+                    yt_info = DownloadEngine._fallback_youtube_oembed(target.normalized_url)
+                    if yt_info:
+                        payload = {
+                            "url": target.normalized_url,
+                            "platform": "youtube",
+                            "title": yt_info.get("title") or "YouTube Video",
+                            "uploader": yt_info.get("uploader") or "YouTube",
+                            "duration": None,
+                            "duration_string": None,
+                            "thumbnail": yt_info.get("thumbnail"),
+                            "description": "",
+                            "view_count": None,
+                            "is_playlist": False,
+                            "playlist_count": 0,
+                            "qualities": ["Best Available (Max)", "1080p", "720p", "480p", "Audio Only (MP3)"],
+                            "codecs": ["h264", "vp9", "av01"],
+                            "is_profile": False,
+                            "entries": [],
+                        }
+                        if config.json_output or config.json_stream:
+                            print(json.dumps(payload, indent=2))
+                        else:
+                            print(f"Title:     {payload['title']}")
+                            print(f"Uploader:  {payload['uploader']}")
+                            print(f"Thumbnail: {payload['thumbnail']}")
+                        return 0
+
                 if config.json_output or config.json_stream:
                     print(json.dumps({"success": False, "error": str(exc)}))
                 else:
@@ -2330,12 +2359,16 @@ def main(argv: Optional[list[str]] = None) -> int:
                         extractor=engine.extractor,
                     )
                     verified_imgs = inspection.images
+                    username = extract_username_from_profile_url(target.normalized_url, target.platform) or "Profile"
                     formats_data = [img.to_format_dict(idx) for idx, img in enumerate(verified_imgs)]
                     if config.json_output or config.json_stream:
                         print(
                             json.dumps(
                                 {
                                     "url": target.normalized_url,
+                                    "title": inspection.title or username,
+                                    "uploader": username,
+                                    "thumbnail": verified_imgs[0].url if verified_imgs else None,
                                     "formats": formats_data,
                                     "profile_locked": inspection.profile_locked,
                                     "profile_notice": inspection.profile_notice,

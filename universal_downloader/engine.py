@@ -343,6 +343,8 @@ class DownloadEngine:
 
                     desc = _html.unescape(desc_m.group(1)) if desc_m else ""
                     cover = _html.unescape(img_m.group(1)) if img_m else None
+                    if cover and "lookaside.fbsbx.com/lookaside/crawler" in cover.lower():
+                        cover = None
                     if not title and not cover:
                         return None
 
@@ -381,6 +383,54 @@ class DownloadEngine:
             LOGGER.debug("Facebook OpenGraph fallback inspect failed: %s", e)
         return None
 
+    @staticmethod
+    def _fallback_youtube_oembed(url: str) -> Optional[dict[str, Any]]:
+        """Query YouTube oEmbed metadata over Chrome/IPv4-resilient transport when full extraction fails."""
+        import json as _json
+        import urllib.parse
+
+        oembed_url = f"https://www.youtube.com/oembed?url={urllib.parse.quote(url, safe='')}&format=json"
+        try:
+            from curl_cffi import CurlOpt, requests as curl_requests
+
+            for opts in (None, {CurlOpt.IPRESOLVE: 1}):
+                try:
+                    kwargs: dict[str, Any] = {"impersonate": "chrome", "timeout": 8}
+                    if opts is not None:
+                        kwargs["curl_options"] = opts
+                    resp = curl_requests.get(oembed_url, **kwargs)
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        if isinstance(data, dict) and data.get("title"):
+                            return {
+                                "title": data.get("title"),
+                                "uploader": data.get("author_name") or "YouTube",
+                                "thumbnail": data.get("thumbnail_url"),
+                                "description": "",
+                            }
+                except Exception:
+                    continue
+        except Exception:
+            pass
+
+        try:
+            import urllib.request
+
+            req = urllib.request.Request(
+                oembed_url,
+                headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"},
+            )
+            with urllib.request.urlopen(req, timeout=8) as r:
+                data = _json.loads(r.read().decode("utf-8", errors="replace"))
+            if isinstance(data, dict) and data.get("title"):
+                return {
+                    "title": data.get("title"),
+                    "uploader": data.get("author_name") or "YouTube",
+                    "thumbnail": data.get("thumbnail_url"),
+                    "description": "",
+                }
+        except Exception as e:
+            LOGGER.debug("YouTube oEmbed fallback failed: %s", e)
         return None
 
     def download_once(self, target: DetectedTarget, attempt: int = 1) -> DownloadResult:

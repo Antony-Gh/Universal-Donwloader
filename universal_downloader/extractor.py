@@ -379,9 +379,31 @@ class YTDLPExtractor:
                     "youtube": {
                         "player_client": clients,
                     }
-                }
+                },
+                **({"source_address": "0.0.0.0"} if attempt >= 3 else {}),
             }
+        if attempt >= 3:
+            return {"source_address": "0.0.0.0"}
         return {}
+
+    @staticmethod
+    def _is_network_transport_error(exc: Exception) -> bool:
+        lowered = str(exc).lower()
+        return any(
+            token in lowered
+            for token in (
+                "10054",
+                "connectionreset",
+                "connection aborted",
+                "connection timed out",
+                "timed out",
+                "remotedisconnected",
+                "failed to perform",
+                "transporterror",
+                "network is unreachable",
+                "name resolution",
+            )
+        )
 
     def extract_info(
         self,
@@ -392,6 +414,11 @@ class YTDLPExtractor:
     ) -> dict[str, Any]:
         options = self.base_options()
         options.update(self.platform_extra_options(platform))
+        if not download:
+            # Fail fast on unreachable IPv6 routes so IPv4 fallback engages immediately
+            options["socket_timeout"] = min(15, int(options.get("socket_timeout", 15)))
+            options["retries"] = min(2, int(options.get("retries", 2)))
+            options["extractor_retries"] = min(2, int(options.get("extractor_retries", 2)))
         if extra:
             options.update(extra)
 
@@ -406,11 +433,25 @@ class YTDLPExtractor:
 
             return info
 
-        except ExtractionError:
-            raise
-        except self.yt_dlp.utils.DownloadError as exc:
-            raise ExtractionError(clean_error_message(str(exc))) from exc
         except Exception as exc:
+            if options.get("source_address") != "0.0.0.0" and self._is_network_transport_error(exc):
+                LOGGER.info("Retrying extraction over IPv4 after transport error: %s", exc)
+                ipv4_options = dict(options)
+                ipv4_options["source_address"] = "0.0.0.0"
+                try:
+                    with self.yt_dlp.YoutubeDL(ipv4_options) as ydl:
+                        info = ydl.extract_info(url, download=download)
+                    if isinstance(info, dict):
+                        return info
+                except self.yt_dlp.utils.DownloadError as retry_exc:
+                    raise ExtractionError(clean_error_message(str(retry_exc))) from retry_exc
+                except Exception as retry_exc:
+                    exc = retry_exc
+
+            if isinstance(exc, ExtractionError):
+                raise
+            if isinstance(exc, self.yt_dlp.utils.DownloadError):
+                raise ExtractionError(clean_error_message(str(exc))) from exc
             LOGGER.exception("Unexpected extraction failure.")
             raise ExtractionError(clean_error_message(str(exc))) from exc
 

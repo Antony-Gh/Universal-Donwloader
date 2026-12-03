@@ -64,6 +64,7 @@ GENERIC_LOGO_SUBSTRINGS = (
     "favicon.ico",
     "apple-touch-icon",
     "fb_icon_325x325.png",
+    "lookaside.fbsbx.com/lookaside/crawler",
 )
 
 
@@ -1086,6 +1087,35 @@ def extract_public_profile_images(html_text: str, base_url: str = "") -> list[st
     return [c.url for c in extract_public_profile_candidates(html_text, base_url=base_url)]
 
 
+def _curl_get_with_ipv4_fallback(
+    url: str,
+    headers: dict[str, str],
+    timeout: int,
+):
+    """Fetch a URL via curl_cffi Chrome impersonation, retrying over IPv4 if default routing stalls."""
+    from curl_cffi import CurlOpt, requests as curl_requests
+
+    last_exc: Optional[Exception] = None
+    for attempt_opts in (None, {CurlOpt.IPRESOLVE: 1}):
+        try:
+            kwargs: dict[str, Any] = {
+                "headers": headers,
+                "impersonate": "chrome",
+                "timeout": min(timeout, 12) if attempt_opts is None else timeout,
+                "allow_redirects": True,
+            }
+            if attempt_opts is not None:
+                kwargs["curl_options"] = attempt_opts
+            resp = curl_requests.get(url, **kwargs)
+            if 200 <= resp.status_code < 400:
+                return resp
+        except Exception as exc:
+            last_exc = exc
+    if last_exc is not None:
+        raise last_exc
+    return None
+
+
 def _read_image_bytes(
     image_url: str,
     timeout: int,
@@ -1101,21 +1131,13 @@ def _read_image_bytes(
     }
 
     try:
-        from curl_cffi import requests as curl_requests
-
         req_headers = dict(headers)
         cookie_header = _build_cookie_header(cookie_jar, image_url)
         if cookie_header:
             req_headers["Cookie"] = cookie_header
 
-        resp = curl_requests.get(
-            image_url,
-            headers=req_headers,
-            impersonate="chrome",
-            timeout=timeout,
-            allow_redirects=True,
-        )
-        if 200 <= resp.status_code < 300:
+        resp = _curl_get_with_ipv4_fallback(image_url, req_headers, timeout)
+        if resp is not None and 200 <= resp.status_code < 300:
             ct = (resp.headers.get("Content-Type") or "").lower()
             return resp.content, ct
     except Exception:
@@ -1576,20 +1598,12 @@ def fetch_public_html(
     # Prefer curl_cffi (Chrome HTTP/2 TLS fingerprint) when available so social platforms
     # return their normal public SSR HTML instead of an empty bot-check shell.
     try:
-        from curl_cffi import requests as curl_requests
-
         req_headers = dict(headers)
         if cookie_header:
             req_headers["Cookie"] = cookie_header
 
-        resp = curl_requests.get(
-            url,
-            headers=req_headers,
-            impersonate="chrome",
-            timeout=timeout,
-            allow_redirects=True,
-        )
-        if 200 <= resp.status_code < 400 and resp.text:
+        resp = _curl_get_with_ipv4_fallback(url, req_headers, timeout)
+        if resp is not None and 200 <= resp.status_code < 400 and resp.text:
             return resp.text
     except Exception as exc:
         LOGGER.debug("curl_cffi profile HTML fetch fallback to urllib: %s", exc)
