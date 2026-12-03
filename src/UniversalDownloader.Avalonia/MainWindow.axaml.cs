@@ -511,7 +511,10 @@ public partial class MainWindow : Window
     public void RestoreAndActivateWindow()
     {
         Show();
-        WindowState = WindowState.Normal;
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Maximized;
+        }
         Activate();
         if (OperatingSystem.IsWindows())
         {
@@ -956,7 +959,7 @@ public partial class MainWindow : Window
             _dropZoneWindow.UrlDropped += HandleDropZoneUrl;
             _dropZoneWindow.OpenAppRequested += () =>
             {
-                WindowState = WindowState.Normal;
+                if (WindowState == WindowState.Minimized) WindowState = WindowState.Maximized;
                 Activate();
             };
         }
@@ -982,7 +985,7 @@ public partial class MainWindow : Window
     private void HandleDropZoneUrl(string url)
     {
         if (string.IsNullOrWhiteSpace(url)) return;
-        WindowState = WindowState.Normal;
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Maximized;
         Activate();
         MainTabControl.SelectedIndex = 0;
         UrlTextBox.Text = url;

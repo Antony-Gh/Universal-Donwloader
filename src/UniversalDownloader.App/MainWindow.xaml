@@ -6,6 +6,7 @@
         Height="720" Width="1020"
         MinHeight="600" MinWidth="850"
         WindowStartupLocation="CenterScreen"
+        WindowState="Maximized"
         Background="{StaticResource BgBrush}">
 
     <Grid Margin="24">
