@@ -59,7 +59,7 @@ android {
         abi {
             isEnable = true
             reset()
-            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            include("arm64-v8a", "armeabi-v7a")
             isUniversalApk = true
         }
     }
@@ -104,8 +104,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -131,6 +131,8 @@ android {
         jniLibs {
             // Required for youtubedl-android to extract native Python & FFmpeg libraries on Android 10+
             useLegacyPackaging = true
+            // Strip unused desktop/emulator ABIs (x86 / x86_64) to cut Universal APK size by ~100 MB
+            excludes += listOf("**/x86/**", "**/x86_64/**")
         }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -170,13 +172,13 @@ dependencies {
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("org.tukaani:xz:1.10")
 
-    // CameraX + ML Kit Barcode Scanning for 1-Tap PC-to-Android Wi-Fi QR Transfer
+    // CameraX + lightweight ZXing QR decoder (saves ~8 MB vs ML Kit TFLite model)
     val cameraXVersion = "1.4.0"
     implementation("androidx.camera:camera-core:$cameraXVersion")
     implementation("androidx.camera:camera-camera2:$cameraXVersion")
     implementation("androidx.camera:camera-lifecycle:$cameraXVersion")
     implementation("androidx.camera:camera-view:$cameraXVersion")
-    implementation("com.google.mlkit:barcode-scanning:17.3.0")
+    implementation("com.google.zxing:core:3.5.3")
 
     // Native Embedded Python + yt-dlp + FFmpeg Engine
     implementation("io.github.junkfood02.youtubedl-android:library:$cfgYtdlVersion")

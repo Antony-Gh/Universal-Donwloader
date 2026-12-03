@@ -23,38 +23,52 @@ except Exception:
 
 # Collect all submodules from yt_dlp and universal_downloader
 hidden_imports = [
-    "universal_downloader",
-    "universal_downloader.cli",
-    "universal_downloader.engine",
-    "universal_downloader.extractor",
-    "universal_downloader.batch",
-    "universal_downloader.history",
-    "universal_downloader.watcher",
-    "universal_downloader.notify",
-    "universal_downloader.protocol",
-    "universal_downloader.updater",
-    "universal_downloader.config",
-    "universal_downloader.formats",
-    "universal_downloader.models",
-    "universal_downloader.profile",
-    "universal_downloader.upscaler",
-    "universal_downloader.progress",
-    "universal_downloader.console",
-    "universal_downloader.logging_utils",
-    "universal_downloader.exceptions",
-    "universal_downloader.utils.fs",
-    "universal_downloader.utils.net",
     "sqlite3",
     "ctypes",
     "urllib",
     "mutagen",
     "certifi",
-] + collect_submodules("yt_dlp") + extra_hidden
+] + collect_submodules("universal_downloader") + collect_submodules("yt_dlp") + extra_hidden
 
 datas = [
-    ("universal_downloader", "universal_downloader"),
     ("app_config.json", "."),
 ] + collect_data_files("certifi") + extra_datas
+
+# Exclude heavy optional ML/dev/GUI/test packages and unused image codec plugins
+heavy_excludes = [
+    "tkinter",
+    "matplotlib",
+    "numpy",
+    "pandas",
+    "scipy",
+    "onnxruntime",
+    "torch",
+    "cv2",
+    "playwright",
+    "PySide6",
+    "PyQt5",
+    "PyQt6",
+    "shiboken6",
+    "PIL._avif",
+    "pytest",
+    "_pytest",
+    "pluggy",
+    "pytestqt",
+    "pygments",
+    "setuptools",
+    "pkg_resources",
+    "wheel",
+    "pip",
+    "PyInstaller",
+    "trio",
+    "sniffio",
+    "anyio",
+    "_pyrepl",
+    "unittest",
+    "pydoc",
+    "doctest",
+    "lib2to3",
+]
 
 a = Analysis(
     ["downloader.py"],
@@ -65,7 +79,7 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=["tkinter", "matplotlib", "numpy", "pandas", "PySide6", "PyQt5", "PyQt6"],
+    excludes=heavy_excludes,
     win_no_prefer_redirects=False,
     win_private_assemblies=False,
     cipher=block_cipher,
@@ -85,7 +99,7 @@ exe = EXE(
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    upx=False,
     upx_exclude=[],
     runtime_tmpdir=None,
     console=True,  # Console mode is required for IPC stdout / stderr JSON streaming

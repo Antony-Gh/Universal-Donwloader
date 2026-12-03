@@ -1,5 +1,11 @@
 # Keep Jackson / mapper models used by youtubedl-android
--keep class com.yausername.youtubedl_android.mapper.** { *; }
+-keep class com.yausername.youtubedl_android.** { *; }
+-keep class com.yausername.ffmpeg.** { *; }
 -keep class com.fasterxml.jackson.** { *; }
 -dontwarn com.fasterxml.jackson.**
+-dontwarn org.apache.commons.compress.**
+-dontwarn org.tukaani.xz.**
+-keep class org.apache.commons.compress.archivers.sevenz.** { *; }
+-keep class org.tukaani.xz.** { *; }
+-keep class com.google.zxing.** { *; }
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod

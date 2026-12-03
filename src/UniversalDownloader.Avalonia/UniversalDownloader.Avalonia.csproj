@@ -12,9 +12,10 @@
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
-    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <EnableCompressionInSingleFile Condition="'$(EnableCompressionInSingleFile)' == ''">true</EnableCompressionInSingleFile>
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <ItemGroup>
@@ -32,38 +33,38 @@
     <ProjectReference Include="..\UniversalDownloader.Core\UniversalDownloader.Core.csproj" />
   </ItemGroup>
 
-  <!-- Embed compiled standalone backend and optional media engines for all-in-one distribution -->
-  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\..\dist\downloader.exe')">
+  <!-- Embed compiled standalone backend and optional media engines strictly for the matching target OS -->
+  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\..\dist\downloader.exe') And ('$(RuntimeIdentifier)' == 'win-x64' Or ('$(RuntimeIdentifier)' == '' And '$(OS)' == 'Windows_NT'))">
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)..\..\dist\downloader.exe">
       <LogicalName>downloader.exe</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
-  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\..\dist\downloader')">
+  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\..\dist\downloader') And (('$(RuntimeIdentifier)' != '' And !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('win'))) Or ('$(RuntimeIdentifier)' == '' And '$(OS)' != 'Windows_NT'))">
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)..\..\dist\downloader">
       <LogicalName>downloader</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
-  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\..\dist\ffmpeg.exe')">
+  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\..\dist\ffmpeg.exe') And ('$(RuntimeIdentifier)' == 'win-x64' Or ('$(RuntimeIdentifier)' == '' And '$(OS)' == 'Windows_NT'))">
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)..\..\dist\ffmpeg.exe">
       <LogicalName>ffmpeg.exe</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
-  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\..\dist\ffprobe.exe')">
+  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\..\dist\ffprobe.exe') And ('$(RuntimeIdentifier)' == 'win-x64' Or ('$(RuntimeIdentifier)' == '' And '$(OS)' == 'Windows_NT'))">
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)..\..\dist\ffprobe.exe">
       <LogicalName>ffprobe.exe</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
-  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\..\dist\ffmpeg')">
+  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\..\dist\ffmpeg') And (('$(RuntimeIdentifier)' != '' And !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('win'))) Or ('$(RuntimeIdentifier)' == '' And '$(OS)' != 'Windows_NT'))">
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)..\..\dist\ffmpeg">
       <LogicalName>ffmpeg</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
-  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\..\dist\ffprobe')">
+  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\..\dist\ffprobe') And (('$(RuntimeIdentifier)' != '' And !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('win'))) Or ('$(RuntimeIdentifier)' == '' And '$(OS)' != 'Windows_NT'))">
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)..\..\dist\ffprobe">
       <LogicalName>ffprobe</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
-  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\..\dist')">
+  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\..\dist') And ('$(RuntimeIdentifier)' == 'win-x64' Or ('$(RuntimeIdentifier)' == '' And '$(OS)' == 'Windows_NT'))">
     <None Include="$(MSBuildThisFileDirectory)..\..\dist\*.dll">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>

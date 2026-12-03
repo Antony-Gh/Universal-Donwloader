@@ -294,7 +294,7 @@ def publish_dotnet_target(project_path: Path, rid: str, output_dir: Path) -> boo
                 pass
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. Try single-file self-contained publish
+    # 1. Try single-file self-contained publish (disable inner deflate when packaging into ultra LZMA2 .7z)
     cmd = [
         "dotnet",
         "publish",
@@ -304,7 +304,7 @@ def publish_dotnet_target(project_path: Path, rid: str, output_dir: Path) -> boo
         "--self-contained", "true",
         "-p:PublishSingleFile=true",
         "-p:IncludeNativeLibrariesForSelfExtract=true",
-        "-p:EnableCompressionInSingleFile=true",
+        "-p:EnableCompressionInSingleFile=false",
         "-o", str(output_dir),
     ]
 

@@ -4,10 +4,9 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.OptIn
 import androidx.camera.core.CameraSelector
-import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -47,10 +45,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.google.mlkit.vision.barcode.BarcodeScannerOptions
-import com.google.mlkit.vision.barcode.BarcodeScanning
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.common.InputImage
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
+import com.google.zxing.PlanarYUVLuminanceSource
+import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.qrcode.QRCodeReader
 import com.universaldownloader.app.ui.theme.AccentIndigo
 import com.universaldownloader.app.ui.theme.AccentSky
 import com.universaldownloader.app.ui.theme.SurfaceCard
@@ -59,7 +58,6 @@ import com.universaldownloader.app.ui.theme.TextSecondary
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
-@OptIn(ExperimentalGetImage::class)
 @Composable
 fun QrScannerDialog(
     title: String,
@@ -93,16 +91,10 @@ fun QrScannerDialog(
 
     val alreadyHandled = remember { AtomicBoolean(false) }
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
-    val barcodeScanner = remember {
-        val options = BarcodeScannerOptions.Builder()
-            .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
-            .build()
-        BarcodeScanning.getClient(options)
-    }
+    val qrReader = remember { QRCodeReader() }
 
     DisposableEffect(Unit) {
         onDispose {
-            runCatching { barcodeScanner.close() }
             runCatching { analysisExecutor.shutdown() }
         }
     }
@@ -150,30 +142,20 @@ fun QrScannerDialog(
                                                 .build()
                                                 .also { analyzer ->
                                                     analyzer.setAnalyzer(analysisExecutor) { imageProxy ->
-                                                        val mediaImage = imageProxy.image
-                                                        if (mediaImage != null && !alreadyHandled.get()) {
-                                                            val input = InputImage.fromMediaImage(
-                                                                mediaImage,
-                                                                imageProxy.imageInfo.rotationDegrees,
-                                                            )
-                                                            barcodeScanner.process(input)
-                                                                .addOnSuccessListener { barcodes ->
-                                                                    val hit = barcodes.firstNotNullOfOrNull { bc ->
-                                                                        bc.rawValue?.trim()?.takeIf {
-                                                                            it.startsWith("http://", ignoreCase = true) ||
-                                                                                it.startsWith("https://", ignoreCase = true)
-                                                                        }
-                                                                    }
-                                                                    if (hit != null && alreadyHandled.compareAndSet(false, true)) {
-                                                                        ContextCompat.getMainExecutor(ctx).execute {
-                                                                            onQrCodeScanned(hit)
-                                                                        }
+                                                        try {
+                                                            if (!alreadyHandled.get()) {
+                                                                val decoded = decodeQrFromYuv(imageProxy, qrReader)
+                                                                if (decoded != null &&
+                                                                    (decoded.startsWith("http://", ignoreCase = true) ||
+                                                                        decoded.startsWith("https://", ignoreCase = true)) &&
+                                                                    alreadyHandled.compareAndSet(false, true)
+                                                                ) {
+                                                                    ContextCompat.getMainExecutor(ctx).execute {
+                                                                        onQrCodeScanned(decoded)
                                                                     }
                                                                 }
-                                                                .addOnCompleteListener {
-                                                                    imageProxy.close()
-                                                                }
-                                                        } else {
+                                                            }
+                                                        } finally {
                                                             imageProxy.close()
                                                         }
                                                     }
@@ -223,4 +205,50 @@ fun QrScannerDialog(
             }
         },
     )
+}
+
+private fun decodeQrFromYuv(imageProxy: ImageProxy, reader: QRCodeReader): String? {
+    val planes = imageProxy.planes
+    if (planes.isEmpty()) return null
+    val yPlane = planes[0]
+    val yBuffer = yPlane.buffer
+    val rowStride = yPlane.rowStride
+    val width = imageProxy.width
+    val height = imageProxy.height
+    if (width <= 0 || height <= 0) return null
+
+    val yBytes = ByteArray(yBuffer.remaining())
+    yBuffer.get(yBytes)
+
+    // Normalize tightly packed luminance buffer when rowStride > width
+    val packedY = if (rowStride == width) {
+        yBytes
+    } else {
+        ByteArray(width * height).also { out ->
+            for (row in 0 until height) {
+                val srcOffset = row * rowStride
+                val copyLen = minOf(width, yBytes.size - srcOffset)
+                if (copyLen > 0) System.arraycopy(yBytes, srcOffset, out, row * width, copyLen)
+            }
+        }
+    }
+
+    val hints = mapOf(DecodeHintType.TRY_HARDER to true)
+    fun tryDecode(data: ByteArray, w: Int, h: Int): String? {
+        return runCatching {
+            val source = PlanarYUVLuminanceSource(data, w, h, 0, 0, w, h, false)
+            reader.decode(BinaryBitmap(HybridBinarizer(source)), hints).text?.trim()
+        }.getOrNull().also { reader.reset() }
+    }
+
+    return tryDecode(packedY, width, height) ?: run {
+        // Rotate 90 degrees clockwise for portrait camera sensors
+        val rot = ByteArray(width * height)
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                rot[x * height + (height - y - 1)] = packedY[y * width + x]
+            }
+        }
+        tryDecode(rot, height, width)
+    }
 }
