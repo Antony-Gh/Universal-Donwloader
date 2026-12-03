@@ -2539,7 +2539,8 @@ public partial class MainWindow : Window
 
         if (folders.Count > 0)
         {
-            OutputDirBox.Text = folders[0].Path.LocalPath;
+            var picked = folders[0].Path.LocalPath.Trim();
+            OutputDirBox.Text = picked.Length > 3 ? Path.TrimEndingDirectorySeparator(picked) : picked;
             SaveUserSettings();
         }
     }

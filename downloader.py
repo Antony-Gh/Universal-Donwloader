@@ -12,6 +12,13 @@ from __future__ import annotations
 import os
 import sys
 
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
 try:
     import certifi
     ca_file = certifi.where()

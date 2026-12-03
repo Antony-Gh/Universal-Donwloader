@@ -1251,7 +1251,18 @@ def run_quick_hud(engine: Any, config: AppConfig) -> int:
     return 0 if summary.successful else 1
 
 
+def _ensure_utf8_console() -> None:
+    """Force UTF-8 stdout/stderr encoding on Windows piped runs so Unicode symbols/titles never raise charmap errors."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
+
 def main(argv: Optional[list[str]] = None) -> int:
+    _ensure_utf8_console()
     parser = build_parser()
     args = parser.parse_args(argv)
 
@@ -2744,5 +2755,10 @@ def main(argv: Optional[list[str]] = None) -> int:
             send_crash_report(exc, client_platform="CLI", async_send=False)
         except Exception:
             pass
-        print(f"✗ Unexpected application error\n\n{exc}", file=sys.stderr)
+        if argv and ("--json" in argv or "--json-stream" in argv):
+            print(json.dumps({"success": False, "error": str(exc)}))
+        elif "--json" in sys.argv or "--json-stream" in sys.argv:
+            print(json.dumps({"success": False, "error": str(exc)}))
+        else:
+            print(f"✗ Unexpected application error\n\n{exc}", file=sys.stderr)
         return 1

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using UniversalDownloader.Core.Models;
@@ -1832,10 +1833,15 @@ public class DownloaderClient
             FileName = _executableOrPython,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
             UseShellExecute = false,
             CreateNoWindow = true,
             WorkingDirectory = Directory.Exists(workingDir) ? workingDir : (Directory.Exists(localAppDataDir) ? localAppDataDir : Path.GetTempPath()),
         };
+
+        psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
+        psi.EnvironmentVariables["PYTHONUTF8"] = "1";
 
         // Pass each argument via ArgumentList so .NET handles trailing backslashes (e.g. "F:\Universal_Downloader\")
         // and embedded spaces without Windows CommandLineToArgvW quote escaping bugs.

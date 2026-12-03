@@ -1161,20 +1161,30 @@ RunTest("DownloaderClient URL classifiers and trailing-backslash ArgumentList ha
     AssertTrue(!DownloaderClient.IsFacebookProfileUrl("https://www.facebook.com/reel/123456"), "Does not classify reel as profile");
     AssertTrue(DownloaderClient.IsYouTubeUrl("https://youtu.be/saJdCJRVb-M?si=ywPXMvbKKoRa6Nva"), "Detects youtu.be URL");
 
-    var dirWithTrailingSlash = Path.Combine(Path.GetTempPath(), $"ud_hist_{Guid.NewGuid():N}") + Path.DirectorySeparatorChar;
-    Directory.CreateDirectory(dirWithTrailingSlash);
+    var dirWithSpacesAndTrailingSlash = Path.Combine(
+        Path.GetTempPath(),
+        $"Mechanical engineering_{Guid.NewGuid():N}",
+        "Second year Mechanical Engineering",
+        "Machine Dynamics"
+    ) + Path.DirectorySeparatorChar;
+    Directory.CreateDirectory(dirWithSpacesAndTrailingSlash);
     try
     {
         var client = new DownloaderClient();
         var logs = new List<string>();
         client.RawOutputReceived += (_, line) => logs.Add(line);
-        var records = client.GetHistoryAsync(limit: 5, outputDirectory: dirWithTrailingSlash).GetAwaiter().GetResult();
-        AssertTrue(records != null, "GetHistoryAsync returns list cleanly for trailing-slash directory");
+        var records = client.GetHistoryAsync(limit: 5, outputDirectory: dirWithSpacesAndTrailingSlash).GetAwaiter().GetResult();
+        AssertTrue(records != null, "GetHistoryAsync returns list cleanly for spaced trailing-slash directory");
         AssertTrue(!logs.Any(l => l.Contains("--history 5 --json", StringComparison.OrdinalIgnoreCase)), "No merged CLI arguments from trailing backslash");
     }
     finally
     {
-        try { Directory.Delete(dirWithTrailingSlash, true); } catch { }
+        try
+        {
+            var topDir = Directory.GetParent(Path.TrimEndingDirectorySeparator(dirWithSpacesAndTrailingSlash))?.Parent;
+            if (topDir != null && topDir.Exists) topDir.Delete(true);
+        }
+        catch { }
     }
 });
 
