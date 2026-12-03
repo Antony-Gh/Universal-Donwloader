@@ -36,20 +36,20 @@ public partial class ChangeLogWindow : Window
             WhatsNewSubtitleText.Text = "تم تحديث برنامج Universal Media Downloader بنجاح. إليك أبرز المزايا والإصلاحات الجديدة.";
             ReleaseStatusBadge.Text = "أحدث إصدار";
             HighlightsHeader.Text = "أبرز التحسينات والمزايا الجديدة";
-            ReleaseSummaryTitle.Text = "🌟 استوديو الذكاء الاصطناعي، القواعد الذكية، النقل عبر QR وفك ضغط 7z المدمج";
-            ReleaseSummaryDesc.Text = "يقدم الإصدار 5.2.0 استوديو الذكاء الاصطناعي (Whisper وفصل الصوت والموسيقى)، ومنشئ القواعد الذكية، والنقل الفوري للهاتف عبر Wi-Fi QR، ومعاينة الصور بالسجل، وفك ضغط التحديثات المدمج.";
+            ReleaseSummaryTitle.Text = "⚡ أحجام أصغر بأكثر من 50%، استوديو الضغط والقص، منتقي القوائم والمزامنة السحابية";
+            ReleaseSummaryDesc.Text = "يقدم الإصدار 5.2.0 تقليصاً كبيراً لحجم الحزم، والتحويل التلقائي لـ IPv4 ودعم UTF-8 الكامل، وإصلاح معاينة البث وصور فيسبوك، إلى جانب منتقي القوائم واستوديو الضغط والقص والنسخ الاحتياطي السحابي.";
 
-            Feature1Title.Text = "استوديو الذكاء الاصطناعي لسطح المكتب (Whisper وفصل الصوت)";
-            Feature1Desc.Text = "توليد ترجمات SRT/VTT وملخصات تلقائية بدون إنترنت، أو فصل الغناء والموسيقى (كاريوكي) من أي ملف صوتي أو فيديو محلي.";
+            Feature1Title.Text = "حزم أصغر بنسبة 50%+، استقرار IPv4 وإصلاح معاينة البث";
+            Feature1Desc.Text = "تقليص حجم الملفات وتحسين الأصول، مع التحويل التلقائي لـ IPv4 لبيانات يوتيوب وفيسبوك، ودعم UTF-8 ومعاينة الفيديو في المشغل المدمج.";
 
-            Feature2Title.Text = "نقل الملفات للهاتف عبر Wi-Fi برمز QR بنقرة واحدة";
-            Feature2Desc.Text = "أرسل أي ملف من سجل التحميلات مباشرة لهاتفك الأندرويد عبر الشبكة المحلية بدون كابلات.";
+            Feature2Title.Text = "منتقي قوائم التشغيل والقنوات المرئي";
+            Feature2Desc.Text = "استعراض فيديوهات القوائم والقنوات بالصور المصغرة والمدة والحجم التقديري لكل عنصر واختيار ما تريد تحميله.";
 
-            Feature3Title.Text = "منشئ القواعد الذكية وعارض الصور المدمج في السجل";
-            Feature3Desc.Text = "إنشاء قواعد توجيه تلقائية بواجهة مرئية، مع صور مصغرة وعارض صور مدمج بتكبير 100% في سجل الحاسوب.";
+            Feature3Title.Text = "استوديو ضغط وقص الوسائط (Discord / WhatsApp)";
+            Feature3Desc.Text = "ضغط الفيديو بنقرة واحدة لتناسب Discord (< 10 MB) أو WhatsApp مع قص المقاطع بدون فقدان جودة داخل استوديو الذكاء الاصطناعي.";
 
-            Feature4Title.Text = "فك ضغط تحديثات .7z تلقائياً بدون برامج إضافية";
-            Feature4Desc.Text = "دعم أصلي لفك ضغط أرشيفات .7z فائقة الضغط على الحاسوب والأندرويد لتحديثات سلسة بنقرة واحدة.";
+            Feature4Title.Text = "النسخ الاحتياطي السحابي والمزامنة بين الأجهزة";
+            Feature4Desc.Text = "مزامنة التحميلات وتصدير واستيراد الإعدادات والقواعد والسجل عبر OneDrive وGoogle Drive وS3 وWebDAV والمجلدات المحلية.";
 
             FullChangelogHeader.Text = "سجل التغييرات الكامل";
             ViewOnlineButton.Content = "عرض السجل كاملاً على GitHub";
@@ -97,11 +97,11 @@ public partial class ChangeLogWindow : Window
         }
 
         ChangelogRawText.Text = $"Universal Media Downloader v{currentVersion}\n" +
-                                "- Zero-dependency native .7z auto-update extraction on Desktop (SharpCompress) and Android (Commons Compress + XZ).\n" +
-                                "- Cached Desktop History thumbnails and built-in dark Image Viewer lightbox (100% zoom, copy path, show folder).\n" +
-                                "- 1-click PC-to-Android Wi-Fi QR Transfer with local HTTP Range streaming.\n" +
-                                "- Visual Smart Auto-Rules Builder on Desktop and Android.\n" +
-                                "- Desktop AI Media Studio tab for Whisper auto-subtitles/transcripts and vocal/instrumental stem separation.";
+                                "- Over 50% smaller Desktop & Android release archives with compressed assets and trimmed payloads.\n" +
+                                "- Automatic IPv4 failover, YouTube oEmbed fallback, verified Facebook profile thumbnails, UTF-8 piped stdio, and fixed stream previews.\n" +
+                                "- Visual Playlist & Channel Video Picker with selective queueing and size estimates.\n" +
+                                "- Media Shrink & Clip Studio (Discord < 10 MB, WhatsApp, lossless trimming).\n" +
+                                "- Cloud Backup & Cross-Machine Sync UI (Google Drive, OneDrive, S3, WebDAV & Portable Bundles).";
     }
 
     private void ViewOnlineButton_Click(object? sender, RoutedEventArgs e)

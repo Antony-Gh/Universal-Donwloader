@@ -703,16 +703,16 @@ fun MainScreen(viewModel: MainViewModel) {
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("📲", fontSize = 14.sp)
+                                Text("📷", fontSize = 14.sp)
                                 Column {
                                     Text(
-                                        if (state.language == AppLanguage.AR) "استقبال الملفات من الحاسوب عبر Wi-Fi" else "PC-to-Android Wi-Fi QR Transfer",
+                                        if (state.language == AppLanguage.AR) "ماسح QR مدمج بكاميرا الهاتف لنقل Wi-Fi" else "Built-In Camera QR Scanner (Wi-Fi)",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 12.sp,
                                         color = TextPrimary,
                                     )
                                     Text(
-                                        if (state.language == AppLanguage.AR) "استقبل الفيديوهات والصوتيات والصور مباشرة من الحاسوب عبر الشبكة المحلية." else "Receive downloaded videos, audio, and images directly from Desktop over local Wi-Fi.",
+                                        if (state.language == AppLanguage.AR) "امسح رمز QR من الحاسوب لبدء النقل فوراً بدون الحاجة للصق الرابط." else "Scan Desktop's QR code directly with the camera to start local Wi-Fi transfer immediately.",
                                         fontSize = 11.sp,
                                         color = TextMuted,
                                     )
@@ -720,16 +720,16 @@ fun MainScreen(viewModel: MainViewModel) {
                             }
 
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("🧭", fontSize = 14.sp)
+                                Text("📋", fontSize = 14.sp)
                                 Column {
                                     Text(
-                                        if (state.language == AppLanguage.AR) "منشئ القواعد الذكية التلقائية" else "Visual Smart Auto-Rules Builder",
+                                        if (state.language == AppLanguage.AR) "منتقي قوائم التشغيل والقنوات المرئي" else "Visual Playlist & Channel Picker",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 12.sp,
                                         color = TextPrimary,
                                     )
                                     Text(
-                                        if (state.language == AppLanguage.AR) "أنشئ قواعد تلقائية لتحديد الجودة أو تحويل الصوت حسب المنصة أو كلمات العنوان." else "Create automatic routing rules by platform or title keywords to switch quality or audio format.",
+                                        if (state.language == AppLanguage.AR) "عاين قائمة التشغيل بالصور المصغرة والحجم التقديري واختر الفيديوهات المطلوبة فقط." else "Preview playlist entries with thumbnails, durations, and estimated size to download only selected clips.",
                                         fontSize = 11.sp,
                                         color = TextMuted,
                                     )
@@ -737,16 +737,16 @@ fun MainScreen(viewModel: MainViewModel) {
                             }
 
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("📦", fontSize = 14.sp)
+                                Text("✂️", fontSize = 14.sp)
                                 Column {
                                     Text(
-                                        if (state.language == AppLanguage.AR) "فك ضغط تحديثات .7z المدمج" else "Zero-Dependency .7z Update Extraction",
+                                        if (state.language == AppLanguage.AR) "استوديو الضغط والقص (Discord / WhatsApp)" else "Media Shrink & Clip Studio",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 12.sp,
                                         color = TextPrimary,
                                     )
                                     Text(
-                                        if (state.language == AppLanguage.AR) "استخراج ملفات APK تلقائياً من أرشيفات .7z فائقة الضغط لتحديثات أسرع وأصغر حجماً." else "Automatically extracts APK installers from ultra-compressed .7z release archives for 1-tap upgrades.",
+                                        if (state.language == AppLanguage.AR) "اضغط الفيديو لـ Discord أو WhatsApp وقص المقاطع بدون فقدان جودة." else "1-tap Discord (< 10 MB) and WhatsApp compression presets plus lossless video/audio trimming.",
                                         fontSize = 11.sp,
                                         color = TextMuted,
                                     )
@@ -754,16 +754,16 @@ fun MainScreen(viewModel: MainViewModel) {
                             }
 
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("🎙️", fontSize = 14.sp)
+                                Text("🎤", fontSize = 14.sp)
                                 Column {
                                     Text(
-                                        if (state.language == AppLanguage.AR) "استوديو الذكاء الاصطناعي وعارض الصور" else "AI Media Studio & Image Lightbox",
+                                        if (state.language == AppLanguage.AR) "فصل الصوت والكاريوكي وحجم APK أصغر" else "Karaoke Stem Separator & Slimmer APK",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 12.sp,
                                         color = TextPrimary,
                                     )
                                     Text(
-                                        if (state.language == AppLanguage.AR) "دعم Whisper وفصل الصوت على الحاسوب ومعاينة مصغرة لصور البروفايل والغلاف في السجل." else "Desktop AI Studio (Whisper + vocal stems) plus cached thumbnails and built-in image viewer.",
+                                        if (state.language == AppLanguage.AR) "افصل الغناء والموسيقى محلياً بـ FFmpeg مع تقليص حجم التثبيت بأكثر من 50% عبر R8." else "Separate vocals and instrumentals offline with FFmpeg alongside 50%+ smaller R8-shrunk APK builds.",
                                         fontSize = 11.sp,
                                         color = TextMuted,
                                     )

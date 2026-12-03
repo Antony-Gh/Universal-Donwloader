@@ -44,9 +44,9 @@
                     <!-- Release Title Card -->
                     <Border Background="#1A1A26" CornerRadius="8" Padding="14,10" BorderBrush="#3730A3" BorderThickness="1">
                         <StackPanel Spacing="4">
-                            <TextBlock x:Name="ReleaseSummaryTitle" Text="🌟 AI Media Studio, Visual Auto-Rules, Wi-Fi QR Transfer &amp; Native .7z Updates" FontSize="14" FontWeight="Bold" Foreground="#A5B4FC"/>
+                            <TextBlock x:Name="ReleaseSummaryTitle" Text="⚡ 50%+ Smaller Builds, Shrink &amp; Clip Studio, Visual Playlist Picker &amp; Cloud Sync" FontSize="14" FontWeight="Bold" Foreground="#A5B4FC"/>
                             <TextBlock x:Name="ReleaseSummaryDesc" FontSize="12" Foreground="#CBD5E1" TextWrapping="Wrap"
-                                       Text="Version 5.2.0 delivers an integrated AI Media Studio (Whisper subtitles &amp; vocal/stem separation), Visual Auto-Rules Builder, 1-click PC-to-Android Wi-Fi QR transfer, History thumbnails + Image Viewer, and zero-dependency .7z auto-updates."/>
+                                       Text="Version 5.2.0 cuts package sizes in half, adds automatic IPv4 failover, UTF-8 CLI reliability &amp; live stream preview fixes, alongside Visual Playlist Picking, Media Shrink &amp; Clip Studio, and Cloud Sync."/>
                         </StackPanel>
                     </Border>
 
@@ -54,46 +54,46 @@
                     <StackPanel Spacing="10">
                         <TextBlock x:Name="HighlightsHeader" Text="Key Highlights &amp; Improvements" FontSize="13" FontWeight="SemiBold" Foreground="#E2E8F0"/>
 
-                        <!-- Highlight Item 1: AI Media Studio -->
+                        <!-- Highlight Item 1: Smaller Builds & Stability -->
                         <Border Background="#161620" CornerRadius="6" Padding="12,10" BorderBrush="#262636" BorderThickness="1">
                             <Grid ColumnDefinitions="Auto,12,*">
-                                <TextBlock Grid.Column="0" Text="🎙️" FontSize="16" VerticalAlignment="Top"/>
+                                <TextBlock Grid.Column="0" Text="⚡" FontSize="16" VerticalAlignment="Top"/>
                                 <StackPanel Grid.Column="2" Spacing="2">
-                                    <TextBlock x:Name="Feature1Title" Text="Desktop AI Media Studio (Whisper &amp; Vocal/Stem Separation)" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
-                                    <TextBlock x:Name="Feature1Desc" Text="Generate offline SRT/VTT subtitles, transcripts, and summaries with Whisper AI, or isolate vocals and karaoke instrumentals directly from local media files." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="Feature1Title" Text="50%+ Smaller Releases, IPv4 Failover &amp; Fixed Stream Preview" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                    <TextBlock x:Name="Feature1Desc" Text="Slimmed binaries and optimized assets shrink archives by over half, while IPv4 auto-retry, UTF-8 CLI handling, Facebook profile avatars, and MiniMediaPlayer video previews work reliably." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
 
-                        <!-- Highlight Item 2: PC-to-Android Wi-Fi QR Transfer -->
+                        <!-- Highlight Item 2: Visual Playlist Picker -->
                         <Border Background="#161620" CornerRadius="6" Padding="12,10" BorderBrush="#262636" BorderThickness="1">
                             <Grid ColumnDefinitions="Auto,12,*">
-                                <TextBlock Grid.Column="0" Text="📲" FontSize="16" VerticalAlignment="Top"/>
+                                <TextBlock Grid.Column="0" Text="📋" FontSize="16" VerticalAlignment="Top"/>
                                 <StackPanel Grid.Column="2" Spacing="2">
-                                    <TextBlock x:Name="Feature2Title" Text="1-Click PC-to-Android Wi-Fi QR Transfer" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
-                                    <TextBlock x:Name="Feature2Desc" Text="Click Send on any History item to launch an instant local Wi-Fi QR transfer with HTTP Range streaming and receive directly inside the Android app." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="Feature2Title" Text="Visual Playlist &amp; Channel Video Picker" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                    <TextBlock x:Name="Feature2Desc" Text="Preview playlist and channel entries with thumbnails, durations, and per-item estimated sizes, then check only the videos you want to queue." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
 
-                        <!-- Highlight Item 3: Visual Auto-Rules & History Viewer -->
+                        <!-- Highlight Item 3: Shrink & Clip Studio -->
                         <Border Background="#161620" CornerRadius="6" Padding="12,10" BorderBrush="#262636" BorderThickness="1">
                             <Grid ColumnDefinitions="Auto,12,*">
-                                <TextBlock Grid.Column="0" Text="🧭" FontSize="16" VerticalAlignment="Top"/>
+                                <TextBlock Grid.Column="0" Text="✂️" FontSize="16" VerticalAlignment="Top"/>
                                 <StackPanel Grid.Column="2" Spacing="2">
-                                    <TextBlock x:Name="Feature3Title" Text="Visual Auto-Rules Builder &amp; History Image Lightbox" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
-                                    <TextBlock x:Name="Feature3Desc" Text="Build smart routing rules visually on Desktop and Android, and enjoy cached History thumbnails with a built-in 100% zoom Image Viewer lightbox." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="Feature3Title" Text="Media Shrink &amp; Clip Studio (Discord / WhatsApp Presets)" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                    <TextBlock x:Name="Feature3Desc" Text="Shrink local videos for Discord (&lt; 10 MB) or WhatsApp with 1 click, or trim video/audio clips losslessly inside AI Studio." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
 
-                        <!-- Highlight Item 4: Native .7z Auto-Update Extraction -->
+                        <!-- Highlight Item 4: Cloud Backup & Sync -->
                         <Border Background="#161620" CornerRadius="6" Padding="12,10" BorderBrush="#262636" BorderThickness="1">
                             <Grid ColumnDefinitions="Auto,12,*">
-                                <TextBlock Grid.Column="0" Text="📦" FontSize="16" VerticalAlignment="Top"/>
+                                <TextBlock Grid.Column="0" Text="☁️" FontSize="16" VerticalAlignment="Top"/>
                                 <StackPanel Grid.Column="2" Spacing="2">
-                                    <TextBlock x:Name="Feature4Title" Text="Zero-Dependency Native .7z Auto-Update Extraction" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
-                                    <TextBlock x:Name="Feature4Desc" Text="Both Desktop (SharpCompress) and Android (Apache Commons Compress + XZ) now natively extract ultra-compressed .7z releases for seamless 1-click updates." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="Feature4Title" Text="Cloud Backup &amp; Cross-Machine Sync UI" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                    <TextBlock x:Name="Feature4Desc" Text="Mirror downloads and export/import Settings, Smart Rules, and History across OneDrive, Google Drive, S3, WebDAV, Local Folders, and Portable Bundles." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Grid>
                         </Border>

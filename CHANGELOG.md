@@ -2,6 +2,60 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [5.2.0] - 2026-12-03
+
+### ⚡ 50%+ Smaller Release Bundles, IPv4 Resilience, Stream Preview & Windows Encoding Fixes
+
+Universal Media Downloader v5.2.0 slashes release package sizes across Desktop and Android by over **50%** while fixing key Windows CLI quoting, UTF-8 console encoding, YouTube/Facebook metadata loading, and built-in stream preview issues.
+
+### Added & Improved
+
+- **Major Release Size Optimization (Windows, Linux, macOS & Android)**:
+  - Trimmed unused heavy/dev transitive packages from `downloader.spec` (`dist/downloader.exe` halved to ~26 MB), gated Windows-only vs. POSIX embedded binaries cleanly in `UniversalDownloader.Avalonia.csproj`, and switched `.NET` single-file publish to raw inner layout for maximum outer `.7z` LZMA2 compression (**Linux/macOS ~28.5–30.9 MB**, **Windows Portable 54.7 MB**).
+  - Enabled R8 code shrinking (`isMinifyEnabled`) and resource shrinking (`isShrinkResources`) on Android, replaced ML Kit with lightweight offline ZXing Core (`CameraX` + `QRCodeReader`), and restricted universal native payloads to `arm64-v8a` and `armeabi-v7a` (**Android Universal `.7z` ~94.4 MB**, **ARM64 ~53.5 MB**).
+  - Resized and compressed bundled `author.jpg` / `author_img.jpg` (`512×512` progressive JPEG, `-96.5%`) and `app-icon.png` (`256×256` RGBA PNG, `-92.4%`) across all targets.
+
+- **Automatic IPv4 Failover & Fast YouTube / Facebook Metadata**:
+  - Added fast IPv4 retry (`source_address="0.0.0.0"` in `extractor.py`, `CurlOpt.IPRESOLVE = 1` in `profile.py`, and IPv4-preferred `SocketsHttpHandler` in `DownloaderClient.cs`) so ISP IPv6 resets (`ConnectionResetError 10054`) fail over in seconds instead of timing out.
+  - Added YouTube oEmbed fallback (`FetchYouTubeMetadataDirectAsync` & `_fallback_youtube_oembed`) when full extraction is interrupted.
+  - Routed Facebook profile URLs through `profile.py` and filtered out non-image `lookaside.fbsbx.com` crawler HTML redirects so profile avatars, cover photos, and Profile ID/Lock badges load reliably.
+
+- **Stream Preview & Image Lightbox Polish (`MiniMediaPlayer`)**:
+  - Updated `MiniMediaPlayer` to validate runnable `ffplay` binaries, detect video streams cleanly on extensionless CDN URLs (`googlevideo.com` AV1/VP9 tracks without erroneously passing `-nodisp`), pass `-reconnect` & `-user_agent` via `ArgumentList`, track live elapsed playback time/exit state, open image stream previews inside `ImageViewerWindow`, and fall back to the OS external player if `Play()` cannot start.
+
+### Fixed
+
+- **Windows CLI Path Escaping & Piped UTF-8 Encoding**:
+  - Switched `DownloaderClient.RunProcessAsync` to `ProcessStartInfo.ArgumentList` with immediate stdin EOF closure (`RedirectStandardInput = true`), normalized trailing backslashes in `BrowseDirButton_Click` and `GetEffectiveOutputDirectory()`, and guarded `cli.py` against entering `interactive_mode()` on `--json` or non-TTY `stdin`.
+  - Forced UTF-8 `stdout`/`stderr` streams (`reconfigure(encoding="utf-8", errors="replace")` + `PYTHONIOENCODING=utf-8` / `PYTHONUTF8=1`) so Unicode symbols and Arabic/non-ASCII titles never trigger `'charmap'` encoding errors.
+- **Global Footer Loading Animation Race**:
+  - Fixed `BeginGlobalActivity` and `EndGlobalActivity` in Desktop `MainWindow.axaml.cs` to read live `Volatile.Read(ref _activeTaskCount)` on the UI thread and removed duplicate cancellation decrements.
+- **Release Builder Lock Recovery**:
+  - Hardened `build_and_publish.py` (`_prepare_backend_output_path`) to clear orphaned `dist/downloader.exe` locks and tar staging folders prior to building.
+
+---
+
+## [5.1.0] - 2026-12-03
+
+### 🎛️ Shrink & Clip Studio, Visual Playlist Picker, Cloud Sync UI, Android Camera QR & Karaoke Stems
+
+Universal Media Downloader v5.1.0 brings major new workflows across Desktop and Android:
+
+### Added
+
+- **Android Built-In Camera QR Scanner for Wi-Fi Transfer**:
+  - Upgraded Android's **Receive from PC (Wi-Fi)** dialog with a live CameraX QR scanner (`QrScannerDialog.kt`) so scanning Desktop's QR code starts local transfer immediately without pasting URLs.
+- **Visual Playlist & Channel Video Picker (Desktop & Android)**:
+  - Inspect playlists and creator channels in a selectable checklist with thumbnails, durations, per-item & total estimated sizes, Select All/None, and selective multi-item queueing.
+- **Media Shrink & Clip Studio UI (Desktop & Android)**:
+  - Surfaced **Shrink for Discord (< 10 MB)**, **Compress for WhatsApp (< 16 MB)**, **Twitter/X**, **High Quality Small**, custom MB sizing, and lossless/frame-accurate video trimming (`--shrink-file`, `--trim-file`) across Desktop AI Studio and Android UI.
+- **Android Offline Karaoke & Vocal Stem Separator**:
+  - Brought zero-dependency bundled FFmpeg vocal isolation and karaoke instrumental separation directly to Android (`MainScreen.kt` / `DownloaderRepository.kt`).
+- **Cloud Backup & Cross-Machine Sync UI (Desktop)**:
+  - Added `BackupSyncWindow` in Desktop Settings to mirror downloads and export/import Settings, Rules, and History across Local Folders, OneDrive, Google Drive, S3, WebDAV, and portable encrypted/zipped bundles.
+
+---
+
 ## [5.0.0] - 2026-12-03
 
 ### 🌟 Major Release: AI Media Studio, Visual Auto-Rules, PC↔Android Wi-Fi QR Transfer, History Thumbnails & Zero-Dependency `.7z` Auto-Updates
