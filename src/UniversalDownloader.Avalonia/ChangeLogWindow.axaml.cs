@@ -11,7 +11,7 @@ public partial class ChangeLogWindow : Window
 {
     private readonly bool _isArabic;
 
-    public ChangeLogWindow() : this("5.1.0", false)
+    public ChangeLogWindow() : this("5.2.0", false)
     {
     }
 
@@ -37,7 +37,7 @@ public partial class ChangeLogWindow : Window
             ReleaseStatusBadge.Text = "أحدث إصدار";
             HighlightsHeader.Text = "أبرز التحسينات والمزايا الجديدة";
             ReleaseSummaryTitle.Text = "🌟 استوديو الذكاء الاصطناعي، القواعد الذكية، النقل عبر QR وفك ضغط 7z المدمج";
-            ReleaseSummaryDesc.Text = "يقدم الإصدار 5.1.0 استوديو الذكاء الاصطناعي (Whisper وفصل الصوت والموسيقى)، ومنشئ القواعد الذكية، والنقل الفوري للهاتف عبر Wi-Fi QR، ومعاينة الصور بالسجل، وفك ضغط التحديثات المدمج.";
+            ReleaseSummaryDesc.Text = "يقدم الإصدار 5.2.0 استوديو الذكاء الاصطناعي (Whisper وفصل الصوت والموسيقى)، ومنشئ القواعد الذكية، والنقل الفوري للهاتف عبر Wi-Fi QR، ومعاينة الصور بالسجل، وفك ضغط التحديثات المدمج.";
 
             Feature1Title.Text = "استوديو الذكاء الاصطناعي لسطح المكتب (Whisper وفصل الصوت)";
             Feature1Desc.Text = "توليد ترجمات SRT/VTT وملخصات تلقائية بدون إنترنت، أو فصل الغناء والموسيقى (كاريوكي) من أي ملف صوتي أو فيديو محلي.";
