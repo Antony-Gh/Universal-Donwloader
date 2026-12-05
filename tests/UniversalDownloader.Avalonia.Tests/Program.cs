@@ -1,0 +1,216 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.LogicalTree;
+using Avalonia.Media;
+using Avalonia.VisualTree;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UniversalDownloader.Avalonia;
+using UniversalDownloader.Core;
+
+namespace UniversalDownloader.Avalonia.Tests;
+
+internal static class Program
+{
+    private static readonly string[] DisallowedIconGlyphs = ["🚀", "✨", "⚡", "📋", "✂️", "☁️", "📲", "⬇"];
+
+    private static int Main()
+    {
+        Console.WriteLine("=== UniversalDownloader.Avalonia Headless UI Tests ===");
+
+        AppBuilder.Configure<App>()
+            .UseHeadless(new AvaloniaHeadlessPlatformOptions())
+            .SetupWithoutStarting();
+
+        int passed = 0;
+        int failed = 0;
+
+        void Run(string name, Action body)
+        {
+            try
+            {
+                body();
+                Console.WriteLine($"  [PASS] {name}");
+                passed++;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"  [FAIL] {name}: {ex}");
+                failed++;
+            }
+        }
+
+        Run("Localization covers every English key in Arabic without blank values", () =>
+        {
+            AssertTrue(Localization.EnglishStrings.Count > 100, "Expected 100+ localized strings");
+            var missing = Localization.EnglishStrings.Keys
+                .Where(k => !Localization.ArabicStrings.TryGetValue(k, out var arVal) || string.IsNullOrWhiteSpace(arVal))
+                .ToList();
+            AssertTrue(missing.Count == 0, $"Missing/blank Arabic localization keys: {string.Join(", ", missing)}");
+            AssertEqual("Nord Frost", Localization.Get("en", "ThemeNord"));
+            AssertEqual("نورد الجليدي", Localization.Get("ar", "ThemeNord"));
+        });
+
+        Run("MainWindow constructs in headless mode, starts Maximized, and uses vector SVG resources", () =>
+        {
+            var win = new MainWindow
+            {
+                SuppressSaveOnCloseForTest = true
+            };
+            try
+            {
+                AssertEqual(WindowState.Maximized, win.WindowState);
+                AssertTrue(win.TryFindResource("SparkleIcon", out var res) && res is Geometry, "Expected SparkleIcon Geometry resource");
+                AssertTrue(win.TryFindResource("DownloadArrowIcon", out var dlRes) && dlRes is Geometry, "Expected DownloadArrowIcon Geometry resource");
+
+                win.ApplyTemplate();
+
+                var toolbarIcons = win.WhatsNewToolbarButton.GetLogicalDescendants().OfType<PathIcon>().ToList();
+                var authorIcons = win.AuthorWhatsNewButton.GetLogicalDescendants().OfType<PathIcon>().ToList();
+                AssertTrue(toolbarIcons.Count == 1, $"Expected PathIcon inside WhatsNewToolbarButton, found {toolbarIcons.Count}");
+                AssertTrue(authorIcons.Count == 1, $"Expected PathIcon inside AuthorWhatsNewButton, found {authorIcons.Count}");
+                AssertNoDisallowedIconGlyphs(win, "MainWindow");
+            }
+            finally
+            {
+                win.ForceExit();
+                win.Close();
+            }
+        });
+
+        Run("MainWindow language switching updates FlowDirection, ThemeComboBox labels, and preserves selection", () =>
+        {
+            var win = new MainWindow
+            {
+                SuppressSaveOnCloseForTest = true
+            };
+            try
+            {
+                win.ApplyLanguage("en");
+                win.ThemeComboBox.SelectedIndex = 2; // Nord Frost
+                AssertEqual("Nord Frost", win.ThemeNordItem.Content?.ToString());
+
+                win.ApplyLanguage("ar");
+                AssertEqual(global::Avalonia.Media.FlowDirection.RightToLeft, win.FlowDirection);
+                AssertEqual(2, win.ThemeComboBox.SelectedIndex);
+                AssertSame(win.ThemeNordItem, win.ThemeComboBox.SelectedItem);
+                AssertEqual("نورد الجليدي", win.ThemeNordItem.Content?.ToString());
+                AssertEqual("EN", win.LanguageToggleButton.Content?.ToString());
+
+                win.ApplyLanguage("en");
+                AssertEqual(global::Avalonia.Media.FlowDirection.LeftToRight, win.FlowDirection);
+                AssertEqual(2, win.ThemeComboBox.SelectedIndex);
+                AssertEqual("Nord Frost", win.ThemeNordItem.Content?.ToString());
+                AssertEqual("عربي", win.LanguageToggleButton.Content?.ToString());
+            }
+            finally
+            {
+                win.ForceExit();
+                win.Close();
+            }
+        });
+
+        Run("ChangeLogWindow renders EN and AR with PathIcon SVGs and no emoji glyphs", () =>
+        {
+            var enWin = new ChangeLogWindow("5.2.0", isArabic: false);
+            var arWin = new ChangeLogWindow("5.2.0", isArabic: true);
+            try
+            {
+                AssertEqual(global::Avalonia.Media.FlowDirection.LeftToRight, enWin.FlowDirection);
+                AssertEqual(global::Avalonia.Media.FlowDirection.RightToLeft, arWin.FlowDirection);
+                AssertEqual("v5.2.0", enWin.VersionBadgeText.Text);
+                AssertTrue(!enWin.ReleaseSummaryTitle.Text!.Contains("⚡"), "English ReleaseSummaryTitle must not contain text emoji");
+                AssertTrue(!arWin.ReleaseSummaryTitle.Text!.Contains("⚡"), "Arabic ReleaseSummaryTitle must not contain text emoji");
+
+                var enPathIcons = enWin.GetLogicalDescendants().OfType<PathIcon>().ToList();
+                AssertTrue(enPathIcons.Count >= 6, $"Expected >= 6 SVG PathIcons in ChangeLogWindow, found {enPathIcons.Count}");
+                AssertNoDisallowedIconGlyphs(enWin, "ChangeLogWindow (EN)");
+                AssertNoDisallowedIconGlyphs(arWin, "ChangeLogWindow (AR)");
+            }
+            finally
+            {
+                enWin.Close();
+                arWin.Close();
+            }
+        });
+
+        Run("All secondary Avalonia dialogs construct cleanly without XAML or binding errors", () =>
+        {
+            var windows = new List<Window>
+            {
+                new BackupSyncWindow(new UserSettings(), System.IO.Path.GetTempPath(), isArabic: false),
+                new BackupSyncWindow(new UserSettings(), System.IO.Path.GetTempPath(), isArabic: true),
+                new BrowserLoginWindow("https://www.youtube.com", "ar"),
+                new CookiesHelperWindow("https://www.facebook.com"),
+                new DropZoneWindow(),
+                new ImageViewerWindow(string.Empty, "Preview", isArabic: true),
+                new LogWindow(),
+                new QuickDownloadWindow(),
+                new RefreshUrlWindow("https://example.com/file.mp4", "Sample", 1024),
+                new RulesWindow(isArabic: false),
+                new RulesWindow(isArabic: true),
+                new ShareQrWindow(string.Empty, isArabic: false)
+            };
+
+            try
+            {
+                foreach (var w in windows)
+                {
+                    w.ApplyTemplate();
+                    AssertNoDisallowedIconGlyphs(w, w.GetType().Name);
+                }
+
+                var arRules = windows.OfType<RulesWindow>().Last();
+                AssertEqual(global::Avalonia.Media.FlowDirection.RightToLeft, arRules.FlowDirection);
+            }
+            finally
+            {
+                foreach (var w in windows)
+                {
+                    w.Close();
+                }
+            }
+        });
+
+        Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
+        return failed == 0 ? 0 : 1;
+    }
+
+    private static void AssertNoDisallowedIconGlyphs(Control root, string scope)
+    {
+        foreach (var tb in root.GetLogicalDescendants().OfType<TextBlock>())
+        {
+            var txt = tb.Text ?? string.Empty;
+            foreach (var glyph in DisallowedIconGlyphs)
+            {
+                if (txt.Contains(glyph, StringComparison.Ordinal))
+                {
+                    throw new InvalidOperationException($"{scope} contains disallowed text/emoji icon '{glyph}' in TextBlock '{tb.Name}': {txt}");
+                }
+            }
+        }
+    }
+
+    private static void AssertTrue(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException(message);
+    }
+
+    private static void AssertEqual<T>(T expected, T actual)
+    {
+        if (!Equals(expected, actual))
+        {
+            throw new InvalidOperationException($"Expected '{expected}', got '{actual}'.");
+        }
+    }
+
+    private static void AssertSame(object? expected, object? actual)
+    {
+        if (!ReferenceEquals(expected, actual))
+        {
+            throw new InvalidOperationException($"Expected same reference '{expected}', got '{actual}'.");
+        }
+    }
+}

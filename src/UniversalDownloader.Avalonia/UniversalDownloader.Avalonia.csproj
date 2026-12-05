@@ -64,6 +64,10 @@
       <LogicalName>ffprobe</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="UniversalDownloader.Avalonia.Tests" />
+  </ItemGroup>
+
   <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\..\dist') And ('$(RuntimeIdentifier)' == 'win-x64' Or ('$(RuntimeIdentifier)' == '' And '$(OS)' == 'Windows_NT'))">
     <None Include="$(MSBuildThisFileDirectory)..\..\dist\*.dll">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

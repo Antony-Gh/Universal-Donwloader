@@ -2,11 +2,11 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
-## [5.2.0] - 2026-12-03
+## [5.2.0] - 2026-12-05
 
-### ⚡ 50%+ Smaller Release Bundles, IPv4 Resilience, Stream Preview & Windows Encoding Fixes
+### 50%+ Smaller Release Bundles, IPv4 Resilience, Stream Preview, Vector SVG UI & Localization Polish
 
-Universal Media Downloader v5.2.0 slashes release package sizes across Desktop and Android by over **50%** while fixing key Windows CLI quoting, UTF-8 console encoding, YouTube/Facebook metadata loading, and built-in stream preview issues.
+Universal Media Downloader v5.2.0 slashes release package sizes across Desktop and Android by over **50%** while fixing Windows CLI quoting, UTF-8 console encoding, YouTube/Facebook metadata loading, built-in stream preview issues, Arabic theme dropdown refreshes, and vector SVG icons across all interfaces.
 
 ### Added & Improved
 
@@ -23,8 +23,16 @@ Universal Media Downloader v5.2.0 slashes release package sizes across Desktop a
 - **Stream Preview & Image Lightbox Polish (`MiniMediaPlayer`)**:
   - Updated `MiniMediaPlayer` to validate runnable `ffplay` binaries, detect video streams cleanly on extensionless CDN URLs (`googlevideo.com` AV1/VP9 tracks without erroneously passing `-nodisp`), pass `-reconnect` & `-user_agent` via `ArgumentList`, track live elapsed playback time/exit state, open image stream previews inside `ImageViewerWindow`, and fall back to the OS external player if `Play()` cannot start.
 
+- **Desktop UX, Vector SVG Icons & Automated UI Test Suites**:
+  - Configured Desktop (`UniversalDownloader.Avalonia`) to start maximized (`WindowState="Maximized"`).
+  - Replaced all remaining text/emoji UI icons across Avalonia (`MainWindow`, `ChangeLogWindow`), the Local Wi-Fi Share web page (`LanFileShareServer`), and Android Jetpack Compose (`ChangeLogDialog`) with crisp vector SVG/Material icons.
+  - Retired the legacy WPF project (`UniversalDownloader.App`) to streamline Windows builds around the cross-platform Avalonia UI.
+  - Added an **Avalonia Headless UI test suite** (`tests/UniversalDownloader.Avalonia.Tests`) and **Android Robolectric + Compose UI tests** (`MainScreenUiTest`) covering dialog construction, localization parity, theme switcher refresh, and vector icon compliance.
+
 ### Fixed
 
+- **Arabic/English `ThemeComboBox` Live Localization Refresh**:
+  - Refreshed `ThemeComboBox.SelectedIndex` cleanly inside `ApplyLanguage()` (`_isRefreshingThemeCombo` guard) so toggling EN <-> AR immediately updates the displayed theme name (e.g., `Nord Frost` -> `نورد الجليدي`) without resetting the active theme.
 - **Windows CLI Path Escaping & Piped UTF-8 Encoding**:
   - Switched `DownloaderClient.RunProcessAsync` to `ProcessStartInfo.ArgumentList` with immediate stdin EOF closure (`RedirectStandardInput = true`), normalized trailing backslashes in `BrowseDirButton_Click` and `GetEffectiveOutputDirectory()`, and guarded `cli.py` against entering `interactive_mode()` on `--json` or non-TTY `stdin`.
   - Forced UTF-8 `stdout`/`stderr` streams (`reconfigure(encoding="utf-8", errors="replace")` + `PYTHONIOENCODING=utf-8` / `PYTHONUTF8=1`) so Unicode symbols and Arabic/non-ASCII titles never trigger `'charmap'` encoding errors.

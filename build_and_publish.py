@@ -5,7 +5,6 @@ One-click Build, Packaging, and GitHub Release Publishing Orchestrator.
 Compiles:
   - Python Backend: Standalone executable via PyInstaller
   - C# Avalonia Frontend: Self-contained single-file binaries for Windows (x64), Linux (x64), and macOS (x64 & ARM64)
-  - C# WPF Frontend: Native Windows application
 
 Packages (Ultra LZMA2 .7z Compression):
   - UniversalDownloader-v<version>-windows-x64.7z
@@ -297,6 +296,16 @@ def run_preflight_checks() -> bool:
             return False
         print_success(".NET Core test suite passed.")
 
+    # 3. Run C# Avalonia Headless UI tests
+    ui_test_proj = ROOT_DIR / "tests" / "UniversalDownloader.Avalonia.Tests" / "UniversalDownloader.Avalonia.Tests.csproj"
+    if ui_test_proj.exists():
+        print("  Running .NET Avalonia Headless UI test suite...")
+        res_ui = run_command(["dotnet", "run", "--no-restore", "--project", str(ui_test_proj)], check=False)
+        if res_ui.returncode != 0:
+            print_error(".NET Avalonia Headless UI test suite failed! Aborting release build to prevent broken binaries.")
+            return False
+        print_success(".NET Avalonia Headless UI test suite passed.")
+
     return True
 
 
@@ -413,23 +422,19 @@ def package_windows_release(version: str, include_raw: bool = False) -> List[Pat
     BUILD_TMP_DIR.mkdir(parents=True, exist_ok=True)
 
     avalonia_dir = BUILD_TMP_DIR / "win-x64-avalonia"
-    wpf_dir = BUILD_TMP_DIR / "win-x64-wpf"
     
     # Locate built Windows single-file executable across build_temp and bin/Release
     candidate_exe: Optional[Path] = None
     search_dirs = [
         avalonia_dir,
-        wpf_dir,
         ROOT_DIR / "src" / "UniversalDownloader.Avalonia" / "bin" / "Release" / "net9.0" / "win-x64" / "publish",
         ROOT_DIR / "src" / "UniversalDownloader.Avalonia" / "bin" / "Release" / "net9.0" / "win-x64",
-        ROOT_DIR / "src" / "UniversalDownloader.App" / "bin" / "Release" / "net9.0-windows" / "win-x64" / "publish",
-        ROOT_DIR / "src" / "UniversalDownloader.App" / "bin" / "Release" / "net9.0-windows" / "win-x64",
     ]
 
     for sdir in search_dirs:
         if not sdir.exists():
             continue
-        for name in ["UniversalDownloader.exe", "UniversalDownloader.Avalonia.exe", "UniversalDownloader.App.exe"]:
+        for name in ["UniversalDownloader.exe", "UniversalDownloader.Avalonia.exe"]:
             target = sdir / name
             if target.exists() and target.is_file() and target.stat().st_size > 1024 * 1024:
                 candidate_exe = target
@@ -1131,13 +1136,10 @@ def main() -> None:
 
         # 2. Build C# Avalonia for all platforms
         avalonia_proj = ROOT_DIR / "src" / "UniversalDownloader.Avalonia" / "UniversalDownloader.Avalonia.csproj"
-        wpf_proj = ROOT_DIR / "src" / "UniversalDownloader.App" / "UniversalDownloader.App.csproj"
 
         print_step("Publishing Self-Contained .NET 9 Frontend Executables")
         # Windows
         publish_dotnet_target(avalonia_proj, "win-x64", BUILD_TMP_DIR / "win-x64-avalonia")
-        if sys.platform.startswith("win"):
-            publish_dotnet_target(wpf_proj, "win-x64", BUILD_TMP_DIR / "win-x64-wpf")
 
         # Linux & macOS
         publish_dotnet_target(avalonia_proj, "linux-x64", BUILD_TMP_DIR / "linux-x64")

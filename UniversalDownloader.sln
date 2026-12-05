@@ -7,8 +7,6 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{827E0CD3-B72
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "UniversalDownloader.Core", "src\UniversalDownloader.Core\UniversalDownloader.Core.csproj", "{0C268DD0-1429-481A-9E61-C6F4E419BB37}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "UniversalDownloader.App", "src\UniversalDownloader.App\UniversalDownloader.App.csproj", "{627D5321-3F09-4D3E-BCBE-0EB291FC6B11}"
-EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "UniversalDownloader.Avalonia", "src\UniversalDownloader.Avalonia\UniversalDownloader.Avalonia.csproj", "{6984E0B4-F761-4856-86FC-BEFD42612CB1}"
 EndProject
 Global
@@ -33,18 +31,6 @@ Global
 		{0C268DD0-1429-481A-9E61-C6F4E419BB37}.Release|x64.Build.0 = Release|Any CPU
 		{0C268DD0-1429-481A-9E61-C6F4E419BB37}.Release|x86.ActiveCfg = Release|Any CPU
 		{0C268DD0-1429-481A-9E61-C6F4E419BB37}.Release|x86.Build.0 = Release|Any CPU
-		{627D5321-3F09-4D3E-BCBE-0EB291FC6B11}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{627D5321-3F09-4D3E-BCBE-0EB291FC6B11}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{627D5321-3F09-4D3E-BCBE-0EB291FC6B11}.Debug|x64.ActiveCfg = Debug|Any CPU
-		{627D5321-3F09-4D3E-BCBE-0EB291FC6B11}.Debug|x64.Build.0 = Debug|Any CPU
-		{627D5321-3F09-4D3E-BCBE-0EB291FC6B11}.Debug|x86.ActiveCfg = Debug|Any CPU
-		{627D5321-3F09-4D3E-BCBE-0EB291FC6B11}.Debug|x86.Build.0 = Debug|Any CPU
-		{627D5321-3F09-4D3E-BCBE-0EB291FC6B11}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{627D5321-3F09-4D3E-BCBE-0EB291FC6B11}.Release|Any CPU.Build.0 = Release|Any CPU
-		{627D5321-3F09-4D3E-BCBE-0EB291FC6B11}.Release|x64.ActiveCfg = Release|Any CPU
-		{627D5321-3F09-4D3E-BCBE-0EB291FC6B11}.Release|x64.Build.0 = Release|Any CPU
-		{627D5321-3F09-4D3E-BCBE-0EB291FC6B11}.Release|x86.ActiveCfg = Release|Any CPU
-		{627D5321-3F09-4D3E-BCBE-0EB291FC6B11}.Release|x86.Build.0 = Release|Any CPU
 		{6984E0B4-F761-4856-86FC-BEFD42612CB1}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{6984E0B4-F761-4856-86FC-BEFD42612CB1}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{6984E0B4-F761-4856-86FC-BEFD42612CB1}.Debug|x64.ActiveCfg = Debug|Any CPU
@@ -63,7 +49,6 @@ Global
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{0C268DD0-1429-481A-9E61-C6F4E419BB37} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
-		{627D5321-3F09-4D3E-BCBE-0EB291FC6B11} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{6984E0B4-F761-4856-86FC-BEFD42612CB1} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal

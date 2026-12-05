@@ -675,113 +675,11 @@ fun MainScreen(viewModel: MainViewModel) {
     }
 
     if (state.showChangeLogDialog) {
-        AlertDialog(
-            onDismissRequest = { viewModel.dismissChangeLogDialog() },
-            containerColor = SurfaceCard,
-            shape = RoundedCornerShape(16.dp),
-            title = {
-                Text(strings.whatsNewTitle, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            },
-            text = {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    Text(
-                        text = strings.whatsNewSubtitle,
-                        color = TextSecondary,
-                        fontSize = 12.sp,
-                    )
-
-                    Surface(
-                        color = SurfaceCardAlt,
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, BorderSubtle),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            class ChangeLogHighlight(
-                                val icon: androidx.compose.ui.graphics.vector.ImageVector,
-                                val tint: Color,
-                                val title: String,
-                                val description: String,
-                            )
-
-                            val highlights = listOf(
-                                ChangeLogHighlight(
-                                    icon = Icons.Filled.QrCodeScanner,
-                                    tint = Color(0xFF818CF8),
-                                    title = if (state.language == AppLanguage.AR) "ماسح QR مدمج بكاميرا الهاتف لنقل Wi-Fi" else "Built-In Camera QR Scanner (Wi-Fi)",
-                                    description = if (state.language == AppLanguage.AR) "امسح رمز QR من الحاسوب لبدء النقل فوراً بدون الحاجة للصق الرابط." else "Scan Desktop's QR code directly with the camera to start local Wi-Fi transfer immediately.",
-                                ),
-                                ChangeLogHighlight(
-                                    icon = Icons.AutoMirrored.Filled.PlaylistAddCheck,
-                                    tint = Color(0xFF38BDF8),
-                                    title = if (state.language == AppLanguage.AR) "منتقي قوائم التشغيل والقنوات المرئي" else "Visual Playlist & Channel Picker",
-                                    description = if (state.language == AppLanguage.AR) "عاين قائمة التشغيل بالصور المصغرة والحجم التقديري واختر الفيديوهات المطلوبة فقط." else "Preview playlist entries with thumbnails, durations, and estimated size to download only selected clips.",
-                                ),
-                                ChangeLogHighlight(
-                                    icon = Icons.Filled.ContentCut,
-                                    tint = Color(0xFFF472B6),
-                                    title = if (state.language == AppLanguage.AR) "استوديو الضغط والقص (Discord / WhatsApp)" else "Media Shrink & Clip Studio",
-                                    description = if (state.language == AppLanguage.AR) "اضغط الفيديو لـ Discord أو WhatsApp وقص المقاطع بدون فقدان جودة." else "1-tap Discord (< 10 MB) and WhatsApp compression presets plus lossless video/audio trimming.",
-                                ),
-                                ChangeLogHighlight(
-                                    icon = Icons.Filled.Mic,
-                                    tint = Color(0xFF4ADE80),
-                                    title = if (state.language == AppLanguage.AR) "فصل الصوت والكاريوكي وحجم APK أصغر" else "Karaoke Stem Separator & Slimmer APK",
-                                    description = if (state.language == AppLanguage.AR) "افصل الغناء والموسيقى محلياً بـ FFmpeg مع تقليص حجم التثبيت بأكثر من 50% عبر R8." else "Separate vocals and instrumentals offline with FFmpeg alongside 50%+ smaller R8-shrunk APK builds.",
-                                ),
-                            )
-
-                            highlights.forEach { item ->
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Icon(
-                                        imageVector = item.icon,
-                                        contentDescription = null,
-                                        tint = item.tint,
-                                        modifier = Modifier.padding(top = 2.dp).size(16.dp),
-                                    )
-                                    Column {
-                                        Text(
-                                            item.title,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 12.sp,
-                                            color = TextPrimary,
-                                        )
-                                        Text(
-                                            item.description,
-                                            fontSize = 11.sp,
-                                            color = TextMuted,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = { viewModel.dismissChangeLogDialog() },
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentIndigo),
-                ) {
-                    Text(strings.gotIt, color = Color.White, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        openExternalUrl(context, "https://github.com/Antony-Gh/Universal-Donwloader/blob/master/CHANGELOG.md")
-                    },
-                ) {
-                    Text(strings.viewFullChangelog, color = AccentSky, fontSize = 11.sp)
-                }
+        ChangeLogDialog(
+            language = state.language,
+            onDismiss = { viewModel.dismissChangeLogDialog() },
+            onViewOnline = {
+                openExternalUrl(context, "https://github.com/Antony-Gh/Universal-Donwloader/blob/master/CHANGELOG.md")
             },
         )
     }
@@ -3703,5 +3601,122 @@ private fun installDownloadedApk(context: Context, apkPath: String) {
         context.startActivity(intent)
     } catch (_: Exception) {
         Toast.makeText(context, "Unable to launch APK installer", Toast.LENGTH_SHORT).show()
+    }
+}
+
+private data class ChangeLogHighlight(
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val tint: Color,
+    val title: String,
+    val description: String,
+)
+
+@Composable
+internal fun ChangeLogDialog(
+    language: AppLanguage,
+    onDismiss: () -> Unit,
+    onViewOnline: () -> Unit,
+) {
+    val strings = stringsFor(language)
+    val layoutDir = if (language == AppLanguage.AR) LayoutDirection.Rtl else LayoutDirection.Ltr
+    val highlights = listOf(
+        ChangeLogHighlight(
+            icon = Icons.Filled.QrCodeScanner,
+            tint = Color(0xFF818CF8),
+            title = if (language == AppLanguage.AR) "ماسح QR مدمج بكاميرا الهاتف لنقل Wi-Fi" else "Built-In Camera QR Scanner (Wi-Fi)",
+            description = if (language == AppLanguage.AR) "امسح رمز QR من الحاسوب لبدء النقل فوراً بدون الحاجة للصق الرابط." else "Scan Desktop's QR code directly with the camera to start local Wi-Fi transfer immediately.",
+        ),
+        ChangeLogHighlight(
+            icon = Icons.AutoMirrored.Filled.PlaylistAddCheck,
+            tint = Color(0xFF38BDF8),
+            title = if (language == AppLanguage.AR) "منتقي قوائم التشغيل والقنوات المرئي" else "Visual Playlist & Channel Picker",
+            description = if (language == AppLanguage.AR) "عاين قائمة التشغيل بالصور المصغرة والحجم التقديري واختر الفيديوهات المطلوبة فقط." else "Preview playlist entries with thumbnails, durations, and estimated size to download only selected clips.",
+        ),
+        ChangeLogHighlight(
+            icon = Icons.Filled.ContentCut,
+            tint = Color(0xFFF472B6),
+            title = if (language == AppLanguage.AR) "استوديو الضغط والقص (Discord / WhatsApp)" else "Media Shrink & Clip Studio",
+            description = if (language == AppLanguage.AR) "اضغط الفيديو لـ Discord أو WhatsApp وقص المقاطع بدون فقدان جودة." else "1-tap Discord (< 10 MB) and WhatsApp compression presets plus lossless video/audio trimming.",
+        ),
+        ChangeLogHighlight(
+            icon = Icons.Filled.Mic,
+            tint = Color(0xFF4ADE80),
+            title = if (language == AppLanguage.AR) "فصل الصوت والكاريوكي وحجم APK أصغر" else "Karaoke Stem Separator & Slimmer APK",
+            description = if (language == AppLanguage.AR) "افصل الغناء والموسيقى محلياً بـ FFmpeg مع تقليص حجم التثبيت بأكثر من 50% عبر R8." else "Separate vocals and instrumentals offline with FFmpeg alongside 50%+ smaller R8-shrunk APK builds.",
+        ),
+    )
+
+    CompositionLocalProvider(LocalLayoutDirection provides layoutDir) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            containerColor = SurfaceCard,
+            shape = RoundedCornerShape(16.dp),
+            title = {
+                Text(strings.whatsNewTitle, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Text(
+                        text = strings.whatsNewSubtitle,
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                    )
+
+                    Surface(
+                        color = SurfaceCardAlt,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, BorderSubtle),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            highlights.forEach { item ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(
+                                        imageVector = item.icon,
+                                        contentDescription = null,
+                                        tint = item.tint,
+                                        modifier = Modifier.padding(top = 2.dp).size(16.dp),
+                                    )
+                                    Column {
+                                        Text(
+                                            item.title,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.sp,
+                                            color = TextPrimary,
+                                        )
+                                        Text(
+                                            item.description,
+                                            fontSize = 11.sp,
+                                            color = TextMuted,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = onDismiss,
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentIndigo),
+                ) {
+                    Text(strings.gotIt, color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onViewOnline) {
+                    Text(strings.viewFullChangelog, color = AccentSky, fontSize = 11.sp)
+                }
+            },
+        )
     }
 }

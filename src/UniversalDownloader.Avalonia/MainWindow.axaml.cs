@@ -44,6 +44,7 @@ public partial class MainWindow : Window
     private bool _isMiniPlayerSeeking = false;
     private bool _isRefreshingThemeCombo = false;
     private bool _isExiting = false;
+    internal bool SuppressSaveOnCloseForTest { get; set; }
     public void ForceExit() => _isExiting = true;
     private long _lastProgressUpdateMs = 0;
     private LogWindow? _logWindow;
@@ -295,7 +296,7 @@ public partial class MainWindow : Window
             _logBatchTimer.Stop();
             _miniPlayerTimer.Stop();
             _miniPlayer.Dispose();
-            SaveUserSettings();
+            if (!SuppressSaveOnCloseForTest) SaveUserSettings();
         };
 
         Closed += (s, e) =>
@@ -693,7 +694,7 @@ public partial class MainWindow : Window
         SaveUserSettings();
     }
 
-    private void ApplyLanguage(string lang)
+    internal void ApplyLanguage(string lang)
     {
         var code = lang == "ar" ? "ar" : "en";
         FlowDirection = code == "ar"

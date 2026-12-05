@@ -32,6 +32,8 @@ jobs:
           dotnet-version: "9.0.x"
       - name: Run UniversalDownloader.Core Unit Tests
         run: dotnet run --project tests/UniversalDownloader.Core.Tests/UniversalDownloader.Core.Tests.csproj -c Release
+      - name: Run UniversalDownloader.Avalonia Headless UI Tests
+        run: dotnet run --project tests/UniversalDownloader.Avalonia.Tests/UniversalDownloader.Avalonia.Tests.csproj -c Release
       - name: Verify Avalonia Desktop Build
         run: dotnet build src/UniversalDownloader.Avalonia/UniversalDownloader.Avalonia.csproj -c Release
 

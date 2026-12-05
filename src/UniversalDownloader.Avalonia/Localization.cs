@@ -365,6 +365,9 @@ public static class Localization
         ["Ready"] = "جاهز",
     };
 
+    internal static IReadOnlyDictionary<string, string> EnglishStrings => En;
+    internal static IReadOnlyDictionary<string, string> ArabicStrings => Ar;
+
     public static string Get(string lang, string key)
     {
         var map = lang == "ar" ? Ar : En;
