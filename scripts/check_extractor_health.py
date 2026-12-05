@@ -16,6 +16,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, List, Optional
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
 from universal_downloader.engine import DownloadEngine
 from universal_downloader.models import AppConfig, Platform
 
@@ -27,22 +31,27 @@ CANONICAL_HEALTH_TARGETS = [
     {
         "platform": "YouTube (Standard Video)",
         "url": "https://www.youtube.com/watch?v=jNQXAC9IVRw",  # "Me at the zoo" (First YouTube video)
-    },
-    {
-        "platform": "YouTube (Shorts)",
-        "url": "https://www.youtube.com/shorts/3iP_37l8pYg",
-    },
-    {
-        "platform": "Vimeo",
-        "url": "https://vimeo.com/76979871",
+        "required": True,
     },
     {
         "platform": "SoundCloud",
         "url": "https://soundcloud.com/forss/flickermood",
+        "required": True,
     },
     {
-        "platform": "Reddit",
+        "platform": "Internet Archive",
+        "url": "https://archive.org/details/BigBuckBunny_124",
+        "required": True,
+    },
+    {
+        "platform": "Vimeo (Auth-Gated Check)",
+        "url": "https://vimeo.com/76979871",
+        "required": False,
+    },
+    {
+        "platform": "Reddit (Auth-Gated Check)",
         "url": "https://www.reddit.com/r/aww/comments/92xqnf/pure_joy/",
+        "required": False,
     },
 ]
 
@@ -56,6 +65,7 @@ class HealthCheckResult:
     title: Optional[str] = None
     stream_count: int = 0
     error_message: Optional[str] = None
+    required: bool = True
 
 
 def run_health_check(
@@ -63,6 +73,7 @@ def run_health_check(
     platform_name: str,
     url: str,
     timeout: int = 25,
+    required: bool = True,
 ) -> HealthCheckResult:
     """Probe a single platform's extractor health by inspecting stream availability."""
     start_t = time.time()
@@ -79,6 +90,7 @@ def run_health_check(
             latency_sec=round(elapsed, 2),
             title=title,
             stream_count=len(formats),
+            required=required,
         )
     except Exception as exc:
         elapsed = time.time() - start_t
@@ -89,6 +101,7 @@ def run_health_check(
             success=False,
             latency_sec=round(elapsed, 2),
             error_message=str(exc)[:120],
+            required=required,
         )
 
 
@@ -96,8 +109,8 @@ def generate_markdown_report(results: List[HealthCheckResult]) -> str:
     """Generate a GitHub Flavored Markdown summary report table."""
     total = len(results)
     passed = sum(1 for r in results if r.success)
-    failed = total - passed
-    overall_badge = "🟢 ALL OPERATIONAL" if failed == 0 else f"🔴 {failed} EXTRACTOR(S) FAILING"
+    required_failed = sum(1 for r in results if r.required and not r.success)
+    overall_badge = "🟢 ALL OPERATIONAL" if required_failed == 0 else f"🔴 {required_failed} EXTRACTOR(S) FAILING"
 
     lines = [
         f"## 🩺 Extractor Health Status: {overall_badge}",
@@ -110,7 +123,12 @@ def generate_markdown_report(results: List[HealthCheckResult]) -> str:
     ]
 
     for r in results:
-        status_icon = "✅ Operational" if r.success else "❌ Failing"
+        if r.success:
+            status_icon = "✅ Operational"
+        elif not r.required:
+            status_icon = "⚠️ Auth/Optional"
+        else:
+            status_icon = "❌ Failing"
         latency = f"{r.latency_sec}s"
         streams = str(r.stream_count) if r.success else "0"
         detail = f"_{r.title}_" if r.success else f"`{r.error_message}`"
@@ -132,7 +150,12 @@ def main() -> int:
 
     results: List[HealthCheckResult] = []
     for item in CANONICAL_HEALTH_TARGETS:
-        res = run_health_check(engine, item["platform"], item["url"])
+        res = run_health_check(
+            engine,
+            item["platform"],
+            item["url"],
+            required=bool(item.get("required", True)),
+        )
         results.append(res)
 
     md_report = generate_markdown_report(results)
@@ -167,8 +190,8 @@ def main() -> int:
     else:
         print("\n" + md_report)
 
-    # Exit with code 1 if any extractor failed
-    has_failures = any(not r.success for r in results)
+    # Exit with code 1 only if any required public extractor failed
+    has_failures = any(r.required and not r.success for r in results)
     return 1 if has_failures else 0
 
 

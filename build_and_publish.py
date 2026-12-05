@@ -755,6 +755,42 @@ def generate_checksums(archives: List[Path]) -> Path:
     return checksum_file
 
 
+def verify_release_archives(archives: List[Path], checksum_file: Path) -> None:
+    """Verify every release .7z archive extracts cleanly and matches SHA256SUMS.txt."""
+    print_step("Verifying Release Archive Integrity & Checksums")
+    seven_zip = find_7zip_binary()
+
+    # Parse expected SHA-256 digests from SHA256SUMS.txt
+    expected_hashes: Dict[str, str] = {}
+    if checksum_file.exists():
+        for line in checksum_file.read_text(encoding="utf-8").splitlines():
+            parts = line.strip().split(None, 1)
+            if len(parts) == 2:
+                expected_hashes[parts[1].strip()] = parts[0].strip().lower()
+
+    for item in archives:
+        if not item.exists() or not item.is_file():
+            raise RuntimeError(f"Missing release asset for verification: {item}")
+
+        actual_hash = compute_sha256(item).lower()
+        exp_hash = expected_hashes.get(item.name)
+        if not exp_hash or actual_hash != exp_hash:
+            raise RuntimeError(f"Checksum mismatch for {item.name}: expected {exp_hash}, got {actual_hash}")
+
+        if item.suffix.lower() == ".7z":
+            if seven_zip:
+                proc = subprocess.run([seven_zip, "t", str(item)], capture_output=True, text=True)
+                if proc.returncode != 0:
+                    raise RuntimeError(f"7z integrity test failed for {item.name}: {proc.stderr or proc.stdout}")
+            else:
+                import py7zr
+                with py7zr.SevenZipFile(item, "r") as zf:
+                    if not zf.test():
+                        raise RuntimeError(f"py7zr integrity test failed for {item.name}")
+
+        print_success(f"Verified {item.name} ({_format_size(item)}, SHA-256 OK)")
+
+
 def _format_size(path: Path) -> str:
     size = path.stat().st_size
     if size >= 1024 * 1024:
@@ -1158,8 +1194,9 @@ def main() -> None:
             if ext_pkg:
                 archives.append(ext_pkg)
 
-    # 4. Generate SHA256 Checksums
+    # 4. Generate & verify SHA256 Checksums + archive integrity
     checksum_file = generate_checksums(archives)
+    verify_release_archives(archives, checksum_file)
     all_release_files = archives + [checksum_file]
 
     # Summary

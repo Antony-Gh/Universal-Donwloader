@@ -170,7 +170,8 @@ def test_sanitize_system_path_for_ffmpeg(tmp_path: Path):
     good_dir.mkdir()
     bad_dir = tmp_path / "lenovo_broken_bin"
     bad_dir.mkdir()
-    (bad_dir / "ffprobe.exe").write_text("broken", encoding="utf-8")
+    probe_name = "ffprobe.exe" if os.name == "nt" else "ffprobe"
+    (bad_dir / probe_name).write_text("broken", encoding="utf-8")
 
     original_path = os.environ.get("PATH", "")
     test_path = f"{bad_dir}{os.pathsep}{good_dir}{os.pathsep}{original_path}"
@@ -189,7 +190,8 @@ def test_find_ffmpeg_skips_broken_binary_and_prefers_local(tmp_path: Path):
     """Verify find_ffmpeg rejects broken binaries and prioritizes runnable local ones."""
     local_dir = tmp_path / "local"
     local_dir.mkdir()
-    local_ff = local_dir / "ffmpeg.exe"
+    exe_name = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
+    local_ff = local_dir / exe_name
     local_ff.write_text("valid", encoding="utf-8")
 
     with patch("universal_downloader.ffmpeg_manager.get_local_bin_dir", return_value=local_dir), \

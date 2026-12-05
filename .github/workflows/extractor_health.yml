@@ -29,6 +29,9 @@ jobs:
       - name: Run extractor health checks
         id: health_check
         continue-on-error: true
+        env:
+          PYTHONPATH: .
+          PYTHONIOENCODING: utf-8
         run: |
           python scripts/check_extractor_health.py --output-markdown health_report.md
 

@@ -37,8 +37,12 @@ def test_is_directory_writable():
     with tempfile.TemporaryDirectory() as td:
         assert is_directory_writable(Path(td)) is True
 
-    # Non-existent drive or impossible path
-    assert is_directory_writable(Path("Z:\\non_existent_folder_xyz_123456789")) is False
+        blocker = Path(td) / "not_a_dir"
+        blocker.write_text("file", encoding="utf-8")
+        assert is_directory_writable(blocker / "subdir") is False
+
+    if os.name == "nt":
+        assert is_directory_writable(Path("Z:\\non_existent_folder_xyz_123456789")) is False
 
 
 def test_is_system_or_program_dir():

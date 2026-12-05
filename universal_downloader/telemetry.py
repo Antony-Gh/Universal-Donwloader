@@ -353,7 +353,7 @@ def detect_locale() -> str:
     """Retrieve system regional locale/language (e.g. en_US, ar_EG)."""
     try:
         import locale
-        loc = locale.getdefaultlocale()[0]
+        loc = locale.getlocale()[0]
         if loc:
             return loc
     except Exception:

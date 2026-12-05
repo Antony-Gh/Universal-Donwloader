@@ -711,12 +711,6 @@ class DownloaderRepository(private val appContext: Context) {
             arrayOf(file.absolutePath),
             if (mimeType != null) arrayOf(mimeType) else null,
         ) { _, _ -> }
-        try {
-            val mediaScanIntent = Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE)
-            mediaScanIntent.data = Uri.fromFile(file)
-            appContext.sendBroadcast(mediaScanIntent)
-        } catch (_: Exception) {
-        }
     }
 
     fun getOutputDirectory(audioOnly: Boolean): File {
