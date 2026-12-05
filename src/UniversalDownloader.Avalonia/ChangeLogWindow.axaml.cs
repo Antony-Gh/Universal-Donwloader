@@ -36,7 +36,7 @@ public partial class ChangeLogWindow : Window
             WhatsNewSubtitleText.Text = "تم تحديث برنامج Universal Media Downloader بنجاح. إليك أبرز المزايا والإصلاحات الجديدة.";
             ReleaseStatusBadge.Text = "أحدث إصدار";
             HighlightsHeader.Text = "أبرز التحسينات والمزايا الجديدة";
-            ReleaseSummaryTitle.Text = "⚡ أحجام أصغر بأكثر من 50%، استوديو الضغط والقص، منتقي القوائم والمزامنة السحابية";
+            ReleaseSummaryTitle.Text = "أحجام أصغر بأكثر من 50%، استوديو الضغط والقص، منتقي القوائم والمزامنة السحابية";
             ReleaseSummaryDesc.Text = "يقدم الإصدار 5.2.0 تقليصاً كبيراً لحجم الحزم، والتحويل التلقائي لـ IPv4 ودعم UTF-8 الكامل، وإصلاح معاينة البث وصور فيسبوك، إلى جانب منتقي القوائم واستوديو الضغط والقص والنسخ الاحتياطي السحابي.";
 
             Feature1Title.Text = "حزم أصغر بنسبة 50%+، استقرار IPv4 وإصلاح معاينة البث";

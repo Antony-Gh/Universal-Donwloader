@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using UniversalDownloader.Core;
 using UniversalDownloader.Core.Models;
 
@@ -100,11 +101,32 @@ public partial class MainWindow : Window
         }
     }
 
+    private void UpdateStatusDisplay(string text, bool? isSuccess = null)
+    {
+        StatusLabel.Text = text;
+        if (isSuccess == true)
+        {
+            StatusIconPath.Data = Geometry.Parse("M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z");
+            StatusIconPath.Fill = new SolidColorBrush(Color.FromRgb(0x4A, 0xDE, 0x80));
+            StatusIconPath.Visibility = Visibility.Visible;
+        }
+        else if (isSuccess == false)
+        {
+            StatusIconPath.Data = Geometry.Parse("M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z");
+            StatusIconPath.Fill = new SolidColorBrush(Color.FromRgb(0xF8, 0x71, 0x71));
+            StatusIconPath.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            StatusIconPath.Visibility = Visibility.Collapsed;
+        }
+    }
+
     private void OnStatusChanged(object? sender, string status)
     {
         Dispatcher.BeginInvoke(new Action(() =>
         {
-            StatusLabel.Text = status;
+            UpdateStatusDisplay(status);
             GlobalStatusText.Text = status;
         }), System.Windows.Threading.DispatcherPriority.Normal);
     }
@@ -115,7 +137,7 @@ public partial class MainWindow : Window
         {
             DownloadProgressBar.Value = 100;
             PercentLabel.Text = "100%";
-            StatusLabel.Text = "✓ Download finished!";
+            UpdateStatusDisplay("Download finished!", true);
             GlobalStatusText.Text = $"Successfully downloaded: {e.Title ?? e.Url}";
             SetDownloadingState(false);
 
@@ -127,7 +149,7 @@ public partial class MainWindow : Window
     {
         Dispatcher.BeginInvoke(new Action(() =>
         {
-            StatusLabel.Text = "✗ Download failed";
+            UpdateStatusDisplay("Download failed", false);
             GlobalStatusText.Text = $"Failed: {e.Error}";
             SetDownloadingState(false);
             MessageBox.Show(e.Error, "Download Error", MessageBoxButton.OK, MessageBoxImage.Error);
@@ -163,7 +185,7 @@ public partial class MainWindow : Window
         ProgressCard.Visibility = Visibility.Visible;
         DownloadProgressBar.Value = 0;
         PercentLabel.Text = "0.0%";
-        StatusLabel.Text = "Connecting to extractor...";
+        UpdateStatusDisplay("Connecting to extractor...");
 
         var options = BuildOptionsFromUI();
         _downloadCts = new CancellationTokenSource();
@@ -174,13 +196,13 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException)
         {
-            StatusLabel.Text = "Download canceled.";
+            UpdateStatusDisplay("Download canceled.");
             GlobalStatusText.Text = "Canceled by user.";
             SetDownloadingState(false);
         }
         catch (Exception ex)
         {
-            StatusLabel.Text = "✗ Download failed";
+            UpdateStatusDisplay("Download failed", false);
             GlobalStatusText.Text = $"Error: {ex.Message}";
             SetDownloadingState(false);
         }

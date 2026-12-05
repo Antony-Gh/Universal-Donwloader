@@ -182,17 +182,19 @@ public sealed class LanFileShareServer : IDisposable
   .card { background: #161b22; border: 1px solid #30363d; border-radius: 16px; padding: 26px; max-width: 480px; width: 100%; box-shadow: 0 16px 32px rgba(0,0,0,0.45); text-align: center; }
   h1 { font-size: 1.15rem; word-break: break-word; margin: 10px 0 8px 0; }
   .size { color: #8b949e; font-size: 0.9rem; margin-bottom: 16px; }
-  .btn { display: block; background: #4f46e5; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 1.05rem; padding: 14px 20px; border-radius: 10px; }
+  .btn { display: flex; align-items: center; justify-content: center; gap: 8px; background: #4f46e5; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 1.05rem; padding: 14px 20px; border-radius: 10px; }
+  .hero-icon { width: 48px; height: 48px; margin: 0 auto 4px auto; display: block; color: #818cf8; }
+  .btn svg { width: 20px; height: 20px; flex-shrink: 0; }
   .footer { margin-top: 20px; font-size: 0.78rem; color: #6e7681; }
 </style>
 </head>
 <body>
 <div class="card">
-  <div style="font-size:44px;">📲</div>
+  <svg class="hero-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17,1H7A2,2 0 0,0 5,3V21A2,2 0 0,0 7,23H17A2,2 0 0,0 19,21V3A2,2 0 0,0 17,1M17,19H7V5H17V19M16,13H13V8H11V13H8L12,17L16,13Z"/></svg>
   <h1>{{encodedName}}</h1>
   <div class="size">File size: <strong>{{sizeStr}}</strong></div>
   {{previewHtml}}
-  <a class="btn" href="/download" download="{{encodedName}}">⬇ Download to Device</a>
+  <a class="btn" href="/download" download="{{encodedName}}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z"/></svg><span>Download to Device</span></a>
   <div class="footer">Direct Local Wi-Fi Transfer • Universal Media Downloader</div>
 </div>
 </body>

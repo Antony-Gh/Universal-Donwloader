@@ -40,9 +40,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAddCheck
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
@@ -51,6 +53,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QrCodeScanner
@@ -702,71 +705,61 @@ fun MainScreen(viewModel: MainViewModel) {
                             modifier = Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("📷", fontSize = 14.sp)
-                                Column {
-                                    Text(
-                                        if (state.language == AppLanguage.AR) "ماسح QR مدمج بكاميرا الهاتف لنقل Wi-Fi" else "Built-In Camera QR Scanner (Wi-Fi)",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.sp,
-                                        color = TextPrimary,
-                                    )
-                                    Text(
-                                        if (state.language == AppLanguage.AR) "امسح رمز QR من الحاسوب لبدء النقل فوراً بدون الحاجة للصق الرابط." else "Scan Desktop's QR code directly with the camera to start local Wi-Fi transfer immediately.",
-                                        fontSize = 11.sp,
-                                        color = TextMuted,
-                                    )
-                                }
-                            }
+                            class ChangeLogHighlight(
+                                val icon: androidx.compose.ui.graphics.vector.ImageVector,
+                                val tint: Color,
+                                val title: String,
+                                val description: String,
+                            )
 
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("📋", fontSize = 14.sp)
-                                Column {
-                                    Text(
-                                        if (state.language == AppLanguage.AR) "منتقي قوائم التشغيل والقنوات المرئي" else "Visual Playlist & Channel Picker",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.sp,
-                                        color = TextPrimary,
-                                    )
-                                    Text(
-                                        if (state.language == AppLanguage.AR) "عاين قائمة التشغيل بالصور المصغرة والحجم التقديري واختر الفيديوهات المطلوبة فقط." else "Preview playlist entries with thumbnails, durations, and estimated size to download only selected clips.",
-                                        fontSize = 11.sp,
-                                        color = TextMuted,
-                                    )
-                                }
-                            }
+                            val highlights = listOf(
+                                ChangeLogHighlight(
+                                    icon = Icons.Filled.QrCodeScanner,
+                                    tint = Color(0xFF818CF8),
+                                    title = if (state.language == AppLanguage.AR) "ماسح QR مدمج بكاميرا الهاتف لنقل Wi-Fi" else "Built-In Camera QR Scanner (Wi-Fi)",
+                                    description = if (state.language == AppLanguage.AR) "امسح رمز QR من الحاسوب لبدء النقل فوراً بدون الحاجة للصق الرابط." else "Scan Desktop's QR code directly with the camera to start local Wi-Fi transfer immediately.",
+                                ),
+                                ChangeLogHighlight(
+                                    icon = Icons.AutoMirrored.Filled.PlaylistAddCheck,
+                                    tint = Color(0xFF38BDF8),
+                                    title = if (state.language == AppLanguage.AR) "منتقي قوائم التشغيل والقنوات المرئي" else "Visual Playlist & Channel Picker",
+                                    description = if (state.language == AppLanguage.AR) "عاين قائمة التشغيل بالصور المصغرة والحجم التقديري واختر الفيديوهات المطلوبة فقط." else "Preview playlist entries with thumbnails, durations, and estimated size to download only selected clips.",
+                                ),
+                                ChangeLogHighlight(
+                                    icon = Icons.Filled.ContentCut,
+                                    tint = Color(0xFFF472B6),
+                                    title = if (state.language == AppLanguage.AR) "استوديو الضغط والقص (Discord / WhatsApp)" else "Media Shrink & Clip Studio",
+                                    description = if (state.language == AppLanguage.AR) "اضغط الفيديو لـ Discord أو WhatsApp وقص المقاطع بدون فقدان جودة." else "1-tap Discord (< 10 MB) and WhatsApp compression presets plus lossless video/audio trimming.",
+                                ),
+                                ChangeLogHighlight(
+                                    icon = Icons.Filled.Mic,
+                                    tint = Color(0xFF4ADE80),
+                                    title = if (state.language == AppLanguage.AR) "فصل الصوت والكاريوكي وحجم APK أصغر" else "Karaoke Stem Separator & Slimmer APK",
+                                    description = if (state.language == AppLanguage.AR) "افصل الغناء والموسيقى محلياً بـ FFmpeg مع تقليص حجم التثبيت بأكثر من 50% عبر R8." else "Separate vocals and instrumentals offline with FFmpeg alongside 50%+ smaller R8-shrunk APK builds.",
+                                ),
+                            )
 
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("✂️", fontSize = 14.sp)
-                                Column {
-                                    Text(
-                                        if (state.language == AppLanguage.AR) "استوديو الضغط والقص (Discord / WhatsApp)" else "Media Shrink & Clip Studio",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.sp,
-                                        color = TextPrimary,
+                            highlights.forEach { item ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(
+                                        imageVector = item.icon,
+                                        contentDescription = null,
+                                        tint = item.tint,
+                                        modifier = Modifier.padding(top = 2.dp).size(16.dp),
                                     )
-                                    Text(
-                                        if (state.language == AppLanguage.AR) "اضغط الفيديو لـ Discord أو WhatsApp وقص المقاطع بدون فقدان جودة." else "1-tap Discord (< 10 MB) and WhatsApp compression presets plus lossless video/audio trimming.",
-                                        fontSize = 11.sp,
-                                        color = TextMuted,
-                                    )
-                                }
-                            }
-
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("🎤", fontSize = 14.sp)
-                                Column {
-                                    Text(
-                                        if (state.language == AppLanguage.AR) "فصل الصوت والكاريوكي وحجم APK أصغر" else "Karaoke Stem Separator & Slimmer APK",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.sp,
-                                        color = TextPrimary,
-                                    )
-                                    Text(
-                                        if (state.language == AppLanguage.AR) "افصل الغناء والموسيقى محلياً بـ FFmpeg مع تقليص حجم التثبيت بأكثر من 50% عبر R8." else "Separate vocals and instrumentals offline with FFmpeg alongside 50%+ smaller R8-shrunk APK builds.",
-                                        fontSize = 11.sp,
-                                        color = TextMuted,
-                                    )
+                                    Column {
+                                        Text(
+                                            item.title,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.sp,
+                                            color = TextPrimary,
+                                        )
+                                        Text(
+                                            item.description,
+                                            fontSize = 11.sp,
+                                            color = TextMuted,
+                                        )
+                                    }
                                 }
                             }
                         }

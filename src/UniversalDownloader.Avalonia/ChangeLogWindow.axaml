@@ -16,7 +16,7 @@
             <Grid ColumnDefinitions="Auto,14,*,Auto">
                 <!-- Sparkle Badge Icon -->
                 <Border Grid.Column="0" Width="44" Height="44" Background="#312E81" CornerRadius="22" VerticalAlignment="Center">
-                    <TextBlock Text="🚀" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <PathIcon Data="M13.13,22.19L11.5,18.36C13.07,17.78 14.54,17 15.9,16.09L13.13,22.19M5.64,12.5L1.81,10.87L7.91,8.1C7,9.46 6.22,10.93 5.64,12.5M21.61,2.39C21.61,2.39 16.66,2.69 11,8.36C8.81,10.5 7.29,13.17 6.5,15.5L8.5,17.5C10.83,16.71 13.5,15.19 15.64,13C21.31,7.34 21.61,2.39 21.61,2.39M14.54,9.46C13.76,8.68 13.76,7.41 14.54,6.63C15.32,5.85 16.59,5.85 17.37,6.63C18.15,7.41 18.15,8.68 17.37,9.46C16.59,10.24 15.32,10.24 14.54,9.46M8.88,16.53L7.47,15.12L8.88,16.53M6.24,22L9.88,18.36C9.54,18.27 9.21,18.12 8.91,17.91L4.83,22H6.24M2,19.17L6.09,15.09C5.88,14.79 5.73,14.46 5.64,14.12L2,17.76V19.17Z" Width="22" Height="22" Foreground="#A5B4FC" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
 
                 <!-- Titles -->
@@ -44,7 +44,10 @@
                     <!-- Release Title Card -->
                     <Border Background="#1A1A26" CornerRadius="8" Padding="14,10" BorderBrush="#3730A3" BorderThickness="1">
                         <StackPanel Spacing="4">
-                            <TextBlock x:Name="ReleaseSummaryTitle" Text="⚡ 50%+ Smaller Builds, Shrink &amp; Clip Studio, Visual Playlist Picker &amp; Cloud Sync" FontSize="14" FontWeight="Bold" Foreground="#A5B4FC"/>
+                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <PathIcon Data="M11,21H10L11,14H7.5C6.92,14 6.93,13.68 7.12,13.34C7.31,13 7.17,13.25 7.19,13.22C8.48,10.94 10.42,7.54 13,3H14L13,10H16.5C17,10 17.06,10.33 16.9,10.66L16.83,10.81C12.94,17.6 11,21 11,21Z" Width="15" Height="15" Foreground="#A5B4FC" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="ReleaseSummaryTitle" Text="50%+ Smaller Builds, Shrink &amp; Clip Studio, Visual Playlist Picker &amp; Cloud Sync" FontSize="14" FontWeight="Bold" Foreground="#A5B4FC" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                        </StackPanel>
                             <TextBlock x:Name="ReleaseSummaryDesc" FontSize="12" Foreground="#CBD5E1" TextWrapping="Wrap"
                                        Text="Version 5.2.0 cuts package sizes in half, adds automatic IPv4 failover, UTF-8 CLI reliability &amp; live stream preview fixes, alongside Visual Playlist Picking, Media Shrink &amp; Clip Studio, and Cloud Sync."/>
                         </StackPanel>
@@ -57,7 +60,7 @@
                         <!-- Highlight Item 1: Smaller Builds & Stability -->
                         <Border Background="#161620" CornerRadius="6" Padding="12,10" BorderBrush="#262636" BorderThickness="1">
                             <Grid ColumnDefinitions="Auto,12,*">
-                                <TextBlock Grid.Column="0" Text="⚡" FontSize="16" VerticalAlignment="Top"/>
+                                <PathIcon Grid.Column="0" Data="M11,21H10L11,14H7.5C6.92,14 6.93,13.68 7.12,13.34C7.31,13 7.17,13.25 7.19,13.22C8.48,10.94 10.42,7.54 13,3H14L13,10H16.5C17,10 17.06,10.33 16.9,10.66L16.83,10.81C12.94,17.6 11,21 11,21Z" Width="18" Height="18" Foreground="#FBBF24" VerticalAlignment="Top"/>
                                 <StackPanel Grid.Column="2" Spacing="2">
                                     <TextBlock x:Name="Feature1Title" Text="50%+ Smaller Releases, IPv4 Failover &amp; Fixed Stream Preview" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
                                     <TextBlock x:Name="Feature1Desc" Text="Slimmed binaries and optimized assets shrink archives by over half, while IPv4 auto-retry, UTF-8 CLI handling, Facebook profile avatars, and MiniMediaPlayer video previews work reliably." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
@@ -68,7 +71,7 @@
                         <!-- Highlight Item 2: Visual Playlist Picker -->
                         <Border Background="#161620" CornerRadius="6" Padding="12,10" BorderBrush="#262636" BorderThickness="1">
                             <Grid ColumnDefinitions="Auto,12,*">
-                                <TextBlock Grid.Column="0" Text="📋" FontSize="16" VerticalAlignment="Top"/>
+                                <PathIcon Grid.Column="0" Data="M19,9H2V11H19V9M19,5H2V7H19V5M2,15H15V13H2V15M17,13V19L22,16L17,13Z" Width="18" Height="18" Foreground="#38BDF8" VerticalAlignment="Top"/>
                                 <StackPanel Grid.Column="2" Spacing="2">
                                     <TextBlock x:Name="Feature2Title" Text="Visual Playlist &amp; Channel Video Picker" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
                                     <TextBlock x:Name="Feature2Desc" Text="Preview playlist and channel entries with thumbnails, durations, and per-item estimated sizes, then check only the videos you want to queue." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
@@ -79,7 +82,7 @@
                         <!-- Highlight Item 3: Shrink & Clip Studio -->
                         <Border Background="#161620" CornerRadius="6" Padding="12,10" BorderBrush="#262636" BorderThickness="1">
                             <Grid ColumnDefinitions="Auto,12,*">
-                                <TextBlock Grid.Column="0" Text="✂️" FontSize="16" VerticalAlignment="Top"/>
+                                <PathIcon Grid.Column="0" Data="M19,3L13,9L15,11L22,4V3M12,12.5A0.5,0.5 0 0,1 11.5,12A0.5,0.5 0 0,1 12,11.5A0.5,0.5 0 0,1 12.5,12A0.5,0.5 0 0,1 12,12.5M6,20A2,2 0 0,1 4,18C4,16.89 4.9,16 6,16A2,2 0 0,1 8,18C8,19.1 7.1,20 6,20M6,8A2,2 0 0,1 4,6C4,4.89 4.9,4 6,4A2,2 0 0,1 8,6C8,7.1 7.1,8 6,8M9.64,7.64C9.87,7.14 10,6.59 10,6A4,4 0 0,0 6,2A4,4 0 0,0 2,6A4,4 0 0,0 6,10C6.59,10 7.14,9.87 7.64,9.64L10,12L7.64,14.36C7.14,14.13 6.59,14 6,14A4,4 0 0,0 2,18A4,4 0 0,0 6,22A4,4 0 0,0 10,18C10,17.41 9.87,16.86 9.64,16.36L12,14L19,21H22V20L9.64,7.64Z" Width="18" Height="18" Foreground="#F472B6" VerticalAlignment="Top"/>
                                 <StackPanel Grid.Column="2" Spacing="2">
                                     <TextBlock x:Name="Feature3Title" Text="Media Shrink &amp; Clip Studio (Discord / WhatsApp Presets)" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
                                     <TextBlock x:Name="Feature3Desc" Text="Shrink local videos for Discord (&lt; 10 MB) or WhatsApp with 1 click, or trim video/audio clips losslessly inside AI Studio." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
@@ -90,7 +93,7 @@
                         <!-- Highlight Item 4: Cloud Backup & Sync -->
                         <Border Background="#161620" CornerRadius="6" Padding="12,10" BorderBrush="#262636" BorderThickness="1">
                             <Grid ColumnDefinitions="Auto,12,*">
-                                <TextBlock Grid.Column="0" Text="☁️" FontSize="16" VerticalAlignment="Top"/>
+                                <PathIcon Grid.Column="0" Data="M19.35,10.04C18.67,6.59 15.64,4 12,4C9.11,4 6.6,5.64 5.35,8.04C2.34,8.36 0,10.91 0,14A6,6 0 0,0 6,20H19A5,5 0 0,0 24,15C24,12.36 21.95,10.22 19.35,10.04M14,13V17H10V13H7L12,8L17,13H14Z" Width="18" Height="18" Foreground="#4ADE80" VerticalAlignment="Top"/>
                                 <StackPanel Grid.Column="2" Spacing="2">
                                     <TextBlock x:Name="Feature4Title" Text="Cloud Backup &amp; Cross-Machine Sync UI" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
                                     <TextBlock x:Name="Feature4Desc" Text="Mirror downloads and export/import Settings, Smart Rules, and History across OneDrive, Google Drive, S3, WebDAV, Local Folders, and Portable Bundles." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>

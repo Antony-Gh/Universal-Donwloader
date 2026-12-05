@@ -144,8 +144,11 @@
                         <Border x:Name="ProgressCard" Visibility="Collapsed" Background="{StaticResource CardBgBrush}" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="18" Margin="0,0,0,16">
                             <StackPanel>
                                 <Grid Margin="0,0,0,8">
-                                    <TextBlock x:Name="StatusLabel" Text="Downloading media..." FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/>
-                                    <TextBlock x:Name="PercentLabel" Text="0.0%" HorizontalAlignment="Right" FontWeight="Bold" Foreground="{StaticResource AccentBrush}"/>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path x:Name="StatusIconPath" Width="14" Height="14" Stretch="Uniform" Visibility="Collapsed" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="StatusLabel" Text="Downloading media..." FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <TextBlock x:Name="PercentLabel" Text="0.0%" HorizontalAlignment="Right" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center"/>
                                 </Grid>
 
                                 <ProgressBar x:Name="DownloadProgressBar" Height="10" Value="0" Maximum="100" Background="#18181B" Foreground="{StaticResource AccentBrush}" BorderThickness="0" Margin="0,0,0,8"/>

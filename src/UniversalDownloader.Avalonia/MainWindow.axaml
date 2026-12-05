@@ -54,6 +54,7 @@
         <StreamGeometry x:Key="MusicNoteIcon">M12,3V13.55C11.41,13.21 10.73,13 10,13A4,4 0 0,0 6,17A4,4 0 0,0 10,21A4,4 0 0,0 14,17V7H18V3H12Z</StreamGeometry>
         <StreamGeometry x:Key="QueueIcon">M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z</StreamGeometry>
         <StreamGeometry x:Key="HardDriveIcon">M6,2H18A2,2 0 0,1 20,4V20A2,2 0 0,1 18,22H6A2,2 0 0,1 4,20V4A2,2 0 0,1 6,2M12,4A1,1 0 0,0 11,5A1,1 0 0,0 12,6A1,1 0 0,0 13,5A1,1 0 0,0 12,4M6,17V20H18V17H6M16,18.5A0.75,0.75 0 0,0 15.25,17.75A0.75,0.75 0 0,0 14.5,18.5A0.75,0.75 0 0,0 15.25,19.25A0.75,0.75 0 0,0 16,18.5Z</StreamGeometry>
+        <StreamGeometry x:Key="SparkleIcon">M19,9L20.25,6.25L23,5L20.25,3.75L19,1L17.75,3.75L15,5L17.75,6.25L19,9M11.5,9.5L9,4L6.5,9.5L1,12L6.5,14.5L9,20L11.5,14.5L17,12L11.5,9.5M19,15L17.75,17.75L15,19L17.75,20.25L19,23L20.25,20.25L23,19L20.25,17.75L19,15Z</StreamGeometry>
         <local:HistoryThumbnailConverter x:Key="HistoryThumbConverter"/>
     </Window.Resources>
 
@@ -148,7 +149,7 @@
                 </Button>
                 <Button x:Name="WhatsNewToolbarButton" Padding="10,6" Background="#27272A" Foreground="#A78BFA" Click="WhatsNewButton_Click" ToolTip.Tip="View release highlights and What's New changelog dialog">
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="✨" FontSize="11" VerticalAlignment="Center"/>
+                        <PathIcon Data="{StaticResource SparkleIcon}" Width="13" Height="13" Foreground="#A78BFA" VerticalAlignment="Center"/>
                         <TextBlock x:Name="WhatsNewToolbarText" Text="What's New" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
@@ -1736,7 +1737,7 @@
                                         </Button>
                                         <Button x:Name="AuthorWhatsNewButton" Background="#4F46E5" Foreground="#FFFFFF" Padding="14,8" Margin="0,0,10,8" Cursor="Hand" Click="WhatsNewButton_Click">
                                             <StackPanel Orientation="Horizontal" Spacing="6">
-                                                <TextBlock Text="✨" FontSize="12" VerticalAlignment="Center"/>
+                                                <PathIcon Data="{StaticResource SparkleIcon}" Width="13" Height="13" Foreground="#FFFFFF" VerticalAlignment="Center"/>
                                                 <TextBlock x:Name="AuthorWhatsNewText" Text="What's New / ChangeLog" VerticalAlignment="Center"/>
                                             </StackPanel>
                                         </Button>
