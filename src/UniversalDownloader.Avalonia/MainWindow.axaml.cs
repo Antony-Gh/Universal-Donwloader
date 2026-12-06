@@ -1,7 +1,9 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using System;
@@ -44,6 +46,11 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _miniPlayerTimer;
     private CancellationTokenSource? _clipFrameCts;
     private readonly object _clipFrameLock = new();
+    private readonly object _clipBgraLock = new();
+    private readonly byte[] _clipLatestBgraBuffer = new byte[UniversalDownloader.Core.Media.EmbeddedClipPlayer.RawFrameBytes];
+    private int _clipFramePostPending = 0;
+    private WriteableBitmap? _clipWriteableBitmap;
+    private string? _resolvedClipSourceUrl;
     private string? _resolvedClipVideoUrl;
     private string? _resolvedClipAudioUrl;
     private bool _clipUrlLookupAttempted = false;
@@ -211,6 +218,12 @@ public partial class MainWindow : Window
         ClipRangeSliderControl.RangeChanged += (_, _) => OnClipSliderRangeChanged();
         ClipRangeSliderControl.ScrubRequested += (_, targetSec) => OnClipPlayerScrubRequested(targetSec);
         ClipRangeSliderControl.ActivePositionScrubbed += (_, targetSec) => OnClipActivePositionScrubbed(targetSec);
+        ClipVolumeSlider.ValueChanged += (_, _) =>
+        {
+            int vol = (int)ClipVolumeSlider.Value;
+            _embeddedClipPlayer.SetVolume(vol);
+            if (_isClipPlayerSession) _miniPlayer.SetVolume(vol);
+        };
         StartTimeBox.TextChanged += (_, _) => SyncClipSliderFromTextBoxes();
         EndTimeBox.TextChanged += (_, _) => SyncClipSliderFromTextBoxes();
 
@@ -4218,25 +4231,73 @@ public partial class MainWindow : Window
         catch { }
     }
 
+    private void RenderPendingClipBgraFrame()
+    {
+        Interlocked.Exchange(ref _clipFramePostPending, 0);
+        if (!_isClipPlayerSession || _isClipPaused) return;
+
+        try
+        {
+            _clipWriteableBitmap ??= new WriteableBitmap(
+                new PixelSize(
+                    UniversalDownloader.Core.Media.EmbeddedClipPlayer.FrameWidth,
+                    UniversalDownloader.Core.Media.EmbeddedClipPlayer.FrameHeight),
+                new Vector(96, 96),
+                PixelFormat.Bgra8888,
+                AlphaFormat.Premul);
+
+            using (var fb = _clipWriteableBitmap.Lock())
+            {
+                lock (_clipBgraLock)
+                {
+                    Marshal.Copy(_clipLatestBgraBuffer, 0, fb.Address, _clipLatestBgraBuffer.Length);
+                }
+            }
+
+            if (!ReferenceEquals(ClipPreviewFrameImage.Source, _clipWriteableBitmap))
+            {
+                var previous = ClipPreviewFrameImage.Source as Bitmap;
+                ClipPreviewFrameImage.Source = _clipWriteableBitmap;
+                if (previous != null && !ReferenceEquals(previous, ThumbnailImage.Source))
+                {
+                    previous.Dispose();
+                }
+            }
+            ClipPreviewFrameImage.InvalidateVisual();
+        }
+        catch { }
+    }
+
     private void ClearClipPreviewBitmap()
     {
+        Interlocked.Exchange(ref _clipFramePostPending, 0);
         var previous = ClipPreviewFrameImage.Source as Bitmap;
         ClipPreviewFrameImage.Source = null;
         if (previous != null && !ReferenceEquals(previous, ThumbnailImage.Source))
         {
             previous.Dispose();
         }
+        _clipWriteableBitmap?.Dispose();
+        _clipWriteableBitmap = null;
     }
 
     private async Task<(string? VideoUrl, string? AudioUrl)> EnsureClipPlayableUrlsAsync(CancellationToken ct = default)
     {
+        var url = UrlTextBox.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(url)) return (null, null);
+
+        if (!string.Equals(url, _resolvedClipSourceUrl, StringComparison.Ordinal))
+        {
+            _resolvedClipSourceUrl = url;
+            _resolvedClipVideoUrl = null;
+            _resolvedClipAudioUrl = null;
+            _clipUrlLookupAttempted = false;
+        }
+
         if (!string.IsNullOrWhiteSpace(_resolvedClipVideoUrl) || !string.IsNullOrWhiteSpace(_resolvedClipAudioUrl))
         {
             return (_resolvedClipVideoUrl, _resolvedClipAudioUrl);
         }
-
-        var url = UrlTextBox.Text?.Trim();
-        if (string.IsNullOrWhiteSpace(url)) return (null, null);
 
         var playableFormats = _currentFormats?
             .Where(f => !f.IsImage && !string.IsNullOrWhiteSpace(f.DirectUrl))
@@ -4262,15 +4323,16 @@ public partial class MainWindow : Window
             }
         }
 
+        // Prefer fast-buffering muxed preview (360p..720p, closest to 480p) before high-bitrate separate video streams
         var chosenVideo = playableFormats?
             .Where(f => f.HasVideo && f.HasAudio)
-            .OrderByDescending(f => (f.Height ?? 0) <= 1080 ? 1 : 0)
-            .ThenByDescending(f => f.Height ?? 0)
+            .OrderByDescending(f => (f.Height ?? 0) is >= 360 and <= 720 ? 2 : ((f.Height ?? 0) <= 1080 ? 1 : 0))
+            .ThenBy(f => Math.Abs((f.Height ?? 480) - 480))
             .FirstOrDefault()
             ?? playableFormats?
                 .Where(f => f.HasVideo)
-                .OrderByDescending(f => (f.Height ?? 0) <= 1080 ? 1 : 0)
-                .ThenByDescending(f => f.Height ?? 0)
+                .OrderByDescending(f => (f.Height ?? 0) is >= 360 and <= 720 ? 2 : ((f.Height ?? 0) <= 1080 ? 1 : 0))
+                .ThenBy(f => Math.Abs((f.Height ?? 480) - 480))
                 .FirstOrDefault();
 
         var chosenAudio = (chosenVideo != null && chosenVideo.HasAudio)
@@ -4436,19 +4498,38 @@ public partial class MainWindow : Window
         _miniPlayer.Stop();
         _miniPlayer.Close();
 
-        bool videoStarted = false;
+        _embeddedClipPlayer.SetVolume((int)ClipVolumeSlider.Value);
+        _isClipPlayerSession = true;
+        _isClipPaused = false;
+
+        bool syncedStarted = false;
         if (!string.IsNullOrWhiteSpace(videoUrl))
         {
-            videoStarted = _embeddedClipPlayer.StartFrameStream(
+            syncedStarted = _embeddedClipPlayer.StartSyncedPlayback(
                 videoUrl,
+                audioUrl,
                 playFrom,
                 endSec,
-                onFrame: bytes => Dispatcher.UIThread.Post(() =>
+                onRawBgraFrame: (bytes, _, _) =>
                 {
                     if (!_isClipPlayerSession || _isClipPaused) return;
-                    ClipFrameBusyBadge.IsVisible = false;
-                    SetClipPreviewBitmap(bytes);
-                }),
+                    lock (_clipBgraLock)
+                    {
+                        int copyLen = Math.Min(bytes.Length, _clipLatestBgraBuffer.Length);
+                        Buffer.BlockCopy(bytes, 0, _clipLatestBgraBuffer, 0, copyLen);
+                    }
+                    if (Interlocked.CompareExchange(ref _clipFramePostPending, 1, 0) == 0)
+                    {
+                        Dispatcher.UIThread.Post(() =>
+                        {
+                            if (_isClipPlayerSession && !_isClipPaused)
+                            {
+                                ClipFrameBusyBadge.IsVisible = false;
+                            }
+                            RenderPendingClipBgraFrame();
+                        }, DispatcherPriority.Render);
+                    }
+                },
                 onPositionChanged: pos => Dispatcher.UIThread.Post(() =>
                 {
                     if (!_isClipPlayerSession || _isClipPaused) return;
@@ -4469,25 +4550,24 @@ public partial class MainWindow : Window
                 }));
         }
 
-        // Windowless companion audio ONLY (never pass isVideoHint: true so no popup window opens)
-        bool audioStarted = false;
-        if (!string.IsNullOrWhiteSpace(audioUrl))
+        // Only fall back to windowless _miniPlayer if no video URL exists or non-Windows synchronized audio wasn't active
+        bool audioFallbackStarted = false;
+        if (!syncedStarted && !string.IsNullOrWhiteSpace(audioUrl))
         {
-            audioStarted = _miniPlayer.Load(audioUrl, isVideoHint: false, durationSeconds: totalDur)
+            _miniPlayer.SetVolume((int)ClipVolumeSlider.Value);
+            audioFallbackStarted = _miniPlayer.Load(audioUrl, isVideoHint: false, durationSeconds: totalDur)
                 && _miniPlayer.Play(playFrom, endSec);
         }
 
-        if (videoStarted || audioStarted)
+        if (syncedStarted || audioFallbackStarted)
         {
-            _isClipPlayerSession = true;
-            _isClipPaused = false;
             ClipRangeSliderControl.PlaybackPosition = playFrom;
             ClipOverlayPlayButton.IsVisible = false;
             ClipPlayIcon.IsVisible = false;
             ClipPauseIcon.IsVisible = true;
             ClipPlayPauseText.Text = "Pause";
-            ClipPlayerStatusHint.Text = $"Playing inline {VideoSection.FormatClock(playFrom)} → {VideoSection.FormatClock(endSec ?? playFrom)}";
-            if (!videoStarted)
+            ClipPlayerStatusHint.Text = $"Playing A/V synced {VideoSection.FormatClock(playFrom)} → {VideoSection.FormatClock(endSec ?? playFrom)}";
+            if (!syncedStarted)
             {
                 ClipFrameBusyBadge.IsVisible = false;
                 _miniPlayerTimer.Start();
@@ -4556,9 +4636,8 @@ public partial class MainWindow : Window
 
     private void ClipSetStartNowButton_Click(object? sender, RoutedEventArgs e)
     {
-        double pos = _isClipPlayerSession && _miniPlayer.IsLoaded
-            ? _miniPlayer.GetCurrentPositionSeconds()
-            : (ClipRangeSliderControl.PlaybackPosition ?? ClipRangeSliderControl.StartValue);
+        double pos = ClipRangeSliderControl.PlaybackPosition
+            ?? (_isClipPlayerSession && _miniPlayer.IsLoaded ? _miniPlayer.GetCurrentPositionSeconds() : ClipRangeSliderControl.StartValue);
         double maxAllowed = Math.Max(0.0, ClipRangeSliderControl.EndValue - 1.0);
         ClipRangeSliderControl.StartValue = Math.Clamp(pos, 0.0, maxAllowed);
         OnClipSliderRangeChanged();
@@ -4566,9 +4645,8 @@ public partial class MainWindow : Window
 
     private void ClipSetEndNowButton_Click(object? sender, RoutedEventArgs e)
     {
-        double pos = _isClipPlayerSession && _miniPlayer.IsLoaded
-            ? _miniPlayer.GetCurrentPositionSeconds()
-            : (ClipRangeSliderControl.PlaybackPosition ?? ClipRangeSliderControl.EndValue);
+        double pos = ClipRangeSliderControl.PlaybackPosition
+            ?? (_isClipPlayerSession && _miniPlayer.IsLoaded ? _miniPlayer.GetCurrentPositionSeconds() : ClipRangeSliderControl.EndValue);
         double minAllowed = Math.Min(ClipRangeSliderControl.Maximum, ClipRangeSliderControl.StartValue + 1.0);
         ClipRangeSliderControl.EndValue = Math.Clamp(pos, minAllowed, ClipRangeSliderControl.Maximum);
         OnClipSliderRangeChanged();

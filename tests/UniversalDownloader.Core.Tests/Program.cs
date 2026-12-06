@@ -1329,6 +1329,104 @@ RunTest("EmbeddedClipPlayer: ExtractCompleteJpegFrames splits MJPEG SOI..EOI fra
     AssertTrue(DownloaderClient.ParseClearHistorySuccess("WARNING: notice\n{\"success\": true, \"deleted_count\": 2}"), "Prefixed warning before JSON still parses success");
     AssertTrue(!DownloaderClient.ParseClearHistorySuccess("{\"success\": false, \"error\": \"locked\"}"), "Explicit failure JSON returns false");
     AssertTrue(!DownloaderClient.ParseClearHistorySuccess(""), "Empty output returns false");
+
+    // ComputeAlignedSeek computes hybrid fast keyframe pre-seek + exact trim offset
+    var (pre0, fine0) = UniversalDownloader.Core.Media.EmbeddedClipPlayer.ComputeAlignedSeek(1.2);
+    AssertEqual(0.0, pre0);
+    AssertTrue(Math.Abs(fine0 - 1.2) < 0.001, "Targets <= 2.5s start at preSeek=0");
+
+    var (pre42, fine42) = UniversalDownloader.Core.Media.EmbeddedClipPlayer.ComputeAlignedSeek(42.5);
+    AssertTrue(Math.Abs(pre42 - 40.0) < 0.001 && Math.Abs(fine42 - 2.5) < 0.001, "Targets > 2.5s split evenly into preSeek + 2.5s fine trim");
+
+    // ReadExact reads across fragmented chunk boundaries cleanly
+    var srcBytes = Enumerable.Range(0, 100).Select(i => (byte)i).ToArray();
+    using var msChunked = new MemoryStream(srcBytes);
+    var dstBuf = new byte[100];
+    int gotFirst = UniversalDownloader.Core.Media.EmbeddedClipPlayer.ReadExact(msChunked, dstBuf, 0, 40);
+    int gotRest = UniversalDownloader.Core.Media.EmbeddedClipPlayer.ReadExact(msChunked, dstBuf, 40, 60);
+    AssertEqual(40, gotFirst);
+    AssertEqual(60, gotRest);
+    AssertTrue(srcBytes.SequenceEqual(dstBuf), "ReadExact preserves all bytes cleanly");
+
+    // WaveOutPcmPlayer handles open/volume/enqueue/dispose safely cleanly
+    using (var wave = new UniversalDownloader.Core.Media.WaveOutPcmPlayer())
+    {
+        bool opened = wave.TryOpen();
+        wave.SetVolume(0); // Silence test audio safely if hardware audio device opens
+        if (opened)
+        {
+            var silence = new byte[1764]; // 10ms stereo 44.1kHz PCM
+            AssertTrue(wave.EnqueuePcm(silence, 0, silence.Length, CancellationToken.None), "WaveOutPcmPlayer enqueues PCM cleanly");
+        }
+    }
+
+    // End-to-end live FFmpeg StartSyncedPlayback smoke test on generated A/V MP4 when ffmpeg exists
+    var ffmpegBin = UniversalDownloader.Core.Media.MiniMediaPlayer.FindFfmpeg();
+    if (!string.IsNullOrWhiteSpace(ffmpegBin))
+    {
+        var tempMp4 = Path.Combine(Path.GetTempPath(), $"umd_sync_test_{Guid.NewGuid():N}.mp4");
+        try
+        {
+            var genPsi = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = ffmpegBin,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            genPsi.ArgumentList.Add("-y");
+            genPsi.ArgumentList.Add("-hide_banner");
+            genPsi.ArgumentList.Add("-loglevel");
+            genPsi.ArgumentList.Add("error");
+            genPsi.ArgumentList.Add("-f");
+            genPsi.ArgumentList.Add("lavfi");
+            genPsi.ArgumentList.Add("-i");
+            genPsi.ArgumentList.Add("color=c=blue:s=320x180:r=24:d=0.6");
+            genPsi.ArgumentList.Add("-f");
+            genPsi.ArgumentList.Add("lavfi");
+            genPsi.ArgumentList.Add("-i");
+            genPsi.ArgumentList.Add("anullsrc=r=44100:cl=stereo:d=0.6");
+            genPsi.ArgumentList.Add("-c:v");
+            genPsi.ArgumentList.Add("mpeg4");
+            genPsi.ArgumentList.Add("-c:a");
+            genPsi.ArgumentList.Add("aac");
+            genPsi.ArgumentList.Add(tempMp4);
+            using var genProc = System.Diagnostics.Process.Start(genPsi);
+            genProc?.WaitForExit(10000);
+
+            if (File.Exists(tempMp4))
+            {
+                using var clipPlayer = new UniversalDownloader.Core.Media.EmbeddedClipPlayer();
+                clipPlayer.SetVolume(0);
+                int rawFrames = 0;
+                double lastPos = -1.0;
+                using var doneEvent = new ManualResetEventSlim(false);
+                bool started = clipPlayer.StartSyncedPlayback(
+                    tempMp4,
+                    tempMp4,
+                    0.0,
+                    0.5,
+                    (buf, w, h) =>
+                    {
+                        if (buf.Length == UniversalDownloader.Core.Media.EmbeddedClipPlayer.RawFrameBytes &&
+                            w == UniversalDownloader.Core.Media.EmbeddedClipPlayer.FrameWidth &&
+                            h == UniversalDownloader.Core.Media.EmbeddedClipPlayer.FrameHeight)
+                        {
+                            Interlocked.Increment(ref rawFrames);
+                        }
+                    },
+                    pos => lastPos = pos,
+                    () => doneEvent.Set());
+                AssertTrue(started, "StartSyncedPlayback starts cleanly with ffmpeg");
+                AssertTrue(doneEvent.Wait(10000), "StartSyncedPlayback finishes short synthetic clip within timeout");
+                AssertTrue(rawFrames >= 5, $"Expected >= 5 rendered BGRA frames, got {rawFrames}");
+                AssertTrue(lastPos >= 0.0, "Master playback position callback fired cleanly");
+            }
+        }
+        finally
+        {
+            try { if (File.Exists(tempMp4)) File.Delete(tempMp4); } catch { }
+        }
+    }
 });
 
 

@@ -3,21 +3,31 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Net;
+using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace UniversalDownloader.Core.Media;
 
 /// <summary>
-/// Embedded in-window video frame extractor &amp; MJPEG stream decoder backed by FFmpeg.
-/// Renders thumbnail scrubs and clip video playback directly inside an Avalonia Image control
-/// without spawning any external player window.
+/// Embedded in-window video frame extractor &amp; hardware-audio-synchronized BGRA frame player backed by FFmpeg.
+/// Renders thumbnail scrubs and clip video playback directly inside Avalonia without spawning any external window,
+/// keeping video frames locked to Windows waveOut speaker output via a shared master clock.
 /// </summary>
 public sealed class EmbeddedClipPlayer : IDisposable
 {
+    public const int FrameWidth = 640;
+    public const int FrameHeight = 360;
+    public const int TargetFps = 24;
+    public const int RawFrameBytes = FrameWidth * FrameHeight * 4;
+
     private readonly object _procLock = new();
     private Process? _streamProcess;
     private CancellationTokenSource? _streamCts;
+    private WaveOutPcmPlayer? _activeAudioPlayer;
+    private TcpListener? _audioListener;
+    private int _volumePercent = 85;
 
     public bool IsStreaming
     {
@@ -28,6 +38,60 @@ public sealed class EmbeddedClipPlayer : IDisposable
                 return _streamProcess != null && !_streamProcess.HasExited;
             }
         }
+    }
+
+    public int VolumePercent
+    {
+        get
+        {
+            lock (_procLock)
+            {
+                return _volumePercent;
+            }
+        }
+    }
+
+    public void SetVolume(int volumePercent)
+    {
+        int clamped = Math.Clamp(volumePercent, 0, 100);
+        WaveOutPcmPlayer? audio;
+        lock (_procLock)
+        {
+            _volumePercent = clamped;
+            audio = _activeAudioPlayer;
+        }
+        audio?.SetVolume(clamped);
+    }
+
+    /// <summary>
+    /// Computes fast keyframe pre-seek + accurate post-input trim so video and audio start at the exact same timestamp
+    /// without decoding an entire remote stream from 00:00.
+    /// </summary>
+    public static (double PreSeekSeconds, double FineSeekSeconds) ComputeAlignedSeek(double targetSeconds)
+    {
+        double safeTarget = Math.Max(0.0, targetSeconds);
+        if (safeTarget <= 2.5)
+        {
+            return (0.0, safeTarget);
+        }
+        double preSeek = safeTarget - 2.5;
+        return (preSeek, 2.5);
+    }
+
+    /// <summary>
+    /// Reads exactly <paramref name="count"/> bytes from <paramref name="stream"/> unless EOF or cancellation occurs.
+    /// </summary>
+    public static int ReadExact(Stream stream, byte[] buffer, int offset, int count, CancellationToken cancellationToken = default)
+    {
+        int total = 0;
+        while (total < count)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            int read = stream.Read(buffer, offset + total, count - total);
+            if (read <= 0) break;
+            total += read;
+        }
+        return total;
     }
 
     /// <summary>
@@ -135,6 +199,7 @@ public sealed class EmbeddedClipPlayer : IDisposable
         psi.ArgumentList.Add("-hide_banner");
         psi.ArgumentList.Add("-loglevel");
         psi.ArgumentList.Add("error");
+        psi.ArgumentList.Add("-noaccurate_seek");
         AddHttpArgsIfNeeded(psi, sourceUrlOrPath);
         psi.ArgumentList.Add("-ss");
         psi.ArgumentList.Add(Math.Max(0.0, positionSeconds).ToString("0.###", CultureInfo.InvariantCulture));
@@ -143,7 +208,7 @@ public sealed class EmbeddedClipPlayer : IDisposable
         psi.ArgumentList.Add("-frames:v");
         psi.ArgumentList.Add("1");
         psi.ArgumentList.Add("-vf");
-        psi.ArgumentList.Add("scale=720:-2");
+        psi.ArgumentList.Add($"scale={FrameWidth}:-2:flags=fast_bilinear");
         psi.ArgumentList.Add("-f");
         psi.ArgumentList.Add("image2pipe");
         psi.ArgumentList.Add("-vcodec");
@@ -154,6 +219,10 @@ public sealed class EmbeddedClipPlayer : IDisposable
 
         using var proc = Process.Start(psi);
         if (proc == null) return null;
+
+        // Drain stderr asynchronously so FFmpeg never blocks if any diagnostic line is emitted
+        proc.ErrorDataReceived += (_, _) => { };
+        proc.BeginErrorReadLine();
 
         try
         {
@@ -183,19 +252,21 @@ public sealed class EmbeddedClipPlayer : IDisposable
     }
 
     /// <summary>
-    /// Stream real-time video frames inside the embedded player from <paramref name="startSeconds"/> to <paramref name="endSeconds"/>.
+    /// Stream hardware-audio-synchronized 640x360 BGRA video frames and speaker PCM audio from a single FFmpeg pipeline.
+    /// Zero separate windows are opened and video frame pacing tracks the live speaker hardware clock directly.
     /// </summary>
-    public bool StartFrameStream(
-        string sourceUrlOrPath,
+    public bool StartSyncedPlayback(
+        string videoUrlOrPath,
+        string? audioUrlOrPath,
         double startSeconds,
         double? endSeconds,
-        Action<byte[]> onFrame,
+        Action<byte[], int, int> onRawBgraFrame,
         Action<double>? onPositionChanged = null,
         Action? onCompleted = null)
     {
         Stop();
 
-        if (string.IsNullOrWhiteSpace(sourceUrlOrPath)) return false;
+        if (string.IsNullOrWhiteSpace(videoUrlOrPath)) return false;
         var ffmpeg = MiniMediaPlayer.FindFfmpeg();
         if (ffmpeg == null) return false;
 
@@ -203,32 +274,105 @@ public sealed class EmbeddedClipPlayer : IDisposable
         double? clipDuration = endSeconds.HasValue && endSeconds.Value > safeStart
             ? endSeconds.Value - safeStart
             : null;
+        var (preSeek, fineSeek) = ComputeAlignedSeek(safeStart);
+
+        bool hasSeparateAudio = !string.IsNullOrWhiteSpace(audioUrlOrPath) &&
+                                !string.Equals(audioUrlOrPath, videoUrlOrPath, StringComparison.Ordinal);
+
+        WaveOutPcmPlayer? audioPlayer = null;
+        TcpListener? tcpListener = null;
+        int audioPort = 0;
+
+        if (OperatingSystem.IsWindows())
+        {
+            var probePlayer = new WaveOutPcmPlayer(sampleRate: 44100, channels: 2, bitsPerSample: 16, slotCount: 16, slotMs: 50);
+            if (probePlayer.TryOpen())
+            {
+                probePlayer.SetVolume(VolumePercent);
+                audioPlayer = probePlayer;
+                tcpListener = new TcpListener(IPAddress.Loopback, 0);
+                tcpListener.Start(1);
+                audioPort = ((IPEndPoint)tcpListener.LocalEndpoint).Port;
+            }
+            else
+            {
+                probePlayer.Dispose();
+            }
+        }
 
         var psi = CreateFfmpegStartInfo(ffmpeg);
         psi.ArgumentList.Add("-hide_banner");
         psi.ArgumentList.Add("-loglevel");
         psi.ArgumentList.Add("error");
-        AddHttpArgsIfNeeded(psi, sourceUrlOrPath);
-        psi.ArgumentList.Add("-ss");
-        psi.ArgumentList.Add(safeStart.ToString("0.###", CultureInfo.InvariantCulture));
-        psi.ArgumentList.Add("-re");
-        if (clipDuration is double len && len > 0.1)
+
+        // Input 0: video stream (fast pre-seek before -i)
+        AddHttpArgsIfNeeded(psi, videoUrlOrPath);
+        if (preSeek > 0.05)
         {
-            psi.ArgumentList.Add("-t");
-            psi.ArgumentList.Add(len.ToString("0.###", CultureInfo.InvariantCulture));
+            psi.ArgumentList.Add("-ss");
+            psi.ArgumentList.Add(preSeek.ToString("0.###", CultureInfo.InvariantCulture));
         }
         psi.ArgumentList.Add("-i");
-        psi.ArgumentList.Add(sourceUrlOrPath);
-        psi.ArgumentList.Add("-an");
+        psi.ArgumentList.Add(videoUrlOrPath);
+
+        // Input 1: optional separate audio stream (identical fast pre-seek before -i)
+        if (hasSeparateAudio)
+        {
+            AddHttpArgsIfNeeded(psi, audioUrlOrPath!);
+            if (preSeek > 0.05)
+            {
+                psi.ArgumentList.Add("-ss");
+                psi.ArgumentList.Add(preSeek.ToString("0.###", CultureInfo.InvariantCulture));
+            }
+            psi.ArgumentList.Add("-i");
+            psi.ArgumentList.Add(audioUrlOrPath!);
+        }
+
+        // Video output -> stdout (raw 640x360 BGRA, trimmed accurately at fineSeek so video starts identically to audio)
+        psi.ArgumentList.Add("-map");
+        psi.ArgumentList.Add("0:v:0");
+        if (fineSeek > 0.02)
+        {
+            psi.ArgumentList.Add("-ss");
+            psi.ArgumentList.Add(fineSeek.ToString("0.###", CultureInfo.InvariantCulture));
+        }
+        if (clipDuration is double vLen && vLen > 0.1)
+        {
+            psi.ArgumentList.Add("-t");
+            psi.ArgumentList.Add(vLen.ToString("0.###", CultureInfo.InvariantCulture));
+        }
         psi.ArgumentList.Add("-vf");
-        psi.ArgumentList.Add("fps=16,scale=720:-2");
+        psi.ArgumentList.Add($"fps={TargetFps},scale={FrameWidth}:{FrameHeight}:force_original_aspect_ratio=decrease:flags=fast_bilinear,pad={FrameWidth}:{FrameHeight}:(ow-iw)/2:(oh-ih)/2:color=#090A0F");
+        psi.ArgumentList.Add("-pix_fmt");
+        psi.ArgumentList.Add("bgra");
         psi.ArgumentList.Add("-f");
-        psi.ArgumentList.Add("image2pipe");
-        psi.ArgumentList.Add("-vcodec");
-        psi.ArgumentList.Add("mjpeg");
-        psi.ArgumentList.Add("-q:v");
-        psi.ArgumentList.Add("5");
+        psi.ArgumentList.Add("rawvideo");
         psi.ArgumentList.Add("pipe:1");
+
+        // Synchronized Audio output -> loopback TCP PCM stream (44.1kHz stereo s16le)
+        if (audioPort > 0)
+        {
+            int audioIdx = hasSeparateAudio ? 1 : 0;
+            psi.ArgumentList.Add("-map");
+            psi.ArgumentList.Add($"{audioIdx}:a:0?");
+            if (fineSeek > 0.02)
+            {
+                psi.ArgumentList.Add("-ss");
+                psi.ArgumentList.Add(fineSeek.ToString("0.###", CultureInfo.InvariantCulture));
+            }
+            if (clipDuration is double aLen && aLen > 0.1)
+            {
+                psi.ArgumentList.Add("-t");
+                psi.ArgumentList.Add(aLen.ToString("0.###", CultureInfo.InvariantCulture));
+            }
+            psi.ArgumentList.Add("-f");
+            psi.ArgumentList.Add("s16le");
+            psi.ArgumentList.Add("-ar");
+            psi.ArgumentList.Add("44100");
+            psi.ArgumentList.Add("-ac");
+            psi.ArgumentList.Add("2");
+            psi.ArgumentList.Add($"tcp://127.0.0.1:{audioPort}");
+        }
 
         var cts = new CancellationTokenSource();
         Process? proc;
@@ -239,45 +383,151 @@ public sealed class EmbeddedClipPlayer : IDisposable
         catch
         {
             cts.Dispose();
+            tcpListener?.Stop();
+            audioPlayer?.Dispose();
             return false;
         }
         if (proc == null)
         {
             cts.Dispose();
+            tcpListener?.Stop();
+            audioPlayer?.Dispose();
             return false;
         }
+
+        // Continuously drain stderr so FFmpeg never stalls on full pipe buffer
+        proc.ErrorDataReceived += (_, _) => { };
+        proc.BeginErrorReadLine();
 
         lock (_procLock)
         {
             _streamCts = cts;
             _streamProcess = proc;
+            _activeAudioPlayer = audioPlayer;
+            _audioListener = tcpListener;
+        }
+
+        var firstVideoDecoded = new ManualResetEventSlim(false);
+        var audioReadyOrSkipped = new ManualResetEventSlim(audioPort <= 0);
+        var noAudioTrack = false;
+
+        Task? audioTask = null;
+        if (tcpListener != null && audioPlayer != null)
+        {
+            var localListener = tcpListener;
+            var localAudio = audioPlayer;
+            audioTask = Task.Run(async () =>
+            {
+                TcpClient? client = null;
+                try
+                {
+                    // Wait for FFmpeg to connect to audio TCP endpoint (or exit if video has no audio track)
+                    using var acceptReg = cts.Token.Register(() =>
+                    {
+                        try { localListener.Stop(); } catch { }
+                    });
+                    client = await localListener.AcceptTcpClientAsync(cts.Token).ConfigureAwait(false);
+                    localListener.Stop();
+
+                    using var netStream = client.GetStream();
+                    var pcmBuf = new byte[localAudio.SlotCapacityBytes];
+                    int firstRead = ReadExact(netStream, pcmBuf, 0, Math.Min(8820, pcmBuf.Length), cts.Token);
+                    if (firstRead <= 0)
+                    {
+                        noAudioTrack = true;
+                        audioReadyOrSkipped.Set();
+                        return;
+                    }
+
+                    // Signal that audio is buffered and wait briefly for Frame #0 so A/V start together
+                    audioReadyOrSkipped.Set();
+                    firstVideoDecoded.Wait(TimeSpan.FromMilliseconds(1500), cts.Token);
+
+                    if (!localAudio.EnqueuePcm(pcmBuf, 0, firstRead, cts.Token))
+                    {
+                        return;
+                    }
+
+                    while (!cts.Token.IsCancellationRequested)
+                    {
+                        int n = netStream.Read(pcmBuf, 0, pcmBuf.Length);
+                        if (n <= 0) break;
+                        if (!localAudio.EnqueuePcm(pcmBuf, 0, n, cts.Token)) break;
+                    }
+
+                    localAudio.Drain(cts.Token);
+                }
+                catch
+                {
+                    noAudioTrack = true;
+                    audioReadyOrSkipped.Set();
+                }
+                finally
+                {
+                    try { client?.Dispose(); } catch { }
+                    try { localListener.Stop(); } catch { }
+                }
+            }, cts.Token);
         }
 
         _ = Task.Run(async () =>
         {
-            var accumulator = new List<byte>(65536);
-            var readBuf = new byte[16384];
+            var frameBuf = new byte[RawFrameBytes];
             var stream = proc.StandardOutput.BaseStream;
-            var sw = Stopwatch.StartNew();
+            var fallbackStopwatch = new Stopwatch();
+            long frameIndex = 0;
 
             try
             {
-                while (!cts.IsCancellationRequested)
+                while (!cts.Token.IsCancellationRequested)
                 {
-                    int read = await stream.ReadAsync(readBuf, 0, readBuf.Length, cts.Token).ConfigureAwait(false);
-                    if (read <= 0) break;
+                    int read = ReadExact(stream, frameBuf, 0, RawFrameBytes, cts.Token);
+                    if (read < RawFrameBytes) break;
 
-                    for (int i = 0; i < read; i++)
+                    if (frameIndex == 0)
                     {
-                        accumulator.Add(readBuf[i]);
+                        firstVideoDecoded.Set();
+                        // Align start of video frame #0 with first audio sample reaching speaker
+                        audioReadyOrSkipped.Wait(TimeSpan.FromMilliseconds(2000), cts.Token);
+                        fallbackStopwatch.Restart();
+                        onRawBgraFrame(frameBuf, FrameWidth, FrameHeight);
+                        double clock0 = (audioPlayer != null && !noAudioTrack && audioPlayer.HasHardwareStarted)
+                            ? audioPlayer.GetPlayedSeconds()
+                            : 0.0;
+                        onPositionChanged?.Invoke(safeStart + clock0);
+                        frameIndex++;
+                        continue;
                     }
 
-                    var frames = ExtractCompleteJpegFrames(accumulator);
-                    if (frames.Count > 0)
+                    double pts = frameIndex / (double)TargetFps;
+                    double masterClock = (audioPlayer != null && !noAudioTrack && audioPlayer.HasHardwareStarted)
+                        ? audioPlayer.GetPlayedSeconds()
+                        : fallbackStopwatch.Elapsed.TotalSeconds;
+
+                    double lead = pts - masterClock;
+                    if (lead > 0.010)
                     {
-                        onFrame(frames[^1]);
-                        onPositionChanged?.Invoke(safeStart + sw.Elapsed.TotalSeconds);
+                        int waitMs = Math.Clamp((int)Math.Round(lead * 1000.0), 1, 250);
+                        await Task.Delay(waitMs, cts.Token).ConfigureAwait(false);
+                        masterClock = (audioPlayer != null && !noAudioTrack && audioPlayer.HasHardwareStarted)
+                            ? audioPlayer.GetPlayedSeconds()
+                            : fallbackStopwatch.Elapsed.TotalSeconds;
                     }
+                    else if (lead < -0.065)
+                    {
+                        // Video fell behind audio due to network/UI jitter: skip rendering this late frame to re-sync immediately
+                        frameIndex++;
+                        continue;
+                    }
+
+                    onRawBgraFrame(frameBuf, FrameWidth, FrameHeight);
+                    onPositionChanged?.Invoke(safeStart + masterClock);
+                    frameIndex++;
+                }
+
+                if (audioTask != null)
+                {
+                    await audioTask.WaitAsync(TimeSpan.FromSeconds(2), cts.Token).ConfigureAwait(false);
                 }
             }
             catch (OperationCanceledException)
@@ -288,12 +538,29 @@ public sealed class EmbeddedClipPlayer : IDisposable
             }
             finally
             {
+                firstVideoDecoded.Set();
+                audioReadyOrSkipped.Set();
                 try
                 {
                     if (!proc.HasExited) proc.Kill(entireProcessTree: true);
                 }
                 catch { }
                 proc.Dispose();
+
+                lock (_procLock)
+                {
+                    if (ReferenceEquals(_activeAudioPlayer, audioPlayer))
+                    {
+                        _activeAudioPlayer = null;
+                    }
+                    if (ReferenceEquals(_audioListener, tcpListener))
+                    {
+                        _audioListener = null;
+                    }
+                }
+                try { tcpListener?.Stop(); } catch { }
+                try { audioPlayer?.Dispose(); } catch { }
+
                 if (!cts.IsCancellationRequested)
                 {
                     onCompleted?.Invoke();
@@ -308,15 +575,23 @@ public sealed class EmbeddedClipPlayer : IDisposable
     {
         CancellationTokenSource? cts;
         Process? proc;
+        WaveOutPcmPlayer? audio;
+        TcpListener? listener;
         lock (_procLock)
         {
             cts = _streamCts;
             proc = _streamProcess;
+            audio = _activeAudioPlayer;
+            listener = _audioListener;
             _streamCts = null;
             _streamProcess = null;
+            _activeAudioPlayer = null;
+            _audioListener = null;
         }
 
         try { cts?.Cancel(); } catch { }
+        try { listener?.Stop(); } catch { }
+        try { audio?.Dispose(); } catch { }
         if (proc != null)
         {
             try

@@ -766,7 +766,7 @@
                                                 <TextBlock x:Name="ClipSliderMaxLabel" Grid.Column="2" Text="--:--" Foreground="#94A3B8" FontSize="11"/>
                                             </Grid>
 
-                                            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
+                                            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto">
                                                 <Button x:Name="ClipPlayPauseButton" Grid.Column="0" Padding="10,5" Background="#4F46E5" Foreground="White" FontWeight="SemiBold" FontSize="11" Click="ClipPlayPauseButton_Click" ToolTip.Tip="Play your selected clip right inside this player starting from Start Time and stopping at End Time.">
                                                     <StackPanel Orientation="Horizontal" Spacing="5">
                                                         <PathIcon x:Name="ClipPlayIcon" Data="{StaticResource PlayIcon}" Width="11" Height="11" Foreground="White"/>
@@ -778,8 +778,12 @@
                                                     <PathIcon Data="{StaticResource StopIcon}" Width="11" Height="11" Foreground="#E2E8F0"/>
                                                 </Button>
                                                 <TextBlock x:Name="ClipPlayerStatusHint" Grid.Column="2" Text="Drag handles or click slider to scrub frame" Foreground="#94A3B8" FontSize="11" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0"/>
-                                                <Button x:Name="ClipSetStartNowButton" Grid.Column="3" Margin="0,0,6,0" Padding="8,4" Background="#1E293B" Foreground="#A5B4FC" FontSize="11" Content="Set Start = Now" Click="ClipSetStartNowButton_Click" ToolTip.Tip="Set Start Time to the current player playhead timestamp."/>
-                                                <Button x:Name="ClipSetEndNowButton" Grid.Column="4" Padding="8,4" Background="#1E293B" Foreground="#7DD3FC" FontSize="11" Content="Set End = Now" Click="ClipSetEndNowButton_Click" ToolTip.Tip="Set End Time to the current player playhead timestamp."/>
+                                                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,0,10,0" ToolTip.Tip="Adjust inline clip preview playback volume.">
+                                                    <PathIcon Data="{StaticResource VolumeHighIcon}" Width="12" Height="12" Foreground="#94A3B8" VerticalAlignment="Center"/>
+                                                    <Slider x:Name="ClipVolumeSlider" Width="70" Minimum="0" Maximum="100" Value="85" VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                                <Button x:Name="ClipSetStartNowButton" Grid.Column="4" Margin="0,0,6,0" Padding="8,4" Background="#1E293B" Foreground="#A5B4FC" FontSize="11" Content="Set Start = Now" Click="ClipSetStartNowButton_Click" ToolTip.Tip="Set Start Time to the current player playhead timestamp."/>
+                                                <Button x:Name="ClipSetEndNowButton" Grid.Column="5" Padding="8,4" Background="#1E293B" Foreground="#7DD3FC" FontSize="11" Content="Set End = Now" Click="ClipSetEndNowButton_Click" ToolTip.Tip="Set End Time to the current player playhead timestamp."/>
                                             </Grid>
                                         </StackPanel>
                                     </Border>

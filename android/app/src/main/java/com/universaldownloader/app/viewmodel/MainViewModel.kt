@@ -959,8 +959,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val muxed = playable
             .filter { it.isVideo && !it.acodec.isNullOrBlank() && !it.acodec.equals("none", ignoreCase = true) }
             .sortedWith(
-                compareByDescending<com.universaldownloader.app.model.StreamFormat> { if ((it.height ?: 0) <= 720) 1 else 0 }
-                    .thenByDescending { it.height ?: 0 }
+                compareByDescending<com.universaldownloader.app.model.StreamFormat> {
+                    val h = it.height ?: 0
+                    when {
+                        h in 360..720 -> 2
+                        h <= 1080 -> 1
+                        else -> 0
+                    }
+                }.thenBy { kotlin.math.abs((it.height ?: 480) - 480) }
             )
             .firstOrNull()
         return (muxed ?: playable.firstOrNull { it.isVideo } ?: playable.firstOrNull())?.directUrl

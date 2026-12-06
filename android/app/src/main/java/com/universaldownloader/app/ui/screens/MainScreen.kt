@@ -2525,9 +2525,25 @@ private fun DownloadTab(
                     var isClipPlaying by remember { mutableStateOf(false) }
                     var playheadSec by remember(state.urlInput, state.metadata?.title) { mutableStateOf(safeStartSec) }
                     var videoViewRef by remember { mutableStateOf<VideoView?>(null) }
+                    var mediaPlayerRef by remember { mutableStateOf<android.media.MediaPlayer?>(null) }
+
+                    val seekPreviewTo: (Long) -> Unit = { targetSec ->
+                        val ms = (targetSec.coerceIn(0L, totalDurSec) * 1000L)
+                        val mp = mediaPlayerRef
+                        if (mp != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                            try {
+                                mp.seekTo(ms, android.media.MediaPlayer.SEEK_CLOSEST)
+                            } catch (_: Exception) {
+                                videoViewRef?.seekTo(ms.toInt())
+                            }
+                        } else {
+                            videoViewRef?.seekTo(ms.toInt())
+                        }
+                    }
 
                     DisposableEffect(Unit) {
                         onDispose {
+                            mediaPlayerRef = null
                             try {
                                 videoViewRef?.stopPlayback()
                             } catch (_: Exception) {
@@ -2543,12 +2559,12 @@ private fun DownloadTab(
                                 playheadSec = curSec
                                 if (curSec >= safeEndSec && safeEndSec > safeStartSec) {
                                     vv.pause()
-                                    vv.seekTo((safeStartSec * 1000L).toInt())
+                                    seekPreviewTo(safeStartSec)
                                     isClipPlaying = false
                                     playheadSec = safeStartSec
                                 }
                             }
-                            delay(250L)
+                            delay(100L)
                         }
                     }
 
@@ -2617,7 +2633,8 @@ private fun DownloadTab(
                                             VideoView(ctx).apply {
                                                 tag = previewUrl
                                                 setOnPreparedListener { mp ->
-                                                    mp.seekTo((playheadSec * 1000L).toInt())
+                                                    mediaPlayerRef = mp
+                                                    seekPreviewTo(playheadSec)
                                                     if (isClipPlaying) start()
                                                 }
                                                 setOnCompletionListener {
@@ -2722,7 +2739,7 @@ private fun DownloadTab(
                                         onValueChange = { posF ->
                                             val target = posF.toLong()
                                             playheadSec = target
-                                            videoViewRef?.seekTo((target * 1000L).toInt())
+                                            seekPreviewTo(target)
                                         },
                                         valueRange = 0f..totalDurF,
                                         colors = SliderDefaults.colors(
@@ -2740,7 +2757,7 @@ private fun DownloadTab(
                                         val e = range.endInclusive.toLong().coerceAtLeast(s)
                                         val movedSec = if (kotlin.math.abs(s - safeStartSec) >= kotlin.math.abs(e - safeEndSec)) s else e
                                         playheadSec = movedSec
-                                        videoViewRef?.seekTo((movedSec * 1000L).toInt())
+                                        seekPreviewTo(movedSec)
                                         viewModel.updateClipRange(s, e)
                                     },
                                     valueRange = 0f..totalDurF,
