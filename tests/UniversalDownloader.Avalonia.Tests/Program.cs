@@ -116,6 +116,8 @@ internal static class Program
                 win.ExitFullscreenPlayer();
                 Dispatcher.UIThread.RunJobs();
                 AssertTrue(!win.ClipFullscreenOverlay.IsVisible, "ExitFullscreenPlayer closes ClipFullscreenOverlay");
+                AssertTrue(win.ClipCenterSpinnerBadge != null && win.FullscreenCenterSpinnerBadge != null, "Clip player frame loading spinners must exist in inline and fullscreen viewports");
+                AssertTrue(Application.Current != null && Application.Current.Styles.Count >= 2, "App styles include FluentTheme and global pointerover Hand cursor styles");
                 AssertTrue(win.HistoryClearButton.IsVisible && win.HistoryClearButton.IsEnabled, "HistoryClearButton is visible and enabled");
 
                 win.StartTimeBox.Text = "00:30";

@@ -4429,6 +4429,35 @@ public partial class MainWindow : Window
         return (_resolvedClipVideoUrl, _resolvedClipAudioUrl);
     }
 
+    private void SetClipFrameLoading(bool loading, string? statusText = null)
+    {
+        if (!string.IsNullOrWhiteSpace(statusText))
+        {
+            ClipFrameBusyText.Text = statusText;
+            FullscreenBusyText.Text = statusText;
+        }
+        ClipFrameBusyBadge.IsVisible = loading;
+        ClipCenterSpinnerBadge.IsVisible = loading;
+        if (loading)
+        {
+            ClipOverlayPlayButton.IsVisible = false;
+            FullscreenOverlayPlayButton.IsVisible = false;
+        }
+        else
+        {
+            bool showPausedPlay = !_isClipPlayerSession || _isClipPaused;
+            ClipOverlayPlayButton.IsVisible = showPausedPlay;
+            if (_fullscreenSourceMode == "clip" && ClipFullscreenOverlay.IsVisible)
+            {
+                FullscreenOverlayPlayButton.IsVisible = showPausedPlay;
+            }
+        }
+
+        bool showFsLoading = loading && ClipFullscreenOverlay.IsVisible;
+        FullscreenBusyBadge.IsVisible = showFsLoading;
+        FullscreenCenterSpinnerBadge.IsVisible = showFsLoading;
+    }
+
     private void OnClipActivePositionScrubbed(double targetSec)
     {
         if (_isSyncingClipUi) return;
@@ -4437,6 +4466,7 @@ public partial class MainWindow : Window
 
         if (!_isClipPlayerSession || _isClipPaused)
         {
+            SetClipFrameLoading(true, "Loading frame...");
             _ = ScheduleClipFramePreviewAsync(targetSec);
         }
     }
@@ -4461,11 +4491,7 @@ public partial class MainWindow : Window
             }
             if (token.IsCancellationRequested || ClipPlayerCard.IsVisible != true) return;
 
-            await Dispatcher.UIThread.InvokeAsync(() =>
-            {
-                ClipFrameBusyText.Text = "Loading frame...";
-                ClipFrameBusyBadge.IsVisible = true;
-            });
+            await Dispatcher.UIThread.InvokeAsync(() => SetClipFrameLoading(true, "Loading frame..."));
 
             var (videoUrl, _) = await EnsureClipPlayableUrlsAsync(token);
             if (token.IsCancellationRequested) return;
@@ -4493,7 +4519,7 @@ public partial class MainWindow : Window
         {
             if (!token.IsCancellationRequested)
             {
-                await Dispatcher.UIThread.InvokeAsync(() => { ClipFrameBusyBadge.IsVisible = false; });
+                await Dispatcher.UIThread.InvokeAsync(() => SetClipFrameLoading(false));
             }
         }
     }
@@ -4530,8 +4556,7 @@ public partial class MainWindow : Window
         }
 
         ClipPlayPauseButton.IsEnabled = false;
-        ClipFrameBusyText.Text = "Buffering clip...";
-        ClipFrameBusyBadge.IsVisible = true;
+        SetClipFrameLoading(true, "Buffering clip...");
         ClipPlayerStatusHint.Text = "Starting inline clip playback...";
         try
         {
@@ -4539,7 +4564,7 @@ public partial class MainWindow : Window
             if (string.IsNullOrWhiteSpace(videoUrl) && string.IsNullOrWhiteSpace(audioUrl))
             {
                 ClipPlayerStatusHint.Text = "Direct preview stream unavailable (drag slider handles to set clip timestamps).";
-                ClipFrameBusyBadge.IsVisible = false;
+                SetClipFrameLoading(false);
                 return;
             }
 
@@ -4559,7 +4584,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            ClipFrameBusyBadge.IsVisible = false;
+            SetClipFrameLoading(false);
             ClipPlayerStatusHint.Text = $"Clip preview unavailable: {ex.Message}";
         }
         finally
@@ -4604,7 +4629,7 @@ public partial class MainWindow : Window
                         {
                             if (_isClipPlayerSession && !_isClipPaused)
                             {
-                                ClipFrameBusyBadge.IsVisible = false;
+                                SetClipFrameLoading(false);
                             }
                             RenderPendingClipBgraFrame();
                         }, DispatcherPriority.Render);
@@ -4663,7 +4688,7 @@ public partial class MainWindow : Window
             SyncFullscreenHudFromClipState();
             if (!syncedStarted)
             {
-                ClipFrameBusyBadge.IsVisible = false;
+                SetClipFrameLoading(false);
                 _miniPlayerTimer.Start();
             }
             RefreshClipReadoutLabels();
@@ -4673,7 +4698,7 @@ public partial class MainWindow : Window
             _miniPlayer.Close();
             _isClipPlayerSession = false;
             _isClipPaused = false;
-            ClipFrameBusyBadge.IsVisible = false;
+            SetClipFrameLoading(false);
             ClipPlayerStatusHint.Text = "Inline video preview requires ffmpeg; drag slider handles to set clip bounds.";
         }
     }
@@ -4699,7 +4724,7 @@ public partial class MainWindow : Window
         _miniPlayerTimer.Stop();
         _isClipPlayerSession = false;
         _isClipPaused = false;
-        ClipFrameBusyBadge.IsVisible = false;
+        SetClipFrameLoading(false);
         ClipOverlayPlayButton.IsVisible = true;
         ClipPlayIcon.IsVisible = true;
         ClipPauseIcon.IsVisible = false;
@@ -5085,6 +5110,7 @@ public partial class MainWindow : Window
         _fullscreenStandalonePaused = false;
         FullscreenBusyText.Text = "Loading media...";
         FullscreenBusyBadge.IsVisible = true;
+        FullscreenCenterSpinnerBadge.IsVisible = true;
         FullscreenOverlayPlayButton.IsVisible = false;
         FullscreenPlayIcon.IsVisible = false;
         FullscreenPauseIcon.IsVisible = true;
@@ -5109,6 +5135,7 @@ public partial class MainWindow : Window
                     Dispatcher.UIThread.Post(() =>
                     {
                         FullscreenBusyBadge.IsVisible = false;
+                        FullscreenCenterSpinnerBadge.IsVisible = false;
                         RenderPendingClipBgraFrame();
                     }, DispatcherPriority.Render);
                 }
@@ -5149,6 +5176,7 @@ public partial class MainWindow : Window
         if (!ok)
         {
             FullscreenBusyBadge.IsVisible = false;
+            FullscreenCenterSpinnerBadge.IsVisible = false;
             FullscreenOverlayPlayButton.IsVisible = true;
             FullscreenPlayIcon.IsVisible = true;
             FullscreenPauseIcon.IsVisible = false;

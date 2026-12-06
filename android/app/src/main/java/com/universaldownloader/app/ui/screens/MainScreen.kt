@@ -42,6 +42,8 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAddCheck
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -71,8 +73,6 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VolumeOff
-import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.window.Dialog
@@ -2534,6 +2534,7 @@ private fun DownloadTab(
                         viewModel.getBestClipPreviewStreamUrl()
                     }
                     var isClipPlaying by remember { mutableStateOf(false) }
+                    var isClipFrameBusy by remember { mutableStateOf(false) }
                     var isClipMuted by remember { mutableStateOf(false) }
                     var isClipLoop by remember { mutableStateOf(false) }
                     var isClipFullscreen by remember { mutableStateOf(false) }
@@ -2550,14 +2551,17 @@ private fun DownloadTab(
                     val seekPreviewTo: (Long) -> Unit = { targetSec ->
                         val ms = (targetSec.coerceIn(0L, totalDurSec) * 1000L)
                         val mp = mediaPlayerRef
+                        if (mp != null) isClipFrameBusy = true
                         if (mp != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
                             try {
                                 mp.seekTo(ms, android.media.MediaPlayer.SEEK_CLOSEST)
                             } catch (_: Exception) {
                                 videoViewRef?.seekTo(ms.toInt())
+                                isClipFrameBusy = false
                             }
                         } else {
                             videoViewRef?.seekTo(ms.toInt())
+                            if (mp == null) isClipFrameBusy = false
                         }
                     }
 
@@ -2657,19 +2661,32 @@ private fun DownloadTab(
                                         factory = { ctx ->
                                             VideoView(ctx).apply {
                                                 tag = previewUrl
+                                                isClipFrameBusy = true
                                                 setOnPreparedListener { mp ->
                                                     mediaPlayerRef = mp
+                                                    mp.setOnSeekCompleteListener { isClipFrameBusy = false }
+                                                    mp.setOnInfoListener { _, what, _ ->
+                                                        if (what == android.media.MediaPlayer.MEDIA_INFO_BUFFERING_START) {
+                                                            isClipFrameBusy = true
+                                                        } else if (what == android.media.MediaPlayer.MEDIA_INFO_BUFFERING_END || what == android.media.MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
+                                                            isClipFrameBusy = false
+                                                        }
+                                                        false
+                                                    }
                                                     val vol = if (isClipMuted) 0f else 1f
                                                     try { mp.setVolume(vol, vol) } catch (_: Exception) {}
                                                     seekPreviewTo(playheadSec)
+                                                    isClipFrameBusy = false
                                                     if (isClipPlaying && !isClipFullscreen) start()
                                                 }
                                                 setOnCompletionListener {
                                                     isClipPlaying = false
+                                                    isClipFrameBusy = false
                                                     playheadSec = safeStartSec
                                                 }
                                                 setOnErrorListener { _, _, _ ->
                                                     isClipPlaying = false
+                                                    isClipFrameBusy = false
                                                     true
                                                 }
                                                 setVideoURI(Uri.parse(previewUrl))
@@ -2679,6 +2696,7 @@ private fun DownloadTab(
                                         update = { vv ->
                                             if (vv.tag != previewUrl) {
                                                 vv.tag = previewUrl
+                                                isClipFrameBusy = true
                                                 vv.setVideoURI(Uri.parse(previewUrl))
                                             }
                                         },
@@ -2714,7 +2732,23 @@ private fun DownloadTab(
                                     )
                                 }
 
-                                if (state.isLoadingClipPreview) {
+                                if (state.isLoadingClipPreview || isClipFrameBusy) {
+                                    Surface(
+                                        color = Color(0xCC0F172A),
+                                        shape = CircleShape,
+                                        border = BorderStroke(1.5.dp, AccentSky),
+                                        modifier = Modifier
+                                            .align(Alignment.Center)
+                                            .size(52.dp),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(26.dp),
+                                                strokeWidth = 3.dp,
+                                                color = AccentSky,
+                                            )
+                                        }
+                                    }
                                     Surface(
                                         color = Color(0xCC18181B),
                                         shape = RoundedCornerShape(6.dp),
@@ -2732,12 +2766,17 @@ private fun DownloadTab(
                                                 strokeWidth = 2.dp,
                                                 color = AccentSky,
                                             )
-                                            Text("Loading stream...", color = AccentSky, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                            Text(
+                                                if (state.isLoadingClipPreview) "Loading stream..." else "Loading frame...",
+                                                color = AccentSky,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
                                         }
                                     }
                                 }
 
-                                if (!isClipPlaying && !previewUrl.isNullOrBlank()) {
+                                if (!isClipPlaying && !previewUrl.isNullOrBlank() && !isClipFrameBusy && !state.isLoadingClipPreview) {
                                     Surface(
                                         color = Color(0xCC4F46E5),
                                         shape = CircleShape,
@@ -2774,7 +2813,7 @@ private fun DownloadTab(
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Icon(
-                                                imageVector = if (isClipMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
+                                                imageVector = if (isClipMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
                                                 contentDescription = "Mute / Unmute",
                                                 tint = if (isClipMuted) ErrorRed else Color.White,
                                                 modifier = Modifier.size(18.dp),
@@ -2937,7 +2976,7 @@ private fun DownloadTab(
                                     modifier = Modifier.size(34.dp),
                                 ) {
                                     Icon(
-                                        if (isClipMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
+                                        if (isClipMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
                                         contentDescription = "Mute",
                                         tint = if (isClipMuted) ErrorRed else TextPrimary,
                                         modifier = Modifier.size(18.dp),
@@ -3163,7 +3202,7 @@ private fun DownloadTab(
                                                 val v = if (nextMuted) 0f else 1f
                                                 try { fsMediaPlayer?.setVolume(v, v) } catch (_: Exception) {}
                                             }) {
-                                                Icon(if (isClipMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, contentDescription = "Mute", tint = if (isClipMuted) ErrorRed else Color.White)
+                                                Icon(if (isClipMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Mute", tint = if (isClipMuted) ErrorRed else Color.White)
                                             }
                                         }
                                     }
