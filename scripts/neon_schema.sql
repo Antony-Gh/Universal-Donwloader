@@ -211,8 +211,8 @@ ORDER BY install_count DESC;
 -- 4. Dynamic Remote Version Policy (End of Life & Deprecation Gate)
 CREATE TABLE IF NOT EXISTS app_version_policy (
     id INT PRIMARY KEY DEFAULT 1,
-    min_supported_version VARCHAR(32) NOT NULL DEFAULT '3.6.0',
-    latest_version VARCHAR(32) NOT NULL DEFAULT '3.6.0',
+    min_supported_version VARCHAR(32) NOT NULL DEFAULT '5.2.0',
+    latest_version VARCHAR(32) NOT NULL DEFAULT '5.2.0',
     blocked_versions TEXT[] DEFAULT ARRAY[]::TEXT[],
     sunset_message TEXT NOT NULL DEFAULT 'This version has reached End of Life and is no longer supported. Please update to the latest release.',
     download_url TEXT NOT NULL DEFAULT 'https://github.com/Antony-Gh/Universal-Donwloader/releases/latest',
@@ -224,8 +224,8 @@ CREATE TABLE IF NOT EXISTS app_version_policy (
 INSERT INTO app_version_policy (id, min_supported_version, latest_version, blocked_versions, sunset_message, download_url, enforcement_mode, updated_at)
 VALUES (
     1,
-    '3.6.0',
-    '3.6.0',
+    '5.2.0',
+    '5.2.0',
     ARRAY[]::TEXT[],
     'This version of Universal Media Downloader is deprecated and no longer supported. Please update to continue downloading media.',
     'https://github.com/Antony-Gh/Universal-Donwloader/releases/latest',

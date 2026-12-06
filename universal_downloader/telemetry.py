@@ -233,6 +233,34 @@ def reset_install_id(data_dir: Optional[Path] = None) -> str:
     return new_id
 
 
+def resolve_neon_http_request(
+    endpoint_url: str,
+    auth_token: Optional[str] = None,
+) -> tuple[str, dict[str, str]]:
+    """Resolve URL and auth headers for Neon HTTP SQL API or custom telemetry proxies."""
+    clean_url = (endpoint_url or "").strip()
+    clean_token = (auth_token or "").strip()
+    headers: dict[str, str] = {
+        "Content-Type": "application/json",
+        "User-Agent": f"UniversalDownloader/{__version__}",
+    }
+
+    if clean_url.lower().startswith(("postgres://", "postgresql://")):
+        parsed = urllib.parse.urlparse(clean_url)
+        if not parsed.hostname:
+            raise ValueError("Invalid Neon Postgres connection string: missing hostname.")
+        headers["Neon-Connection-String"] = clean_url
+        return f"https://{parsed.hostname}/sql", headers
+
+    if clean_token.lower().startswith(("postgres://", "postgresql://")):
+        headers["Neon-Connection-String"] = clean_token
+        return clean_url, headers
+
+    if clean_token:
+        headers["Authorization"] = f"Bearer {clean_token}"
+    return clean_url, headers
+
+
 def request_gdpr_data_wipe(
     config: Optional[Any] = None,
     data_dir: Optional[Path] = None,
@@ -257,15 +285,12 @@ def request_gdpr_data_wipe(
 
     try:
         sql_query = f"SELECT delete_device_telemetry('{esc_id}'::UUID);"
+        target_url, headers = resolve_neon_http_request(url, token)
         req_data = json.dumps({"query": sql_query}).encode("utf-8")
         req = urllib.request.Request(
-            url,
+            target_url,
             data=req_data,
-            headers={
-                "Content-Type": "application/json",
-                "User-Agent": f"UniversalDownloader/{__version__}",
-                **({"Authorization": f"Bearer {token}"} if token else {}),
-            },
+            headers=headers,
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -587,15 +612,12 @@ def push_heartbeat_to_neon(
             ");"
         )
 
+        target_url, headers = resolve_neon_http_request(endpoint_url, auth_token)
         req_data = json.dumps({"query": sql_query}).encode("utf-8")
         req = urllib.request.Request(
-            endpoint_url,
+            target_url,
             data=req_data,
-            headers={
-                "Content-Type": "application/json",
-                "User-Agent": f"UniversalDownloader/{__version__}",
-                **({"Authorization": f"Bearer {auth_token}"} if auth_token else {}),
-            },
+            headers=headers,
             method="POST",
         )
 
@@ -686,15 +708,12 @@ def push_crash_report_to_neon(
             ");"
         )
 
+        target_url, headers = resolve_neon_http_request(endpoint_url, auth_token)
         req_data = json.dumps({"query": sql_query}).encode("utf-8")
         req = urllib.request.Request(
-            endpoint_url,
+            target_url,
             data=req_data,
-            headers={
-                "Content-Type": "application/json",
-                "User-Agent": f"UniversalDownloader/{__version__}",
-                **({"Authorization": f"Bearer {auth_token}"} if auth_token else {}),
-            },
+            headers=headers,
             method="POST",
         )
 
@@ -852,16 +871,13 @@ def fetch_neon_device_stats(
         }
         results: dict[str, Any] = {}
 
+        target_url, headers = resolve_neon_http_request(endpoint_url, auth_token)
         for key, q in queries.items():
             req_data = json.dumps({"query": q}).encode("utf-8")
             req = urllib.request.Request(
-                endpoint_url,
+                target_url,
                 data=req_data,
-                headers={
-                    "Content-Type": "application/json",
-                    "User-Agent": f"UniversalDownloader/{__version__}",
-                    **({"Authorization": f"Bearer {auth_token}"} if auth_token else {}),
-                },
+                headers=headers,
                 method="POST",
             )
             with urllib.request.urlopen(req, timeout=timeout) as resp:

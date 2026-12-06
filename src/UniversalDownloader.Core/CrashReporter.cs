@@ -1,8 +1,5 @@
 using System;
 using System.Net.Http;
-using System.Net.Http.Headers;
-using System.Text;
-using System.Text.Json;
 using System.Threading.Tasks;
 
 namespace UniversalDownloader.Core;
@@ -28,10 +25,11 @@ public static class CrashReporter
                 var errMsg = (ex.Message ?? "").Replace("'", "''");
                 var stack = (ex.StackTrace ?? "").Replace("'", "''");
                 var osName = Environment.OSVersion.ToString().Replace("'", "''");
+                var appVer = UpdateChecker.GetCurrentVersion().Replace("'", "''");
 
                 var query = $"SELECT record_crash_report(" +
                             $"'00000000-0000-0000-0000-000000000000'::UUID, " +
-                            $"'3.9.0', " +
+                            $"'{appVer}', " +
                             $"'{clientPlatform.Replace("'", "''")}', " +
                             $"'{osName}', " +
                             $"'{errType}', " +
@@ -39,16 +37,9 @@ public static class CrashReporter
                             $"'{stack}'" +
                             $");";
 
-                var payload = new { query };
-                var json = JsonSerializer.Serialize(payload);
-
                 using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
-                var content = new StringContent(json, Encoding.UTF8, "application/json");
-                if (!string.IsNullOrWhiteSpace(token))
-                {
-                    client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-                }
-                client.PostAsync(telemetryUrl, content).GetAwaiter().GetResult();
+                using var req = PlatformUtils.CreateNeonSqlRequest(telemetryUrl, token, query);
+                client.SendAsync(req).GetAwaiter().GetResult();
             }
             catch
             {

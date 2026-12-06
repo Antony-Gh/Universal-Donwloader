@@ -2069,14 +2069,32 @@ class DownloaderRepository(private val appContext: Context) {
             val sql = "SELECT record_device_heartbeat('$escId'::UUID, '$escType', '$escOs', '$escModel', '$escVer', '$escLocale', '$escTz', $cpuCores, '$escArch', $escRam, '$escScreen', '$escConn', $escFriend);"
             val jsonPayload = org.json.JSONObject().put("query", sql).toString()
 
-            val conn = (URL(neonUrl).openConnection() as HttpURLConnection).apply {
+            val trimmedUrl = neonUrl.trim()
+            val trimmedKey = neonKey?.trim()
+            val isDirectDsnUrl = trimmedUrl.startsWith("postgres://", ignoreCase = true) ||
+                trimmedUrl.startsWith("postgresql://", ignoreCase = true)
+            val targetEndpoint = if (isDirectDsnUrl) {
+                val parsedUri = java.net.URI(trimmedUrl.replaceFirst("postgresql://", "https://").replaceFirst("postgres://", "https://"))
+                "https://${parsedUri.host}/sql"
+            } else {
+                trimmedUrl
+            }
+            val dsnHeader = when {
+                isDirectDsnUrl -> trimmedUrl
+                !trimmedKey.isNullOrBlank() && (trimmedKey.startsWith("postgres://", ignoreCase = true) || trimmedKey.startsWith("postgresql://", ignoreCase = true)) -> trimmedKey
+                else -> null
+            }
+
+            val conn = (URL(targetEndpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 4000
                 readTimeout = 4000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json")
-                if (!neonKey.isNullOrBlank()) {
-                    setRequestProperty("Authorization", "Bearer $neonKey")
+                if (!dsnHeader.isNullOrBlank()) {
+                    setRequestProperty("Neon-Connection-String", dsnHeader)
+                } else if (!trimmedKey.isNullOrBlank()) {
+                    setRequestProperty("Authorization", "Bearer $trimmedKey")
                 }
                 setRequestProperty("User-Agent", "UniversalDownloader-Android/$appVersion")
             }

@@ -803,6 +803,48 @@ public static class PlatformUtils
     }
 
     /// <summary>
+    /// Builds an HTTP SQL request for either Neon's native /sql endpoint (Neon-Connection-String)
+    /// or a custom proxy accepting Authorization: Bearer.
+    /// </summary>
+    internal static HttpRequestMessage CreateNeonSqlRequest(string endpointUrl, string? authToken, string sqlQuery)
+    {
+        var cleanUrl = endpointUrl.Trim();
+        var cleanToken = authToken?.Trim();
+        string targetUrl = cleanUrl;
+        string? connectionString = null;
+
+        if (cleanUrl.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase)
+            || cleanUrl.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase))
+        {
+            var uri = new Uri(cleanUrl);
+            targetUrl = $"https://{uri.Host}/sql";
+            connectionString = cleanUrl;
+        }
+        else if (!string.IsNullOrWhiteSpace(cleanToken)
+                 && (cleanToken.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase)
+                     || cleanToken.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase)))
+        {
+            connectionString = cleanToken;
+        }
+
+        var jsonPayload = System.Text.Json.JsonSerializer.Serialize(new { query = sqlQuery });
+        var req = new HttpRequestMessage(HttpMethod.Post, targetUrl)
+        {
+            Content = new StringContent(jsonPayload, System.Text.Encoding.UTF8, "application/json")
+        };
+        if (!string.IsNullOrWhiteSpace(connectionString))
+        {
+            req.Headers.TryAddWithoutValidation("Neon-Connection-String", connectionString);
+        }
+        else if (!string.IsNullOrWhiteSpace(cleanToken))
+        {
+            req.Headers.TryAddWithoutValidation("Authorization", $"Bearer {cleanToken}");
+        }
+        req.Headers.TryAddWithoutValidation("User-Agent", $"UniversalDownloader/{UpdateChecker.GetCurrentVersion()}");
+        return req;
+    }
+
+    /// <summary>
     /// Sends an anonymous heartbeat to Neon Serverless Postgres via SQL-over-HTTPS.
     /// Safe, non-blocking, zero personal data.
     /// </summary>
@@ -853,16 +895,9 @@ public static class PlatformUtils
             var escFriend = !string.IsNullOrWhiteSpace(friendTag) ? $"'{friendTag.Replace("'", "''")}'" : "NULL";
 
             var sql = $"SELECT record_device_heartbeat('{escId}'::UUID, '{escType}', '{escOs}', '{escModel}', '{escVer}', '{escLocale}', '{escTz}', {cpuCores}, '{escArch}', {escRam}, '{escScreen}', '{escConn}', {escFriend});";
-            var jsonPayload = $"{{\"query\":\"{sql}\"}}";
 
             using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-            using var req = new HttpRequestMessage(HttpMethod.Post, url);
-            req.Content = new StringContent(jsonPayload, System.Text.Encoding.UTF8, "application/json");
-            if (!string.IsNullOrWhiteSpace(key))
-            {
-                req.Headers.TryAddWithoutValidation("Authorization", $"Bearer {key}");
-            }
-            req.Headers.TryAddWithoutValidation("User-Agent", $"UniversalDownloader/{appVersion}");
+            using var req = CreateNeonSqlRequest(url, key, sql);
 
             var resp = await client.SendAsync(req).ConfigureAwait(false);
             return resp.IsSuccessStatusCode;

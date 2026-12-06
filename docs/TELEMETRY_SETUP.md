@@ -1,6 +1,7 @@
 # Neon Serverless Postgres Telemetry & Analytics Setup
 
 Universal Media Downloader includes an anonymous device telemetry system that enables the project maintainer to know:
+
 1. **Total Unique Device Installations**
 2. **Device Form Factor Breakdown**: Desktop PC vs. Laptop vs. Android
 3. **Regional Demographics**: System locale/language (e.g. `en_US`, `ar_EG`) and system timezone
@@ -12,10 +13,12 @@ Universal Media Downloader includes an anonymous device telemetry system that en
 ---
 
 ## 🔒 Privacy Guarantee
+
 * **Zero Personally Identifiable Information (PII)**: No IP addresses, usernames, MAC addresses, or machine names are stored.
 * **Zero User Activity Logging**: No downloaded URLs, media titles, search terms, or paths are ever logged or sent.
 * **Anonymous Installation UUID**: Each installation generates a cryptographically random UUIDv4 (`install_id`) stored locally in `~/.universal_downloader/device_id.json`.
 * **Full Opt-Out Support**: Users can opt out anytime via:
+
   ```bash
   python downloader.py --no-telemetry <URL>
   # or environment variable:
@@ -29,26 +32,40 @@ Universal Media Downloader includes an anonymous device telemetry system that en
 ## ⚡ 1-Minute Neon Setup
 
 ### 1. Create a Free Neon Account
+
 1. Visit [neon.tech](https://neon.tech) and create a free serverless PostgreSQL database.
 2. Create a project named `universal-downloader`.
 
-### 2. Run the Schema Script
+### 2. Automated Database Setup (Recommended)
+
+Instead of running SQL manually in the browser, you can provision all tables, functions, and views automatically in one command using your Neon `postgresql://...` connection string:
+
+```bash
+python scripts/setup_neon_db.py --dsn "postgresql://<user>:<password>@<endpoint>.neon.tech/neondb?sslmode=require" --write-env
+```
+
+Or run `python scripts/setup_neon_db.py` with no flags and paste the connection string securely when prompted (even `psql 'postgresql://...'` strings copied from the Neon Connect dialog are accepted).
+
+#### Manual Alternative (Neon SQL Editor)
+
 1. In the Neon Console, open the **SQL Editor**.
 2. Copy and paste the contents of [`scripts/neon_schema.sql`](../scripts/neon_schema.sql).
-3. Click **Run**. This creates:
-   - `device_installs` table
-   - `record_device_heartbeat(...)` stored function
-   - `v_device_stats`, `v_device_breakdown`, and `v_version_breakdown` views.
+3. Click **Run** (do **not** click **Explain / Analyze**, because PostgreSQL `EXPLAIN` rejects `CREATE TABLE` DDL statements).
+
+This creates:
+* `device_installs`, `app_version_policy`, and `app_crash_reports` tables
+* `record_device_heartbeat(...)`, `get_version_policy()`, `record_crash_report(...)`, and `delete_device_telemetry(...)` stored functions
+* `v_device_stats`, `v_device_breakdown`, `v_friend_installs`, `v_geo_demographics`, `v_hardware_specs`, and `v_version_breakdown` views.
 
 ### 3. Configure Client / Ingest Access
-Neon provides an HTTP-based SQL API (`https://<project-endpoint>.neon.tech/sql`).
 
-Set the following environment variables (or save in your `.env` file):
+You can either pass your Neon connection string (`NEON_DATABASE_URL=postgresql://...`, automatically translated to Neon's `https://<endpoint>/sql` API using the `Neon-Connection-String` header) or point `NEON_DATABASE_URL` to a HTTPS proxy (`Authorization: Bearer <token>`):
+
+Set the following environment variables (or save in your untracked `.env` file via `--write-env`):
+
 ```env
-# Your Neon HTTP endpoint or database connection string
-NEON_DATABASE_URL=https://ep-rapid-sound-123456.us-east-2.aws.neon.tech/sql
-# Role token or connection password (write-only ingest role recommended)
-NEON_TELEMETRY_KEY=npg_your_neon_auth_token_here
+# Direct Neon connection string OR custom HTTPS /sql proxy endpoint
+NEON_DATABASE_URL=postgresql://neondb_owner:password@ep-rapid-sound-123456.us-east-2.aws.neon.tech/neondb?sslmode=require
 ```
 
 ---
@@ -66,6 +83,7 @@ python downloader.py --release-stats
 ```
 
 Example CLI Output:
+
 ```text
 ================================================================================
 Universal Media Downloader — Global Telemetry & Distribution Dashboard
