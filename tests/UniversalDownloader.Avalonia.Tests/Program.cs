@@ -109,6 +109,17 @@ internal static class Program
                 AssertTrue(!win.ClipPlayerCard.IsVisible, "Unchecking ClipModeCheck hides ClipPlayerCard");
                 AssertEqual(string.Empty, win.StartTimeBox.Text ?? string.Empty);
                 AssertEqual(string.Empty, win.EndTimeBox.Text ?? string.Empty);
+
+                var infoIcons = win.GetLogicalDescendants()
+                    .OfType<PathIcon>()
+                    .Where(p => p.Classes.Contains("info-icon"))
+                    .ToList();
+                AssertTrue(infoIcons.Count >= 30, $"Expected >= 30 rich (i) info icons across MainWindow, found {infoIcons.Count}");
+                foreach (var icon in infoIcons)
+                {
+                    var tip = ToolTip.GetTip(icon)?.ToString();
+                    AssertTrue(!string.IsNullOrWhiteSpace(tip) && tip!.Length >= 15, "Every info-icon must provide a rich tooltip description");
+                }
             }
             finally
             {

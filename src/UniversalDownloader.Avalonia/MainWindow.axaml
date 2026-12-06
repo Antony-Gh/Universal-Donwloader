@@ -97,12 +97,14 @@
     <Grid Margin="20" RowDefinitions="Auto,Auto,*,Auto">
         <!-- Header -->
         <Grid Grid.Row="0" Margin="0,0,0,12" ColumnDefinitions="Auto,*">
-            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                 <Image Source="/Assets/app-icon.png" Width="36" Height="36"/>
                 <TextBlock x:Name="AppTitleText" Text="Universal Media Downloader" FontSize="20" FontWeight="Bold" Foreground="#F4F4F8" VerticalAlignment="Center"/>
                 <Border Background="#27272A" CornerRadius="6" Padding="8,3" VerticalAlignment="Center">
                     <TextBlock x:Name="AppVersionBadge" Text="v5.3.0" FontSize="11" FontWeight="SemiBold" Foreground="#94A3B8"/>
                 </Border>
+                <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                          ToolTip.Tip="Universal Media Downloader runs locally on your machine using yt-dlp, FFmpeg, aria2c, and Whisper AI — zero cloud tracking, ads, or speed caps. Hover any (i) icon for rich documentation."/>
             </StackPanel>
 
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -153,6 +155,8 @@
                         <TextBlock x:Name="WhatsNewToolbarText" Text="What's New" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
+                <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                          ToolTip.Tip="Top Toolbar Controls:&#x0a;• Theme Selector: Switch visual color themes live.&#x0a;• Quick HUD: Floating compact download popup (Ctrl+Shift+D).&#x0a;• Drop Zone: Floating drag-and-drop URL target.&#x0a;• EN/AR Toggle: Switch English (LTR) &amp; Arabic (RTL).&#x0a;• Update Engine: Update yt-dlp extractors for new site fixes.&#x0a;• Check Updates: Check GitHub Releases for app upgrades.&#x0a;• What's New: Open release notes &amp; feature highlights."/>
             </StackPanel>
         </Grid>
 
@@ -201,32 +205,38 @@
                                     <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
                                               ToolTip.Tip="Enter or paste any media URL, playlist, or public post from 1,000+ supported platforms (YouTube, TikTok, Instagram, Facebook, X/Twitter, SoundCloud, Vimeo, Reddit, Twitch, etc.)."/>
                                 </StackPanel>
-                                <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
+                                <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto">
                                     <TextBox x:Name="UrlTextBox" Grid.Column="0" FlowDirection="LeftToRight" Watermark="Paste video/playlist URL, search query, or magnet link (magnet:?xt=...)..." TextChanged="UrlTextBox_TextChanged"/>
-                                    <Button x:Name="PasteButton" Grid.Column="1" Margin="8,0,0,0" Padding="12,8" Click="PasteButton_Click">
+                                    <Button x:Name="PasteButton" Grid.Column="1" Margin="8,0,0,0" Padding="12,8" Click="PasteButton_Click" ToolTip.Tip="Paste a copied media link, search phrase, or magnet URI directly from your clipboard.">
                                         <StackPanel Orientation="Horizontal" Spacing="6">
                                             <PathIcon Data="{StaticResource PasteIcon}" Width="13" Height="13" Foreground="#94A3B8"/>
                                             <TextBlock x:Name="PasteButtonText" Text="Paste" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </Button>
-                                    <Button x:Name="SearchButton" Grid.Column="2" Margin="8,0,0,0" Padding="12,8" Background="#1E3A8A" Foreground="White" Click="SearchButton_Click" ToolTip.Tip="Search YouTube by text query">
+                                    <Button x:Name="SearchButton" Grid.Column="2" Margin="8,0,0,0" Padding="12,8" Background="#1E3A8A" Foreground="White" Click="SearchButton_Click" ToolTip.Tip="Search YouTube directly by song title, keyword, or creator name without opening a browser.">
                                         <TextBlock x:Name="SearchButtonText" Text="Search" VerticalAlignment="Center"/>
                                     </Button>
-                                    <Button x:Name="SniffButton" Grid.Column="3" Margin="8,0,0,0" Padding="12,8" Background="#0F766E" Foreground="White" Click="SniffButton_Click" ToolTip.Tip="Scan any webpage HTML for embedded video, audio, HLS (.m3u8), and DASH (.mpd) streams">
+                                    <Button x:Name="SniffButton" Grid.Column="3" Margin="8,0,0,0" Padding="12,8" Background="#0F766E" Foreground="White" Click="SniffButton_Click" ToolTip.Tip="Scan any webpage HTML for embedded video, audio, HLS (.m3u8), and DASH (.mpd) streams.">
                                         <TextBlock x:Name="SniffButtonText" Text="Sniff Page" VerticalAlignment="Center"/>
                                     </Button>
-                                    <Button x:Name="InspectButton" Grid.Column="4" Margin="8,0,0,0" Padding="12,8" Background="#374151" Click="InspectButton_Click">
+                                    <Button x:Name="InspectButton" Grid.Column="4" Margin="8,0,0,0" Padding="12,8" Background="#374151" Click="InspectButton_Click" ToolTip.Tip="Inspect every video/audio resolution, codec, bitrate, and profile image rendition on the Streams Explorer tab without downloading.">
                                         <StackPanel Orientation="Horizontal" Spacing="6">
                                             <PathIcon x:Name="InspectIconPath" Data="{StaticResource InspectIcon}" Width="13" Height="13" Foreground="#94A3B8"/>
                                             <PathIcon x:Name="InspectSpinner" Classes="spinner" Data="{StaticResource SpinnerIcon}" Width="13" Height="13" Foreground="#38BDF8" IsVisible="False"/>
                                             <TextBlock x:Name="InspectButtonText" Text="Inspect Streams" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </Button>
+                                    <PathIcon Grid.Column="5" Classes="info-icon" Margin="8,0,0,0" Data="{StaticResource InfoCircleIcon}"
+                                              ToolTip.Tip="URL Input Actions:&#x0a;• Paste: Reads clipboard URL/magnet link.&#x0a;• Search: Finds YouTube videos by keywords.&#x0a;• Sniff Page: Extracts hidden HLS/DASH/MP4 links from any article or blog page.&#x0a;• Inspect Streams: Lists exact formats, FPS, file sizes, and profile photos."/>
                                 </Grid>
                                 <!-- Live Autosuggest Chips -->
                                 <Border x:Name="SuggestionsCard" IsVisible="False" Background="#141824" BorderBrush="#2E3A59" BorderThickness="1" CornerRadius="6" Padding="8,6">
                                     <StackPanel Spacing="6">
-                                        <TextBlock Text="Suggestions" Foreground="#94A3B8" FontSize="11" FontWeight="SemiBold"/>
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <TextBlock Text="Suggestions" Foreground="#94A3B8" FontSize="11" FontWeight="SemiBold"/>
+                                            <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                                                      ToolTip.Tip="Live YouTube search autocomplete suggestions. Click any chip to search immediately."/>
+                                        </StackPanel>
                                         <WrapPanel x:Name="SuggestionsWrapPanel" Orientation="Horizontal"/>
                                     </StackPanel>
                                 </Border>
@@ -234,7 +244,11 @@
                                 <Border x:Name="SearchResultsCard" IsVisible="False" Background="#141824" BorderBrush="#3B82F6" BorderThickness="1" CornerRadius="6" Padding="10">
                                     <StackPanel Spacing="8">
                                         <Grid ColumnDefinitions="*,Auto">
-                                            <TextBlock x:Name="SearchResultsHeader" Grid.Column="0" Text="Search Results" Foreground="#E2E8F0" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center"/>
+                                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                <TextBlock x:Name="SearchResultsHeader" Text="Search Results" Foreground="#E2E8F0" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center"/>
+                                                <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                                                          ToolTip.Tip="Matching YouTube search results. Click Select on any video to load its preview, qualities, and download options."/>
+                                            </StackPanel>
                                             <Button Grid.Column="1" Padding="6,2" Background="Transparent" Foreground="#94A3B8" Click="CloseSearchResults_Click" ToolTip.Tip="Close Search Results">
                                                 <PathIcon Data="{StaticResource CloseIcon}" Width="10" Height="10" Foreground="#94A3B8"/>
                                             </Button>
@@ -380,7 +394,9 @@
 
                                         <!-- Single-video Supported Qualities Pills -->
                                         <WrapPanel x:Name="SingleVideoQualitiesPanel" IsVisible="False" Orientation="Horizontal" Margin="0,2,0,0">
-                                            <TextBlock x:Name="SupportedQualitiesLabel" Text="Qualities:" FontSize="11" Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,8,3"/>
+                                            <TextBlock x:Name="SupportedQualitiesLabel" Text="Qualities:" FontSize="11" Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,4,3"/>
+                                            <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}" Margin="0,0,8,3"
+                                                      ToolTip.Tip="Resolutions and tracks reported as available by the source platform for this media URL."/>
                                             <ItemsControl x:Name="SingleVideoQualitiesItems">
                                                 <ItemsControl.ItemsPanel>
                                                     <ItemsPanelTemplate>
@@ -427,16 +443,18 @@
                                         </StackPanel>
                                     </StackPanel>
 
-                                    <Button x:Name="LoadAllQualitiesButton" Grid.Column="1" IsVisible="False" Margin="0,0,8,0" Padding="10,6" Background="#27272A" Foreground="#38BDF8" FontSize="11" FontWeight="SemiBold" Content="Load All Qualities" VerticalAlignment="Center" Click="LoadAllQualitiesButton_Click"/>
-                                    <Button x:Name="QueueAllPlaylistButton" Grid.Column="2" Padding="12,6" Background="#4F46E5" Foreground="White" FontSize="12" FontWeight="SemiBold" Content="+ Add All to Queue" VerticalAlignment="Center" Click="QueueAllPlaylistButton_Click"/>
+                                    <Button x:Name="LoadAllQualitiesButton" Grid.Column="1" IsVisible="False" Margin="0,0,8,0" Padding="10,6" Background="#27272A" Foreground="#38BDF8" FontSize="11" FontWeight="SemiBold" Content="Load All Qualities" VerticalAlignment="Center" Click="LoadAllQualitiesButton_Click" ToolTip.Tip="Fetch detailed per-video resolution choices for every entry in this playlist."/>
+                                    <Button x:Name="QueueAllPlaylistButton" Grid.Column="2" Padding="12,6" Background="#4F46E5" Foreground="White" FontSize="12" FontWeight="SemiBold" Content="+ Add All to Queue" VerticalAlignment="Center" Click="QueueAllPlaylistButton_Click" ToolTip.Tip="Send every video in this playlist into the batch Download Queue using their selected per-card qualities."/>
                                 </Grid>
 
                                 <!-- Visual Selection & Filter Toolbar -->
-                                <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,2,0,0">
-                                    <CheckBox x:Name="PlaylistSelectAllCheck" Grid.Column="0" Content="Select All" IsChecked="True" FontSize="11" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,10,0" Click="PlaylistSelectAllCheck_Click"/>
+                                <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" Margin="0,2,0,0">
+                                    <CheckBox x:Name="PlaylistSelectAllCheck" Grid.Column="0" Content="Select All" IsChecked="True" FontSize="11" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,10,0" Click="PlaylistSelectAllCheck_Click" ToolTip.Tip="Toggle selection of all visible playlist items."/>
                                     <TextBox x:Name="PlaylistFilterBox" Grid.Column="1" Watermark="Filter videos by title or uploader..." FontSize="12" Margin="0,0,10,0" TextChanged="PlaylistFilterBox_TextChanged"/>
                                     <TextBlock x:Name="PlaylistSelectionSummary" Grid.Column="2" Text="" FontSize="11" Foreground="#6EE7B7" VerticalAlignment="Center" Margin="0,0,10,0" FontWeight="SemiBold"/>
-                                    <Button x:Name="QueueSelectedPlaylistButton" Grid.Column="3" Padding="11,5" Background="#059669" Foreground="White" FontSize="11" FontWeight="Bold" Content="+ Queue Selected" VerticalAlignment="Center" Click="QueueSelectedPlaylistButton_Click"/>
+                                    <Button x:Name="QueueSelectedPlaylistButton" Grid.Column="3" Padding="11,5" Background="#059669" Foreground="White" FontSize="11" FontWeight="Bold" Content="+ Queue Selected" VerticalAlignment="Center" Click="QueueSelectedPlaylistButton_Click" ToolTip.Tip="Add only the checked playlist items into the batch Download Queue."/>
+                                    <PathIcon Grid.Column="4" Classes="info-icon" Margin="8,0,0,0" Data="{StaticResource InfoCircleIcon}" VerticalAlignment="Center"
+                                              ToolTip.Tip="Visual Playlist Picker: Filter tracks by keyword, pick custom per-video qualities on each card, check only the tracks you want, and enqueue them in one click."/>
                                 </Grid>
 
                                 <!-- Scrollable List of Per-Video Cards -->
@@ -528,7 +546,11 @@
                         <!-- Options Card -->
                         <Border x:Name="DownloadOptionsCard" IsVisible="False" Background="#1E1E24" CornerRadius="8" Padding="16">
                             <StackPanel Spacing="12">
-                                <TextBlock x:Name="DownloadOptionsHeader" Text="Download Options" FontWeight="SemiBold" Foreground="#F4F4F8"/>
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <TextBlock x:Name="DownloadOptionsHeader" Text="Download Options" FontWeight="SemiBold" Foreground="#F4F4F8"/>
+                                    <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                                              ToolTip.Tip="Configure output video resolution/codec, fragment concurrency, destination folder, authentication cookies, metadata embedding, and clip slicing before downloading."/>
+                                </StackPanel>
                                 <Grid ColumnDefinitions="1.4*,1.15*,95,1.25*">
                                     <StackPanel Grid.Column="0" Margin="0,0,10,0" Spacing="6">
                                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -581,13 +603,13 @@
                                     </StackPanel>
                                     <Grid ColumnDefinitions="*,Auto,Auto">
                                         <TextBox x:Name="OutputDirBox" Grid.Column="0" FlowDirection="LeftToRight" Watermark="Default directory (or ~/Downloads)"/>
-                                        <Button x:Name="BrowseDirButton" Grid.Column="1" Margin="8,0,0,0" Padding="10,6" Click="BrowseDirButton_Click">
+                                        <Button x:Name="BrowseDirButton" Grid.Column="1" Margin="8,0,0,0" Padding="10,6" Click="BrowseDirButton_Click" ToolTip.Tip="Choose a custom destination folder where downloaded media files will be saved.">
                                             <StackPanel Orientation="Horizontal" Spacing="6">
                                                 <PathIcon Data="{StaticResource FolderBrowseIcon}" Width="13" Height="13" Foreground="#94A3B8"/>
                                                 <TextBlock x:Name="BrowseDirText" Text="Browse..." VerticalAlignment="Center"/>
                                             </StackPanel>
                                         </Button>
-                                        <Button x:Name="OpenDirButton" Grid.Column="2" Margin="8,0,0,0" Padding="10,6" Background="#374151" Click="OpenDirButton_Click">
+                                        <Button x:Name="OpenDirButton" Grid.Column="2" Margin="8,0,0,0" Padding="10,6" Background="#374151" Click="OpenDirButton_Click" ToolTip.Tip="Open your current download folder directly in the system file explorer.">
                                             <StackPanel Orientation="Horizontal" Spacing="6">
                                                 <PathIcon Data="{StaticResource FolderOpenIcon}" Width="13" Height="13" Foreground="#94A3B8"/>
                                                 <TextBlock x:Name="OpenDirText" Text="Open" VerticalAlignment="Center"/>
@@ -628,7 +650,7 @@
                                                     ToolTip.Tip="Sign in directly inside Chrome/Edge using a dedicated app login profile and sync cookies automatically — no manual copying needed!"/>
                                             <Button x:Name="PasteCookiesButton" Grid.Column="2" Margin="6,0,0,0" Padding="10,6" Background="#1E293B" Foreground="#38BDF8" FontWeight="SemiBold" Content="Paste Cookies" Click="PasteCookiesButton_Click"
                                                     ToolTip.Tip="Paste a raw Cookie header from Chrome/Edge DevTools or Netscape cookies.txt text — works even while Chrome is open!"/>
-                                            <Button x:Name="BrowseCookiesButton" Grid.Column="3" Margin="6,0,0,0" Padding="10,6" Content="Browse..." Click="BrowseCookiesButton_Click"/>
+                                            <Button x:Name="BrowseCookiesButton" Grid.Column="3" Margin="6,0,0,0" Padding="10,6" Content="Browse..." Click="BrowseCookiesButton_Click" ToolTip.Tip="Select an exported Netscape-format cookies.txt file from your disk."/>
                                             <Button x:Name="ClearCookiesButton" Grid.Column="4" Margin="6,0,0,0" Padding="8,6" Background="#374151" Click="ClearCookiesButton_Click" ToolTip.Tip="Clear Cookies File">
                                                 <PathIcon Data="{StaticResource CloseIcon}" Width="10" Height="10" Foreground="#EF4444"/>
                                             </Button>
@@ -775,7 +797,11 @@
 
                                         <Grid ColumnDefinitions="*,*,*" Margin="0,4,0,0">
                                             <StackPanel Grid.Column="0" Margin="0,0,10,0" Spacing="5">
-                                                <TextBlock Text="Subfolder Organization" Foreground="#9CA3AF" FontSize="12"/>
+                                                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                                    <TextBlock Text="Subfolder Organization" Foreground="#9CA3AF" FontSize="12"/>
+                                                    <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                                                              ToolTip.Tip="Automatically organize downloads into subfolders by Platform (e.g. YouTube/), Platform / Uploader, Platform / YYYY-MM, or keep Flat."/>
+                                                </StackPanel>
                                                 <ComboBox x:Name="OrganizeComboBox" HorizontalAlignment="Stretch" SelectedIndex="0">
                                                     <ComboBoxItem Content="Platform (Default)"/>
                                                     <ComboBoxItem Content="Platform / Uploader"/>
@@ -785,13 +811,25 @@
                                             </StackPanel>
 
                                             <StackPanel Grid.Column="1" Margin="0,0,10,0" Spacing="5">
-                                                <TextBlock Text="Live Record Cap" Foreground="#9CA3AF" FontSize="12"/>
+                                                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                                    <TextBlock Text="Live Record Cap" Foreground="#9CA3AF" FontSize="12"/>
+                                                    <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                                                              ToolTip.Tip="Optional maximum recording duration for live streams (e.g. 00:10:00, 300, or 5m). Cleanly finalizes the container at the limit."/>
+                                                </StackPanel>
                                                 <TextBox x:Name="RecordDurationBox" FlowDirection="LeftToRight" Watermark="e.g. 00:10:00 or 5m"/>
                                             </StackPanel>
 
                                             <StackPanel Grid.Column="2" Spacing="5" VerticalAlignment="Bottom">
-                                                <CheckBox x:Name="CleanFilenamesCheck" Content="Clean Clickbait Filenames" IsChecked="False"/>
-                                                <CheckBox x:Name="LiveFromStartCheck" Content="Live From Start" IsChecked="False"/>
+                                                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                                    <CheckBox x:Name="CleanFilenamesCheck" Content="Clean Clickbait Filenames" IsChecked="False"/>
+                                                    <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                                                              ToolTip.Tip="Strips distracting tags like [Official Video], (Lyrics), 4K, 1080p, and excessive emojis from saved output filenames."/>
+                                                </StackPanel>
+                                                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                                    <CheckBox x:Name="LiveFromStartCheck" Content="Live From Start" IsChecked="False"/>
+                                                    <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                                                              ToolTip.Tip="When downloading an active live stream, capture from the very beginning of the broadcast instead of joining live (where platform DVR allows)."/>
+                                                </StackPanel>
                                             </StackPanel>
                                         </Grid>
 
@@ -824,19 +862,27 @@
                                             </StackPanel>
 
                                             <StackPanel Grid.Column="2" Spacing="5" VerticalAlignment="Bottom">
-                                                <CheckBox x:Name="Aria2Check" Content="Aria2c Multi-Connection Engine" IsChecked="False"
-                                                          ToolTip.Tip="Use aria2c external downloader with 16 parallel connections per file for multi-gigabit speeds."/>
-                                                <CheckBox x:Name="SpeedScheduleCheck" Content="Peak / Off-Peak Speed Schedule" IsChecked="False"
-                                                          ToolTip.Tip="Restricts download bandwidth to 2 MB/s during peak daytime hours (09:00–18:00) and unthrottles to maximum speed at night."/>
+                                                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                                    <CheckBox x:Name="Aria2Check" Content="Aria2c Multi-Connection Engine" IsChecked="False"/>
+                                                    <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                                                              ToolTip.Tip="Use aria2c external downloader with up to 16 parallel HTTP connections per file for maximum multi-gigabit transfer throughput."/>
+                                                </StackPanel>
+                                                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                                    <CheckBox x:Name="SpeedScheduleCheck" Content="Peak / Off-Peak Speed Schedule" IsChecked="False"/>
+                                                    <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                                                              ToolTip.Tip="Automatically throttles download bandwidth to 2 MB/s during daytime peak hours (09:00–18:00) and unthrottles overnight."/>
+                                                </StackPanel>
                                             </StackPanel>
                                         </Grid>
 
                                         <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">
-                                            <Button x:Name="ConvertLocalMp3Button" Margin="0,0,8,4" Padding="10,6" Background="#374151" Foreground="#F8FAFC" FontSize="12" Content="Convert Local File → MP3" Click="ConvertLocalMp3Button_Click"/>
-                                            <Button x:Name="RemuxLocalMp4Button" Margin="0,0,8,4" Padding="10,6" Background="#374151" Foreground="#F8FAFC" FontSize="12" Content="Remux Local File → MP4" Click="RemuxLocalMp4Button_Click"/>
+                                            <Button x:Name="ConvertLocalMp3Button" Margin="0,0,8,4" Padding="10,6" Background="#374151" Foreground="#F8FAFC" FontSize="12" Content="Convert Local File → MP3" Click="ConvertLocalMp3Button_Click" ToolTip.Tip="Convert any local video or audio file on disk into a high-bitrate MP3 using FFmpeg."/>
+                                            <Button x:Name="RemuxLocalMp4Button" Margin="0,0,8,4" Padding="10,6" Background="#374151" Foreground="#F8FAFC" FontSize="12" Content="Remux Local File → MP4" Click="RemuxLocalMp4Button_Click" ToolTip.Tip="Re-package local MKV/WebM/TS files into universal MP4 containers with zero quality loss."/>
                                             <Button x:Name="SmartRulesButton" Margin="0,0,8,4" Padding="10,6" Background="#312E81" Foreground="#C7D2FE" FontSize="12" FontWeight="SemiBold" Content="Smart Auto-Rules" Click="SmartRulesButton_Click" ToolTip.Tip="Configure automatic download routing rules (platforms, keywords, duration -> format/quality/folder)"/>
                                             <Button x:Name="CloudBackupButton" Margin="0,0,8,4" Padding="10,6" Background="#064E3B" Foreground="#6EE7B7" FontSize="12" FontWeight="SemiBold" Content="Cloud Backup &amp; Sync" Click="CloudBackupButton_Click" ToolTip.Tip="Auto-mirror downloads to OneDrive, Google Drive, Dropbox, NAS/WebDAV/S3, or export/import settings, rules &amp; history."/>
-                                            <Button x:Name="RegisterNativeHostButton" Margin="0,0,0,4" Padding="10,6" Background="#1E293B" Foreground="#93C5FD" FontSize="12" Content="Register Browser Companion" Click="RegisterNativeHostButton_Click"/>
+                                            <Button x:Name="RegisterNativeHostButton" Margin="0,0,6,4" Padding="10,6" Background="#1E293B" Foreground="#93C5FD" FontSize="12" Content="Register Browser Companion" Click="RegisterNativeHostButton_Click" ToolTip.Tip="Register the Windows/OS Native Messaging host so the browser extension can send page URLs and cookies straight to this app."/>
+                                            <PathIcon Classes="info-icon" Margin="2,0,0,4" Data="{StaticResource InfoCircleIcon}" VerticalAlignment="Center"
+                                                      ToolTip.Tip="Quick Utilities:&#x0a;• Convert → MP3 / Remux → MP4: Offline FFmpeg media tools.&#x0a;• Smart Auto-Rules: Automate quality &amp; folder per site/keyword.&#x0a;• Cloud Backup &amp; Sync: Mirror media or export app state.&#x0a;• Register Browser Companion: Connect Chrome/Edge/Firefox extension."/>
                                         </WrapPanel>
                                     </StackPanel>
                                 </Expander>
@@ -844,8 +890,8 @@
                         </Border>
 
                         <!-- Action Bar -->
-                        <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
-                            <Button x:Name="DownloadButton" Grid.Column="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Background="#6366F1" Foreground="White" Padding="14" FontWeight="Bold" Click="DownloadButton_Click">
+                        <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto">
+                            <Button x:Name="DownloadButton" Grid.Column="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Background="#6366F1" Foreground="White" Padding="14" FontWeight="Bold" Click="DownloadButton_Click" ToolTip.Tip="Download the active URL now using your selected Quality, Codec, Metadata, Cookies, and Clip settings.">
                                 <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
                                     <PathIcon Data="{StaticResource DownloadArrowIcon}" Width="16" Height="16" Foreground="White"/>
                                     <TextBlock x:Name="StartDownloadText" Text="Start Download" VerticalAlignment="Center" FontSize="14"/>
@@ -868,15 +914,19 @@
                                 </StackPanel>
                             </Button>
                             <Button x:Name="AddToQueueButton" Grid.Column="3" Margin="10,0,0,0" Background="#374151" Foreground="White" Padding="14" FontWeight="SemiBold" Content="+ Add to Queue" Click="AddToQueueButton_Click" ToolTip.Tip="Add this URL with your current options to the batch Download Queue"/>
-                            <Button x:Name="CancelButton" Grid.Column="4" Content="Cancel" Margin="10,0,0,0" Background="#EF4444" Foreground="White" Padding="14" IsEnabled="False" Click="CancelButton_Click"/>
+                            <Button x:Name="CancelButton" Grid.Column="4" Content="Cancel" Margin="10,0,0,0" Background="#EF4444" Foreground="White" Padding="14" IsEnabled="False" Click="CancelButton_Click" ToolTip.Tip="Abort the currently running download or engine task immediately."/>
+                            <PathIcon Grid.Column="5" Classes="info-icon" Margin="8,0,0,0" Data="{StaticResource InfoCircleIcon}" VerticalAlignment="Center"
+                                      ToolTip.Tip="Download Actions:&#x0a;• Start Download: Begins downloading immediately with your active options.&#x0a;• Profile Pic / Cover Image (shown on social profile URLs): Saves native HD profile avatars or banner photos.&#x0a;• + Add to Queue: Queues this URL into the Queue tab for batch/scheduled downloading.&#x0a;• Cancel: Stops the active transfer."/>
                         </Grid>
 
                         <!-- Real-time Progress Card -->
                         <Border x:Name="ProgressCard" IsVisible="False" Background="#1E1E24" CornerRadius="8" Padding="16">
                             <StackPanel Spacing="8">
-                                <Grid ColumnDefinitions="*,Auto">
+                                <Grid ColumnDefinitions="*,Auto,Auto">
                                     <TextBlock x:Name="StatusLabel" Grid.Column="0" Text="Downloading..." FontWeight="SemiBold" Foreground="#F4F4F8"/>
                                     <TextBlock x:Name="PercentLabel" Grid.Column="1" Text="0.0%" FontWeight="Bold" Foreground="#6366F1"/>
+                                    <PathIcon Grid.Column="2" Classes="info-icon" Margin="8,0,0,0" Data="{StaticResource InfoCircleIcon}"
+                                              ToolTip.Tip="Real-time download progress, bytes transferred, instantaneous speed, ETA remaining, and live throughput sparkline graph."/>
                                 </Grid>
                                 <ProgressBar x:Name="DownloadProgressBar" Height="8" Minimum="0" Maximum="100" Value="0" Foreground="#6366F1"/>
                                 <Grid ColumnDefinitions="*,Auto">
@@ -941,7 +991,7 @@
                             </StackPanel>
                             <Grid ColumnDefinitions="*,Auto">
                                 <TextBox x:Name="QueueBatchUrlsBox" Grid.Column="0" FlowDirection="LeftToRight" AcceptsReturn="True" Height="62" Watermark="Paste multiple URLs here (one per line) to add to the queue..."/>
-                                <Button x:Name="QueueAddBatchButton" Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Stretch" Padding="14,6" Background="#374151" Foreground="White" FontWeight="SemiBold" Content="+ Add URLs" Click="QueueAddBatchButton_Click"/>
+                                <Button x:Name="QueueAddBatchButton" Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Stretch" Padding="14,6" Background="#374151" Foreground="White" FontWeight="SemiBold" Content="+ Add URLs" Click="QueueAddBatchButton_Click" ToolTip.Tip="Add every non-empty URL entered above into the queue list."/>
                             </Grid>
                         </StackPanel>
 
@@ -962,6 +1012,8 @@
 
                                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,16,6">
                                         <TextBlock Text="Speed Limit:" Foreground="#9CA3AF" FontSize="12" VerticalAlignment="Center"/>
+                                        <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                                                  ToolTip.Tip="Cap combined bandwidth per active queue worker so browsing/streaming stays smooth."/>
                                         <ComboBox x:Name="QueueSpeedLimitComboBox" SelectedIndex="0" Height="32">
                                             <ComboBoxItem Content="Unlimited"/>
                                             <ComboBoxItem Content="10 MB/s"/>
@@ -975,20 +1027,28 @@
 
                                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,16,6">
                                         <CheckBox x:Name="QueueScheduleCheck" Content="Schedule:" Foreground="#9CA3AF" FontSize="12" VerticalAlignment="Center"/>
+                                        <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                                                  ToolTip.Tip="Wait until the specified 24-hour clock time (HH:MM) before automatically starting queued downloads."/>
                                         <TextBox x:Name="QueueScheduleTimeBox" Width="72" Height="32" Watermark="02:00" VerticalContentAlignment="Center"
                                                  ToolTip.Tip="24-hour time to automatically begin queue (e.g. 02:00)"/>
                                     </StackPanel>
 
-                                    <CheckBox x:Name="QueueBatterySaverCheck" Margin="0,0,16,6" Content="Pause on battery" Foreground="#9CA3AF" FontSize="12" VerticalAlignment="Center"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,16,6" VerticalAlignment="Center">
+                                        <CheckBox x:Name="QueueBatterySaverCheck" Content="Pause on battery" Foreground="#9CA3AF" FontSize="12" VerticalAlignment="Center"/>
+                                        <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                                                  ToolTip.Tip="Automatically pauses the download queue whenever the laptop runs on battery power and resumes once AC power is restored."/>
+                                    </StackPanel>
                                 </WrapPanel>
 
                                 <!-- Row 1: Queue Status & Actions -->
                                 <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
                                     <TextBlock x:Name="QueueSummaryLabel" Grid.Column="0" Text="0 items in queue" Foreground="#94A3B8" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                        <Button x:Name="StartQueueButton" Padding="14,7" Background="#6366F1" Foreground="White" FontWeight="Bold" Content="Start Queue" Click="StartQueueButton_Click"/>
-                                        <Button x:Name="StopQueueButton" Padding="12,7" Background="#EF4444" Foreground="White" IsEnabled="False" Content="Stop" Click="StopQueueButton_Click"/>
-                                        <Button x:Name="ClearQueueButton" Padding="12,7" Background="#374151" Foreground="White" Content="Clear" Click="ClearQueueButton_Click"/>
+                                        <Button x:Name="StartQueueButton" Padding="14,7" Background="#6366F1" Foreground="White" FontWeight="Bold" Content="Start Queue" Click="StartQueueButton_Click" ToolTip.Tip="Start processing all pending items in the batch queue."/>
+                                        <Button x:Name="StopQueueButton" Padding="12,7" Background="#EF4444" Foreground="White" IsEnabled="False" Content="Stop" Click="StopQueueButton_Click" ToolTip.Tip="Stop running queue workers gracefully."/>
+                                        <Button x:Name="ClearQueueButton" Padding="12,7" Background="#374151" Foreground="White" Content="Clear" Click="ClearQueueButton_Click" ToolTip.Tip="Clear completed, failed, or canceled items from the queue list."/>
+                                        <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}" VerticalAlignment="Center"
+                                                  ToolTip.Tip="Queue Controls:&#x0a;• Use Up/Down arrows on any row to reorder priority.&#x0a;• Use the Refresh button on expired CDN links to re-extract fresh URLs.&#x0a;• Start Queue processes all queued tasks up to the Parallel concurrency limit."/>
                                     </StackPanel>
                                 </Grid>
                             </Grid>
@@ -1198,26 +1258,28 @@
             <TabItem x:Name="HistoryTab" Header="History">
                 <Border Background="#1E1E24" CornerRadius="8" Padding="16" Margin="0,15,0,0">
                     <StackPanel Spacing="12">
-                        <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+                        <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
                             <TextBox x:Name="HistorySearchBox" Grid.Column="0" Watermark="Search history..."/>
-                            <Button x:Name="HistorySearchButton" Grid.Column="1" Margin="8,0,0,0" Padding="10,6" Click="HistorySearchButton_Click">
+                            <Button x:Name="HistorySearchButton" Grid.Column="1" Margin="8,0,0,0" Padding="10,6" Click="HistorySearchButton_Click" ToolTip.Tip="Filter past downloads by video title, creator/uploader, URL, or platform.">
                                 <StackPanel Orientation="Horizontal" Spacing="5">
                                     <PathIcon Data="{StaticResource InspectIcon}" Width="12" Height="12" Foreground="#94A3B8"/>
                                     <TextBlock x:Name="HistorySearchText" Text="Search" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="HistoryRefreshButton" Grid.Column="2" Margin="8,0,0,0" Padding="10,6" Click="HistoryRefreshButton_Click">
+                            <Button x:Name="HistoryRefreshButton" Grid.Column="2" Margin="8,0,0,0" Padding="10,6" Click="HistoryRefreshButton_Click" ToolTip.Tip="Reload download history records from the local SQLite database.">
                                 <StackPanel Orientation="Horizontal" Spacing="5">
                                     <PathIcon Data="{StaticResource RefreshIcon}" Width="12" Height="12" Foreground="#94A3B8"/>
                                     <TextBlock x:Name="HistoryRefreshText" Text="Refresh" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="HistoryClearButton" Grid.Column="3" Margin="8,0,0,0" Padding="10,6" Background="#374151" Click="HistoryClearButton_Click">
+                            <Button x:Name="HistoryClearButton" Grid.Column="3" Margin="8,0,0,0" Padding="10,6" Background="#374151" Click="HistoryClearButton_Click" ToolTip.Tip="Clear recorded entries from History (your downloaded files on disk remain untouched).">
                                 <StackPanel Orientation="Horizontal" Spacing="5">
                                     <PathIcon Data="{StaticResource ClearIcon}" Width="12" Height="12" Foreground="#EF4444"/>
                                     <TextBlock x:Name="HistoryClearText" Text="Clear All" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
+                            <PathIcon Grid.Column="4" Classes="info-icon" Margin="8,0,0,0" Data="{StaticResource InfoCircleIcon}" VerticalAlignment="Center"
+                                      ToolTip.Tip="Download History Actions:&#x0a;• Play/Open: Launch media directly in the built-in Mini Player or Image Viewer.&#x0a;• Folder: Reveal the saved file in Explorer/Finder.&#x0a;• Send (QR): Transfer media to your phone over local Wi-Fi.&#x0a;• Refresh: Re-resolve expired URLs or re-download."/>
                         </Grid>
                         <ProgressBar x:Name="HistoryLoadingBar" IsIndeterminate="True" Height="3" Foreground="#38BDF8" IsVisible="False"/>
                         <ListBox x:Name="HistoryListBox" MaxHeight="450" Background="#18181B" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -1339,10 +1401,16 @@
                                 <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
                                     <!-- Subscription Options -->
                                     <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                        <CheckBox x:Name="SubscriptionAudioCheck" Content="Audio (MP3)" Foreground="#9CA3AF" FontSize="12" VerticalAlignment="Center" Margin="0,0,16,4"/>
+                                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" Margin="0,0,16,4">
+                                            <CheckBox x:Name="SubscriptionAudioCheck" Content="Audio (MP3)" Foreground="#9CA3AF" FontSize="12" VerticalAlignment="Center"/>
+                                            <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                                                      ToolTip.Tip="When enabled, new uploads from this channel/playlist are automatically saved as MP3 audio instead of video."/>
+                                        </StackPanel>
                                         
                                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,16,4">
                                             <TextBlock x:Name="SubscriptionQualityLabel" Text="Quality:" Foreground="#9CA3AF" FontSize="12" VerticalAlignment="Center"/>
+                                            <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                                                      ToolTip.Tip="Target maximum video resolution for synced channel uploads (best, 1080p, 720p, or 480p)."/>
                                             <ComboBox x:Name="SubscriptionQualityCombo" SelectedIndex="0" VerticalAlignment="Center" Height="32">
                                                 <ComboBoxItem Content="best"/>
                                                 <ComboBoxItem Content="1080p"/>
@@ -1364,18 +1432,20 @@
 
                                     <!-- Action Buttons -->
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                        <Button x:Name="SubscriptionAddButton" Padding="14,7" Background="#2563EB" Foreground="White" Click="SubscriptionAddButton_Click">
+                                        <Button x:Name="SubscriptionAddButton" Padding="14,7" Background="#2563EB" Foreground="White" Click="SubscriptionAddButton_Click" ToolTip.Tip="Follow this channel or playlist locally so new uploads can be synced automatically.">
                                             <StackPanel Orientation="Horizontal" Spacing="6">
                                                 <PathIcon Data="{StaticResource DownloadArrowIcon}" Width="12" Height="12" Foreground="White"/>
                                                 <TextBlock x:Name="SubscriptionAddText" Text="Subscribe" VerticalAlignment="Center" FontWeight="SemiBold"/>
                                             </StackPanel>
                                         </Button>
-                                        <Button x:Name="SubscriptionSyncButton" Padding="12,7" Background="#059669" Foreground="White" Click="SubscriptionSyncButton_Click">
+                                        <Button x:Name="SubscriptionSyncButton" Padding="12,7" Background="#059669" Foreground="White" Click="SubscriptionSyncButton_Click" ToolTip.Tip="Check all followed channels and playlists now and download any newly published videos (duplicates are skipped via archive).">
                                             <StackPanel Orientation="Horizontal" Spacing="6">
                                                 <PathIcon Data="{StaticResource RefreshIcon}" Width="12" Height="12" Foreground="White"/>
                                                 <TextBlock x:Name="SubscriptionSyncText" Text="Sync All" VerticalAlignment="Center" FontWeight="SemiBold"/>
                                             </StackPanel>
                                         </Button>
+                                        <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}" VerticalAlignment="Center"
+                                                  ToolTip.Tip="Local Channel &amp; Playlist Subscriptions: Track creators privately on your machine and sync latest uploads on demand with archive deduplication."/>
                                     </StackPanel>
                                 </Grid>
                             </Grid>
@@ -1424,7 +1494,11 @@
                             <StackPanel Spacing="12">
                                 <Grid ColumnDefinitions="*,Auto">
                                     <StackPanel Grid.Column="0" Spacing="2">
-                                        <TextBlock x:Name="AiWhisperHeader" Text="Whisper AI Auto-Subtitles &amp; Transcripts" FontSize="15" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <TextBlock x:Name="AiWhisperHeader" Text="Whisper AI Auto-Subtitles &amp; Transcripts" FontSize="15" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                            <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                                                      ToolTip.Tip="Runs OpenAI Whisper speech recognition 100% offline on your device to produce timed SRT/VTT captions, plain text transcripts, and key summary highlights."/>
+                                        </StackPanel>
                                         <TextBlock x:Name="AiWhisperSubtitle" Text="Generate accurate offline SRT/VTT subtitles, plain transcripts, and extractive summaries from any local video or audio file." FontSize="12" Foreground="#94A3B8" TextWrapping="Wrap"/>
                                     </StackPanel>
                                     <Border Grid.Column="1" Background="#312E81" CornerRadius="6" Padding="8,4" VerticalAlignment="Top">
@@ -1434,12 +1508,16 @@
 
                                 <Grid ColumnDefinitions="*,Auto">
                                     <TextBox x:Name="AiWhisperFileBox" Grid.Column="0" FlowDirection="LeftToRight" Watermark="Select a local video or audio file (.mp4, .mkv, .mp3, .wav)..."/>
-                                    <Button x:Name="AiWhisperBrowseButton" Grid.Column="1" Margin="8,0,0,0" Padding="14,8" Background="#374151" Foreground="White" FontSize="12" FontWeight="SemiBold" Content="Browse..." Click="AiWhisperBrowseButton_Click"/>
+                                    <Button x:Name="AiWhisperBrowseButton" Grid.Column="1" Margin="8,0,0,0" Padding="14,8" Background="#374151" Foreground="White" FontSize="12" FontWeight="SemiBold" Content="Browse..." Click="AiWhisperBrowseButton_Click" ToolTip.Tip="Pick a local video or audio file to transcribe offline."/>
                                 </Grid>
 
                                 <Grid ColumnDefinitions="*,12,*,12,*">
                                     <StackPanel Grid.Column="0" Spacing="4">
-                                        <TextBlock Text="Whisper Model" FontSize="11" Foreground="#9CA3AF"/>
+                                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                            <TextBlock Text="Whisper Model" FontSize="11" Foreground="#9CA3AF"/>
+                                            <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                                                      ToolTip.Tip="Model size trade-off: tiny/base run fastest on CPU; small/medium/large yield higher accuracy for accented speech or noisy audio."/>
+                                        </StackPanel>
                                         <ComboBox x:Name="AiWhisperModelCombo" SelectedIndex="1" HorizontalAlignment="Stretch">
                                             <ComboBoxItem Content="tiny (Fastest)"/>
                                             <ComboBoxItem Content="base (Balanced)"/>
@@ -1449,15 +1527,21 @@
                                         </ComboBox>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Spacing="4">
-                                        <TextBlock Text="Language (or auto)" FontSize="11" Foreground="#9CA3AF"/>
+                                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                            <TextBlock Text="Language (or auto)" FontSize="11" Foreground="#9CA3AF"/>
+                                            <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                                                      ToolTip.Tip="ISO language code (en, ar, fr, es, ja...) or 'auto' to auto-detect the spoken language."/>
+                                        </StackPanel>
                                         <TextBox x:Name="AiWhisperLangBox" FlowDirection="LeftToRight" Text="auto" Watermark="auto, en, ar, es..."/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="4" Spacing="4" VerticalAlignment="Bottom">
                                         <WrapPanel Orientation="Horizontal">
-                                            <CheckBox x:Name="AiWhisperSrtCheck" Content="SRT" IsChecked="True" Margin="0,0,10,0"/>
-                                            <CheckBox x:Name="AiWhisperVttCheck" Content="VTT" IsChecked="True" Margin="0,0,10,0"/>
-                                            <CheckBox x:Name="AiWhisperTxtCheck" Content="TXT" IsChecked="True" Margin="0,0,10,0"/>
-                                            <CheckBox x:Name="AiWhisperSummaryCheck" Content="Summary" IsChecked="True"/>
+                                            <CheckBox x:Name="AiWhisperSrtCheck" Content="SRT" IsChecked="True" Margin="0,0,10,0" ToolTip.Tip="Standard SubRip subtitle format for VLC and editors."/>
+                                            <CheckBox x:Name="AiWhisperVttCheck" Content="VTT" IsChecked="True" Margin="0,0,10,0" ToolTip.Tip="WebVTT subtitle format for HTML5 web players."/>
+                                            <CheckBox x:Name="AiWhisperTxtCheck" Content="TXT" IsChecked="True" Margin="0,0,10,0" ToolTip.Tip="Clean plain-text transcript without timestamps."/>
+                                            <CheckBox x:Name="AiWhisperSummaryCheck" Content="Summary" IsChecked="True" Margin="0,0,6,0" ToolTip.Tip="Generates an automatic extractive bullet summary."/>
+                                            <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}" VerticalAlignment="Center"
+                                                      ToolTip.Tip="Select which output files (.srt, .vtt, .txt, and summary) are generated next to your source file."/>
                                         </WrapPanel>
                                     </StackPanel>
                                 </Grid>
@@ -1477,7 +1561,11 @@
                             <StackPanel Spacing="12">
                                 <Grid ColumnDefinitions="*,Auto">
                                     <StackPanel Grid.Column="0" Spacing="2">
-                                        <TextBlock x:Name="AiStemsHeader" Text="AI Vocal &amp; Instrumental Stem Separator (Karaoke Studio)" FontSize="15" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <TextBlock x:Name="AiStemsHeader" Text="AI Vocal &amp; Instrumental Stem Separator (Karaoke Studio)" FontSize="15" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                            <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                                                      ToolTip.Tip="Splits songs or video audio into isolated Vocals and Karaoke Instrumental tracks locally using Demucs AI (or instant FFmpeg phase cancellation when Demucs isn't installed)."/>
+                                        </StackPanel>
                                         <TextBlock x:Name="AiStemsSubtitle" Text="Isolate clean vocals or create karaoke instrumental tracks using Demucs AI (with automatic zero-dependency FFmpeg fallback)." FontSize="12" Foreground="#94A3B8" TextWrapping="Wrap"/>
                                     </StackPanel>
                                     <Border Grid.Column="1" Background="#064E3B" CornerRadius="6" Padding="8,4" VerticalAlignment="Top">
@@ -1487,11 +1575,15 @@
 
                                 <Grid ColumnDefinitions="*,Auto">
                                     <TextBox x:Name="AiStemsFileBox" Grid.Column="0" FlowDirection="LeftToRight" Watermark="Select an audio or video file (.mp3, .wav, .flac, .mp4)..."/>
-                                    <Button x:Name="AiStemsBrowseButton" Grid.Column="1" Margin="8,0,0,0" Padding="14,8" Background="#374151" Foreground="White" FontSize="12" FontWeight="SemiBold" Content="Browse..." Click="AiStemsBrowseButton_Click"/>
+                                    <Button x:Name="AiStemsBrowseButton" Grid.Column="1" Margin="8,0,0,0" Padding="14,8" Background="#374151" Foreground="White" FontSize="12" FontWeight="SemiBold" Content="Browse..." Click="AiStemsBrowseButton_Click" ToolTip.Tip="Select a local song or video file to split into vocal and instrumental tracks."/>
                                 </Grid>
 
                                 <StackPanel Spacing="4" MaxWidth="360" HorizontalAlignment="Left">
-                                    <TextBlock Text="Separation Mode" FontSize="11" Foreground="#9CA3AF"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                        <TextBlock Text="Separation Mode" FontSize="11" Foreground="#9CA3AF"/>
+                                        <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                                                  ToolTip.Tip="Choose whether to export both Vocals + Instrumental, Karaoke Instrumental only, or Isolated Acapella Vocals only."/>
+                                    </StackPanel>
                                     <ComboBox x:Name="AiStemsModeCombo" SelectedIndex="0" HorizontalAlignment="Stretch">
                                         <ComboBoxItem Content="Both (Vocals + Instrumental)"/>
                                         <ComboBoxItem Content="Instrumental / Karaoke Only"/>
@@ -1514,7 +1606,11 @@
                             <StackPanel Spacing="12">
                                 <Grid ColumnDefinitions="*,Auto">
                                     <StackPanel Grid.Column="0" Spacing="2">
-                                        <TextBlock x:Name="ShrinkStudioHeader" Text="Media Shrink Studio (Discord &amp; WhatsApp Presets)" FontSize="15" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <TextBlock x:Name="ShrinkStudioHeader" Text="Media Shrink Studio (Discord &amp; WhatsApp Presets)" FontSize="15" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                            <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                                                      ToolTip.Tip="Computes exact FFmpeg target bitrates and optional resolution scaling from the video duration so the compressed file strictly fits under platform upload limits."/>
+                                        </StackPanel>
                                         <TextBlock x:Name="ShrinkStudioSubtitle" Text="Automatically compute optimal video/audio bitrates and downscale to fit strictly under Discord (10 MB / 25 MB), WhatsApp (16 MB), Email (20 MB), or a custom target size." FontSize="12" Foreground="#94A3B8" TextWrapping="Wrap"/>
                                     </StackPanel>
                                     <Border Grid.Column="1" Background="#7C2D12" CornerRadius="6" Padding="8,4" VerticalAlignment="Top">
@@ -1524,12 +1620,16 @@
 
                                 <Grid ColumnDefinitions="*,Auto">
                                     <TextBox x:Name="ShrinkFileBox" Grid.Column="0" FlowDirection="LeftToRight" Watermark="Select a local video file to compress (.mp4, .mkv, .mov, .webm)..."/>
-                                    <Button x:Name="ShrinkBrowseButton" Grid.Column="1" Margin="8,0,0,0" Padding="14,8" Background="#374151" Foreground="White" FontSize="12" FontWeight="SemiBold" Content="Browse..." Click="ShrinkBrowseButton_Click"/>
+                                    <Button x:Name="ShrinkBrowseButton" Grid.Column="1" Margin="8,0,0,0" Padding="14,8" Background="#374151" Foreground="White" FontSize="12" FontWeight="SemiBold" Content="Browse..." Click="ShrinkBrowseButton_Click" ToolTip.Tip="Select a local video file to shrink to a target file size."/>
                                 </Grid>
 
                                 <Grid ColumnDefinitions="*,12,180">
                                     <StackPanel Grid.Column="0" Spacing="4">
-                                        <TextBlock Text="Target Size Preset" FontSize="11" Foreground="#9CA3AF"/>
+                                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                            <TextBlock Text="Target Size Preset" FontSize="11" Foreground="#9CA3AF"/>
+                                            <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                                                      ToolTip.Tip="One-click file size limits matching Discord Free (10 MB), WhatsApp (16 MB), Email (20 MB), Discord Nitro (25 MB), or any custom MB value."/>
+                                        </StackPanel>
                                         <ComboBox x:Name="ShrinkPresetCombo" SelectedIndex="0" HorizontalAlignment="Stretch">
                                             <ComboBoxItem Content="Discord Free (&lt; 10 MB)"/>
                                             <ComboBoxItem Content="WhatsApp (&lt; 16 MB)"/>
@@ -1539,7 +1639,11 @@
                                         </ComboBox>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Spacing="4">
-                                        <TextBlock Text="Custom MB (optional)" FontSize="11" Foreground="#9CA3AF"/>
+                                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                            <TextBlock Text="Custom MB (optional)" FontSize="11" Foreground="#9CA3AF"/>
+                                            <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                                                      ToolTip.Tip="Specify an exact target maximum file size in megabytes when using 'Custom Target Size (MB)'."/>
+                                        </StackPanel>
                                         <TextBox x:Name="ShrinkCustomMbBox" FlowDirection="LeftToRight" Watermark="e.g. 12"/>
                                     </StackPanel>
                                 </Grid>
@@ -1559,7 +1663,11 @@
                             <StackPanel Spacing="12">
                                 <Grid ColumnDefinitions="*,Auto">
                                     <StackPanel Grid.Column="0" Spacing="2">
-                                        <TextBlock x:Name="TrimStudioHeader" Text="Lossless Clip Trimmer Studio" FontSize="15" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <TextBlock x:Name="TrimStudioHeader" Text="Lossless Clip Trimmer Studio" FontSize="15" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                            <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                                                      ToolTip.Tip="Cut highlights from already-downloaded files on disk using FFmpeg. Lossless Stream Copy completes almost instantaneously without re-encoding."/>
+                                        </StackPanel>
                                         <TextBlock x:Name="TrimStudioSubtitle" Text="Cut exact video or audio highlights with instant lossless stream copy (zero quality loss) or frame-accurate re-encoding." FontSize="12" Foreground="#94A3B8" TextWrapping="Wrap"/>
                                     </StackPanel>
                                     <Border Grid.Column="1" Background="#1E3A8A" CornerRadius="6" Padding="8,4" VerticalAlignment="Top">
@@ -1569,19 +1677,31 @@
 
                                 <Grid ColumnDefinitions="*,Auto">
                                     <TextBox x:Name="TrimFileBox" Grid.Column="0" FlowDirection="LeftToRight" Watermark="Select a local video or audio file to trim..."/>
-                                    <Button x:Name="TrimBrowseButton" Grid.Column="1" Margin="8,0,0,0" Padding="14,8" Background="#374151" Foreground="White" FontSize="12" FontWeight="SemiBold" Content="Browse..." Click="TrimBrowseButton_Click"/>
+                                    <Button x:Name="TrimBrowseButton" Grid.Column="1" Margin="8,0,0,0" Padding="14,8" Background="#374151" Foreground="White" FontSize="12" FontWeight="SemiBold" Content="Browse..." Click="TrimBrowseButton_Click" ToolTip.Tip="Browse for a local video or audio file on disk to cut."/>
                                 </Grid>
 
                                 <Grid ColumnDefinitions="*,12,*,12,Auto">
                                     <StackPanel Grid.Column="0" Spacing="4">
-                                        <TextBlock Text="Start Time (HH:MM:SS or sec)" FontSize="11" Foreground="#9CA3AF"/>
+                                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                            <TextBlock Text="Start Time (HH:MM:SS or sec)" FontSize="11" Foreground="#9CA3AF"/>
+                                            <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                                                      ToolTip.Tip="Starting timestamp inside the local file (e.g. 00:00:15, 1:20, or 80)."/>
+                                        </StackPanel>
                                         <TextBox x:Name="TrimStartBox" FlowDirection="LeftToRight" Text="00:00:00" Watermark="00:00:15"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Spacing="4">
-                                        <TextBlock Text="End Time (optional)" FontSize="11" Foreground="#9CA3AF"/>
+                                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                            <TextBlock Text="End Time (optional)" FontSize="11" Foreground="#9CA3AF"/>
+                                            <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                                                      ToolTip.Tip="Ending timestamp inside the local file (leave blank to trim from Start Time through the end)."/>
+                                        </StackPanel>
                                         <TextBox x:Name="TrimEndBox" FlowDirection="LeftToRight" Watermark="00:01:30"/>
                                     </StackPanel>
-                                    <CheckBox x:Name="TrimLosslessCheck" Grid.Column="4" Content="Lossless Stream Copy (Instant)" IsChecked="True" VerticalAlignment="Bottom" Margin="0,0,0,6"/>
+                                    <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="5" VerticalAlignment="Bottom" Margin="0,0,0,6">
+                                        <CheckBox x:Name="TrimLosslessCheck" Content="Lossless Stream Copy (Instant)" IsChecked="True"/>
+                                        <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                                                  ToolTip.Tip="Copies raw audio/video packets (-c copy) instantaneously without re-encoding. Uncheck only if you need frame-exact cuts between keyframes."/>
+                                    </StackPanel>
                                 </Grid>
 
                                 <ProgressBar x:Name="TrimProgress" IsIndeterminate="True" Height="4" Foreground="#3B82F6" IsVisible="False"/>
@@ -1608,27 +1728,31 @@
                                 <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
                                           ToolTip.Tip="Full console log output with real-time text filtering, search, export to file, and pop-out multi-window support."/>
                             </StackPanel>
-                            <CheckBox x:Name="AutoScrollCheck" Grid.Column="1" Content="Auto-Scroll" IsChecked="True" Margin="14,0,0,0" Foreground="#9CA3AF" FontSize="12" VerticalAlignment="Center"/>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" Margin="14,0,0,0" VerticalAlignment="Center">
+                                <CheckBox x:Name="AutoScrollCheck" Content="Auto-Scroll" IsChecked="True" Foreground="#9CA3AF" FontSize="12"/>
+                                <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                                          ToolTip.Tip="Automatically scroll to the newest engine log line as output arrives."/>
+                            </StackPanel>
                             <TextBox x:Name="LogsFilterBox" Grid.Column="2" Watermark="Search / filter logs..." Margin="14,0,10,0" TextChanged="LogsFilterBox_TextChanged"/>
-                            <Button x:Name="SaveAllLogsButton" Grid.Column="3" Margin="0,0,8,0" Padding="10,6" Background="#374151" Foreground="White" Click="SaveAllLogsButton_Click">
+                            <Button x:Name="SaveAllLogsButton" Grid.Column="3" Margin="0,0,8,0" Padding="10,6" Background="#374151" Foreground="White" Click="SaveAllLogsButton_Click" ToolTip.Tip="Export all collected console logs to a .txt file on disk for bug reports.">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <PathIcon Data="{StaticResource SaveIcon}" Width="13" Height="13" Foreground="#94A3B8"/>
                                     <TextBlock x:Name="SaveAllLogsText" Text="Save Logs" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="CopyAllLogsButton" Grid.Column="4" Margin="0,0,8,0" Padding="10,6" Background="#374151" Foreground="White" Click="CopyAllLogsButton_Click">
+                            <Button x:Name="CopyAllLogsButton" Grid.Column="4" Margin="0,0,8,0" Padding="10,6" Background="#374151" Foreground="White" Click="CopyAllLogsButton_Click" ToolTip.Tip="Copy the currently filtered log output to your clipboard.">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <PathIcon Data="{StaticResource CopyIcon}" Width="13" Height="13" Foreground="#94A3B8"/>
                                     <TextBlock x:Name="CopyAllLogsText" Text="Copy All" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="ClearLogsButton" Grid.Column="5" Margin="0,0,8,0" Padding="10,6" Background="#374151" Foreground="White" Click="ClearLogsButton_Click">
+                            <Button x:Name="ClearLogsButton" Grid.Column="5" Margin="0,0,8,0" Padding="10,6" Background="#374151" Foreground="White" Click="ClearLogsButton_Click" ToolTip.Tip="Clear log lines displayed in this console view.">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <PathIcon Data="{StaticResource ClearIcon}" Width="13" Height="13" Foreground="#94A3B8"/>
                                     <TextBlock Text="Clear" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="PopOutLogsButton" Grid.Column="6" Padding="10,6" Background="#4F46E5" Foreground="White" FontWeight="SemiBold" Click="PopOutLogsButton_Click">
+                            <Button x:Name="PopOutLogsButton" Grid.Column="6" Padding="10,6" Background="#4F46E5" Foreground="White" FontWeight="SemiBold" Click="PopOutLogsButton_Click" ToolTip.Tip="Detach Console Logs into a dedicated resizable window you can keep alongside downloads.">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <PathIcon Data="{StaticResource PopOutIcon}" Width="13" Height="13" Foreground="White"/>
                                     <TextBlock Text="Pop Out" VerticalAlignment="Center"/>
@@ -1700,21 +1824,27 @@
                                         <PathIcon Data="{StaticResource SettingsIcon}" Width="15" Height="15" Foreground="#F3F4F6" VerticalAlignment="Center"/>
                                         <TextBlock x:Name="TelemetryControlsHeader" Text="Telemetry &amp; Diagnostics Controls" FontWeight="Bold" Foreground="#F3F4F6" FontSize="14" VerticalAlignment="Center"/>
                                     </StackPanel>
-                                    <CheckBox x:Name="OptOutTelemetryCheckBox" Content="Disable anonymous heartbeats and crash reporting (--no-telemetry)" Foreground="#E5E7EB"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <CheckBox x:Name="OptOutTelemetryCheckBox" Content="Disable anonymous heartbeats and crash reporting (--no-telemetry)" Foreground="#E5E7EB"/>
+                                        <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                                                  ToolTip.Tip="Stops all anonymous startup heartbeats and crash diagnostic reports immediately. Only version update checks run when manually requested."/>
+                                    </StackPanel>
 
                                     <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,8,0,0">
-                                        <Button x:Name="ResetInstallIdButton" Background="#374151" Foreground="#F9FAFB" Padding="12,6">
+                                        <Button x:Name="ResetInstallIdButton" Background="#374151" Foreground="#F9FAFB" Padding="12,6" ToolTip.Tip="Generate a brand-new random anonymous UUIDv4 locally on this device so future heartbeats cannot be correlated with earlier telemetry.">
                                             <StackPanel Orientation="Horizontal" Spacing="6">
                                                 <PathIcon Data="{StaticResource RefreshIcon}" Width="12" Height="12" Foreground="#F9FAFB"/>
                                                 <TextBlock x:Name="ResetInstallIdText" Text="Reset Anonymous Device ID" VerticalAlignment="Center"/>
                                             </StackPanel>
                                         </Button>
-                                        <Button x:Name="GdprWipeButton" Background="#7F1D1D" Foreground="#FEE2E2" Padding="12,6">
+                                        <Button x:Name="GdprWipeButton" Background="#7F1D1D" Foreground="#FEE2E2" Padding="12,6" ToolTip.Tip="Send a remote deletion request to permanently erase telemetry rows linked to this anonymous install UUID from our database.">
                                             <StackPanel Orientation="Horizontal" Spacing="6">
                                                 <PathIcon Data="{StaticResource TrashIcon}" Width="12" Height="12" Foreground="#FEE2E2"/>
                                                 <TextBlock x:Name="GdprWipeText" Text="GDPR Remote Data Wipe" VerticalAlignment="Center"/>
                                             </StackPanel>
                                         </Button>
+                                        <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}" VerticalAlignment="Center"
+                                                  ToolTip.Tip="Zero Personal Data Policy: Telemetry never includes your IP address, URLs, downloaded filenames, cookies, or account details."/>
                                     </StackPanel>
 
                                     <TextBlock x:Name="PrivacyStatusLabel" Text="Status: Telemetry is active with anonymous UUIDv4" Foreground="#9CA3AF" FontSize="12" Margin="0,4,0,0"/>

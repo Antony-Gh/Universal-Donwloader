@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -30,36 +31,23 @@ import com.universaldownloader.app.ui.theme.TextPrimary
 import com.universaldownloader.app.ui.theme.TextSecondary
 
 @Composable
-fun InfoLabel(
+fun InfoIconButton(
     title: String,
     explanation: String,
     modifier: Modifier = Modifier,
-    fontSize: TextUnit = 13.sp,
-    fontWeight: FontWeight = FontWeight.Medium,
-    color: Color = TextSecondary,
+    iconSize: Dp = 16.dp,
+    tint: Color = TextMuted,
 ) {
     var showDialog by remember { mutableStateOf(false) }
 
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text(
-            text = title,
-            color = color,
-            fontSize = fontSize,
-            fontWeight = fontWeight,
-        )
-        Icon(
-            imageVector = Icons.Outlined.Info,
-            contentDescription = "Info about $title",
-            tint = TextMuted,
-            modifier = Modifier
-                .size(16.dp)
-                .clickable { showDialog = true },
-        )
-    }
+    Icon(
+        imageVector = Icons.Outlined.Info,
+        contentDescription = "Info about $title",
+        tint = tint,
+        modifier = modifier
+            .size(iconSize)
+            .clickable { showDialog = true },
+    )
 
     if (showDialog) {
         AlertDialog(
@@ -99,5 +87,29 @@ fun InfoLabel(
                 }
             },
         )
+    }
+}
+
+@Composable
+fun InfoLabel(
+    title: String,
+    explanation: String,
+    modifier: Modifier = Modifier,
+    fontSize: TextUnit = 13.sp,
+    fontWeight: FontWeight = FontWeight.Medium,
+    color: Color = TextSecondary,
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = title,
+            color = color,
+            fontSize = fontSize,
+            fontWeight = fontWeight,
+        )
+        InfoIconButton(title = title, explanation = explanation)
     }
 }

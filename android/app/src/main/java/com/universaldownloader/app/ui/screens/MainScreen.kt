@@ -134,6 +134,7 @@ import com.universaldownloader.app.model.OrganizeMode
 import com.universaldownloader.app.model.QualityOption
 import com.universaldownloader.app.model.QueueItemStatus
 import com.universaldownloader.app.model.StreamFormat
+import com.universaldownloader.app.ui.components.InfoIconButton
 import com.universaldownloader.app.ui.components.InfoLabel
 import com.universaldownloader.app.ui.components.QrScannerDialog
 import com.universaldownloader.app.ui.components.WebViewCookieLoginDialog
@@ -1712,6 +1713,10 @@ private fun DownloadTab(
                             )
                         }
                     }
+                    InfoIconButton(
+                        title = "Paste, Search & Inspect",
+                        explanation = "• Paste: Loads a copied URL or magnet link from your clipboard.\n• Search YouTube (for text): Searches YouTube directly inside the app.\n• Inspect Streams (for URLs): Reveals every video resolution, audio stream, codec, and profile image without downloading.",
+                    )
                 }
 
                 // Live Autosuggest Chips for text search queries
@@ -1814,19 +1819,29 @@ private fun DownloadTab(
 
                 // Sniff Page Media Button & Discovered Streams Card
                 if (isValidUrl) {
-                    OutlinedButton(
-                        onClick = { viewModel.sniffPage() },
-                        enabled = !state.isSniffingPage && !state.isDownloading,
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        border = BorderStroke(1.dp, Color(0xFF0F766E)),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        if (state.isSniffingPage) {
-                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = AccentSky)
-                            Spacer(Modifier.width(6.dp))
-                            Text(strings.sniffingPageMedia, color = TextPrimary, fontSize = 12.sp)
-                        } else {
-                            Text(strings.sniffEmbeddedMedia, color = AccentSky, fontSize = 12.sp)
+                        OutlinedButton(
+                            onClick = { viewModel.sniffPage() },
+                            enabled = !state.isSniffingPage && !state.isDownloading,
+                            modifier = Modifier.weight(1f),
+                            border = BorderStroke(1.dp, Color(0xFF0F766E)),
+                        ) {
+                            if (state.isSniffingPage) {
+                                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = AccentSky)
+                                Spacer(Modifier.width(6.dp))
+                                Text(strings.sniffingPageMedia, color = TextPrimary, fontSize = 12.sp)
+                            } else {
+                                Text(strings.sniffEmbeddedMedia, color = AccentSky, fontSize = 12.sp)
+                            }
                         }
+                        InfoIconButton(
+                            title = "Sniff Embedded Media",
+                            explanation = "Scans any webpage's HTML source for embedded MP4/WebM files, HLS (.m3u8), and DASH (.mpd) streams that may not have a standard player button.",
+                        )
                     }
                 }
 
@@ -2951,6 +2966,7 @@ private fun DownloadTab(
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             OutlinedButton(
@@ -2977,11 +2993,16 @@ private fun DownloadTab(
                     fontSize = 12.sp,
                 )
             }
+            InfoIconButton(
+                title = "Local Media Converters",
+                explanation = "• Local Video → MP3: Extract high-quality 320kbps MP3 audio from any video already stored on your device.\n• Remux Local → MP4: Convert MKV/WebM files to universal MP4 containers with zero quality loss.",
+            )
         }
 
         // 4. Action Buttons (Download / Queue / Cancel)
         Row(
             modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Button(
@@ -3039,6 +3060,11 @@ private fun DownloadTab(
                     Text(strings.stop, fontWeight = FontWeight.Bold, color = Color.White)
                 }
             }
+
+            InfoIconButton(
+                title = "Download Actions",
+                explanation = "• Download: Starts fetching immediately using your active quality, codec, subtitles, and clip settings.\n• Profile Pic / Cover Image (shown on social profile URLs): Downloads native HD profile photos.\n• + Add to Queue: Queues the URL for batch background downloading.\n• Stop: Aborts the active transfer.",
+            )
         }
 
         // Quick Cover Image Action Row (only visible when URL is a social media profile/page; primary button handles Profile Pic)
