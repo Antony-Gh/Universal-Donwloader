@@ -178,3 +178,131 @@ def test_collect_render_and_export_analytics(tmp_path: Path):
         rows = list(csv.DictReader(handle))
     assert len(rows) == 1
     assert rows[0]["device_model"] == "Samsung SM-S928B"
+
+
+def test_analytics_dashboard_ui_renders_and_filters():
+    import tkinter as tk
+    import pytest
+    from scripts.view_analytics import AnalyticsDashboardApp
+
+    try:
+        root = tk.Tk()
+        root.withdraw()
+    except tk.TclError as exc:
+        pytest.skip(f"Headless display unavailable for Tkinter UI test: {exc}")
+
+    sample_data = {
+        "github": {
+            "success": True,
+            "total_downloads": 400,
+            "windows_downloads": 180,
+            "android_downloads": 120,
+            "other_downloads": 100,
+            "releases": [{"tag": "v5.3.0", "published_at": "2026-12-06T00:00:00Z", "downloads": 25, "asset_count": 9}],
+        },
+        "summary": {
+            "total_unique_devices": "2",
+            "github_actions_devices": "1",
+            "active_last_24_hours": "2",
+            "active_last_7_days": "2",
+            "active_last_30_days": "2",
+            "total_heartbeats": "15",
+            "total_downloads_ok": "10",
+            "total_downloads_failed": "1",
+            "total_crashes": "1",
+            "crashes_last_7_days": "1",
+            "avg_ram_gb": "24.0",
+            "avg_cpu_cores": "8.0",
+        },
+        "version_policy": {
+            "latest_version": "5.3.0",
+            "min_supported_version": "5.2.0",
+            "enforcement_mode": "block",
+            "blocked_versions": [],
+            "download_url": "https://github.com/Antony-Gh/Universal-Donwloader/releases/latest",
+            "updated_at": "2026-12-06T02:00:00+00:00",
+        },
+        "version_breakdown": [{"app_version": "5.3.0", "install_count": "2", "percentage": "100.0"}],
+        "platform_breakdown": [{"device_type": "Laptop", "os_name": "Windows 11", "install_count": "1", "percentage": "50.0", "active_30d": "1"}],
+        "geo_countries": [{"country_code": "EG", "country_region": "Cairo", "device_count": "1", "percentage": "50.0", "active_30d": "1"}],
+        "geo_demographics": [{"locale": "en_US", "timezone": "UTC", "count": "2", "percentage": "100.0"}],
+        "hardware_specs": [{"cpu_arch": "AMD64", "screen_res": "1920x1080", "connection_type": "Wi-Fi", "count": "1", "percentage": "50.0"}],
+        "extractor_health": [{"extractor": "youtube", "ok_count": "10", "fail_count": "1", "total_attempts": "11", "success_rate_pct": "90.9"}],
+        "feature_adoption": [{"feature_name": "shrink_studio", "device_count": "1", "adoption_pct": "50.0"}],
+        "retention_cohorts": [{"cohort_week": "2026-12-01", "new_devices": "2", "returning_devices": "2", "power_devices": "1", "retention_pct": "100.0", "avg_heartbeats": "7.5"}],
+        "crash_rates": [{"app_version": "5.3.0", "device_count": "2", "total_heartbeats": "15", "crash_count": "1", "crashes_per_1000_runs": "66.67"}],
+        "policy_traffic": [{"check_date": "2026-12-06", "client_version": "5.3.0", "client_surface": "Desktop MSI", "country_code": "EG", "check_count": "4"}],
+        "friends": [{"friend_tag": "github-actions", "device_type": "Desktop PC", "device_model": "GitHub Actions (ubuntu24)", "os_name": "Ubuntu", "heartbeat_count": "13", "last_seen_at": "2026-12-06T02:00:00+00:00"}],
+        "devices": [
+            {
+                "install_id": "11111111-1111-1111-1111-111111111111",
+                "client_surface": "Desktop MSI",
+                "app_version": "5.3.0",
+                "os_name": "Windows 11",
+                "device_model": "Dell Precision 7520",
+                "gpu_model": "NVIDIA Quadro M2200",
+                "cpu_brand": "Intel Core i7-7820HQ",
+                "total_ram_gb": "32.0",
+                "disk_free_bucket": "20-100GB",
+                "country_code": "EG",
+                "locale": "en-US",
+                "connection_type": "Wi-Fi",
+                "power_source": "AC",
+                "downloads_ok": 10,
+                "downloads_failed": 1,
+                "feature_flags": ["shrink_studio"],
+                "friend_tag": None,
+                "heartbeat_count": 2,
+                "last_seen_at": "2026-12-06T02:00:00+00:00",
+            },
+            {
+                "install_id": "22222222-2222-2222-2222-222222222222",
+                "client_surface": "GitHub Actions",
+                "app_version": "5.3.0",
+                "os_name": "Ubuntu 26.04.1 LTS",
+                "device_model": "GitHub Actions (ubuntu24)",
+                "total_ram_gb": "16.0",
+                "country_code": "US",
+                "friend_tag": "github-actions",
+                "heartbeat_count": 13,
+                "last_seen_at": "2026-12-06T02:05:00+00:00",
+            },
+        ],
+        "crash_summary": [{"client_platform": "Desktop", "app_version": "5.3.0", "error_type": "IOError", "occurrences": "1", "last_seen": "2026-12-06T01:00:00+00:00"}],
+        "crashes": [{
+            "crash_id": "cccccccc-cccc-cccc-cccc-cccccccccccc",
+            "install_id": "11111111-1111-1111-1111-111111111111",
+            "client_platform": "Desktop",
+            "app_version": "5.3.0",
+            "os_name": "Windows 11",
+            "error_type": "IOError",
+            "error_message": "Disk full",
+            "stack_trace": "at Saver.Write()",
+            "occurred_at": "2026-12-06T01:00:00+00:00",
+        }],
+    }
+
+    try:
+        app = AnalyticsDashboardApp(root, initial_data=sample_data, auto_fetch=False)
+        assert app.kpi_devices[0].get() == "2"
+        assert app.kpi_devices[1].get() == "Real: 1 | CI: 1"
+        assert len(app.tree_devices.get_children()) == 2
+        assert len(app.tree_extractors.get_children()) == 1
+        assert len(app.tree_crashes.get_children()) == 1
+
+        # Filter to Real Users Only
+        app.surface_filter_var.set("Real Users Only")
+        app._apply_device_filters()
+        children = app.tree_devices.get_children()
+        assert len(children) == 1
+        app.tree_devices.selection_set(children[0])
+        app._on_device_selected()
+        assert "Dell Precision 7520" in app.device_detail_text.get("1.0", "end")
+
+        # Select crash row
+        crash_children = app.tree_crashes.get_children()
+        app.tree_crashes.selection_set(crash_children[0])
+        app._on_crash_selected()
+        assert "at Saver.Write()" in app.crash_trace_text.get("1.0", "end")
+    finally:
+        root.destroy()
