@@ -49,6 +49,9 @@ import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Forward5
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -60,12 +63,20 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.Replay5
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -2523,9 +2534,18 @@ private fun DownloadTab(
                         viewModel.getBestClipPreviewStreamUrl()
                     }
                     var isClipPlaying by remember { mutableStateOf(false) }
+                    var isClipMuted by remember { mutableStateOf(false) }
+                    var isClipLoop by remember { mutableStateOf(false) }
+                    var isClipFullscreen by remember { mutableStateOf(false) }
                     var playheadSec by remember(state.urlInput, state.metadata?.title) { mutableStateOf(safeStartSec) }
                     var videoViewRef by remember { mutableStateOf<VideoView?>(null) }
                     var mediaPlayerRef by remember { mutableStateOf<android.media.MediaPlayer?>(null) }
+
+                    val applyClipMute: (Boolean) -> Unit = { muted ->
+                        isClipMuted = muted
+                        val vol = if (muted) 0f else 1f
+                        try { mediaPlayerRef?.setVolume(vol, vol) } catch (_: Exception) {}
+                    }
 
                     val seekPreviewTo: (Long) -> Unit = { targetSec ->
                         val ms = (targetSec.coerceIn(0L, totalDurSec) * 1000L)
@@ -2551,17 +2571,22 @@ private fun DownloadTab(
                         }
                     }
 
-                    LaunchedEffect(isClipPlaying, safeEndSec) {
-                        while (isClipPlaying) {
+                    LaunchedEffect(isClipPlaying, isClipLoop, isClipFullscreen, safeEndSec) {
+                        while (isClipPlaying && !isClipFullscreen) {
                             val vv = videoViewRef
                             if (vv != null && vv.isPlaying) {
                                 val curSec = (vv.currentPosition / 1000L).coerceIn(0L, totalDurSec)
                                 playheadSec = curSec
                                 if (curSec >= safeEndSec && safeEndSec > safeStartSec) {
-                                    vv.pause()
-                                    seekPreviewTo(safeStartSec)
-                                    isClipPlaying = false
-                                    playheadSec = safeStartSec
+                                    if (isClipLoop) {
+                                        seekPreviewTo(safeStartSec)
+                                        playheadSec = safeStartSec
+                                    } else {
+                                        vv.pause()
+                                        seekPreviewTo(safeStartSec)
+                                        isClipPlaying = false
+                                        playheadSec = safeStartSec
+                                    }
                                 }
                             }
                             delay(100L)
@@ -2634,8 +2659,10 @@ private fun DownloadTab(
                                                 tag = previewUrl
                                                 setOnPreparedListener { mp ->
                                                     mediaPlayerRef = mp
+                                                    val vol = if (isClipMuted) 0f else 1f
+                                                    try { mp.setVolume(vol, vol) } catch (_: Exception) {}
                                                     seekPreviewTo(playheadSec)
-                                                    if (isClipPlaying) start()
+                                                    if (isClipPlaying && !isClipFullscreen) start()
                                                 }
                                                 setOnCompletionListener {
                                                     isClipPlaying = false
@@ -2730,6 +2757,51 @@ private fun DownloadTab(
                                         }
                                     }
                                 }
+
+                                // Bottom-Right Inline Mute + Fullscreen Overlay Controls
+                                Row(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Surface(
+                                        color = Color(0xCC0F172A),
+                                        shape = RoundedCornerShape(6.dp),
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clickable { applyClipMute(!isClipMuted) },
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = if (isClipMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
+                                                contentDescription = "Mute / Unmute",
+                                                tint = if (isClipMuted) ErrorRed else Color.White,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        color = Color(0xCC0F172A),
+                                        border = BorderStroke(1.dp, AccentIndigo),
+                                        shape = RoundedCornerShape(6.dp),
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clickable(enabled = !previewUrl.isNullOrBlank()) {
+                                                videoViewRef?.pause()
+                                                isClipFullscreen = true
+                                            },
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Default.Fullscreen,
+                                                contentDescription = "Fullscreen Player",
+                                                tint = AccentSky,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
+                                }
                             }
 
                             if ((state.metadata?.durationSeconds ?: 0L) > 0L) {
@@ -2789,10 +2861,11 @@ private fun DownloadTab(
                                 )
                             }
 
-                            Row(
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Button(
                                     onClick = toggleClipPlayback,
@@ -2807,6 +2880,68 @@ private fun DownloadTab(
                                     )
                                     Spacer(Modifier.width(4.dp))
                                     Text(if (isClipPlaying) "Pause" else "Play Clip", fontSize = 11.sp)
+                                }
+
+                                IconButton(
+                                    onClick = {
+                                        val target = (playheadSec - 5L).coerceIn(safeStartSec, safeEndSec)
+                                        playheadSec = target
+                                        seekPreviewTo(target)
+                                    },
+                                    enabled = !previewUrl.isNullOrBlank(),
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(Icons.Default.Replay5, contentDescription = "-5s", tint = TextPrimary, modifier = Modifier.size(18.dp))
+                                }
+
+                                IconButton(
+                                    onClick = {
+                                        isClipPlaying = false
+                                        videoViewRef?.let { vv ->
+                                            vv.pause()
+                                            seekPreviewTo(safeStartSec)
+                                        }
+                                        playheadSec = safeStartSec
+                                    },
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(Icons.Default.Stop, contentDescription = "Stop", tint = TextSecondary, modifier = Modifier.size(18.dp))
+                                }
+
+                                IconButton(
+                                    onClick = {
+                                        val target = (playheadSec + 5L).coerceIn(safeStartSec, safeEndSec)
+                                        playheadSec = target
+                                        seekPreviewTo(target)
+                                    },
+                                    enabled = !previewUrl.isNullOrBlank(),
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(Icons.Default.Forward5, contentDescription = "+5s", tint = TextPrimary, modifier = Modifier.size(18.dp))
+                                }
+
+                                IconButton(
+                                    onClick = { isClipLoop = !isClipLoop },
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Default.Repeat,
+                                        contentDescription = "Loop Clip",
+                                        tint = if (isClipLoop) AccentIndigo else TextSecondary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+
+                                IconButton(
+                                    onClick = { applyClipMute(!isClipMuted) },
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(
+                                        if (isClipMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
+                                        contentDescription = "Mute",
+                                        tint = if (isClipMuted) ErrorRed else TextPrimary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
                                 }
 
                                 OutlinedButton(
@@ -2829,18 +2964,209 @@ private fun DownloadTab(
                                     Text("Set Out", fontSize = 11.sp, color = AccentSky)
                                 }
 
-                                IconButton(
+                                OutlinedButton(
                                     onClick = {
-                                        isClipPlaying = false
-                                        videoViewRef?.let { vv ->
-                                            vv.pause()
-                                            vv.seekTo((safeStartSec * 1000L).toInt())
-                                        }
-                                        playheadSec = safeStartSec
+                                        videoViewRef?.pause()
+                                        isClipFullscreen = true
                                     },
-                                    modifier = Modifier.size(32.dp),
+                                    enabled = !previewUrl.isNullOrBlank(),
+                                    border = BorderStroke(1.dp, AccentIndigo),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                                 ) {
-                                    Icon(Icons.Default.Stop, contentDescription = "Stop", tint = TextSecondary, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.Fullscreen, contentDescription = "Fullscreen", tint = AccentSky, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Fullscreen", fontSize = 11.sp, color = AccentSky)
+                                }
+                            }
+                        }
+                    }
+
+                    if (isClipFullscreen && !previewUrl.isNullOrBlank()) {
+                        Dialog(
+                            onDismissRequest = {
+                                isClipFullscreen = false
+                                seekPreviewTo(playheadSec)
+                            },
+                            properties = DialogProperties(usePlatformDefaultWidth = false),
+                        ) {
+                            var fsVideoView by remember { mutableStateOf<VideoView?>(null) }
+                            var fsMediaPlayer by remember { mutableStateOf<android.media.MediaPlayer?>(null) }
+                            var fsPlaying by remember { mutableStateOf(isClipPlaying) }
+
+                            val fsSeekTo: (Long) -> Unit = { targetSec ->
+                                val ms = (targetSec.coerceIn(0L, totalDurSec) * 1000L)
+                                val mp = fsMediaPlayer
+                                if (mp != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                                    try { mp.seekTo(ms, android.media.MediaPlayer.SEEK_CLOSEST) } catch (_: Exception) { fsVideoView?.seekTo(ms.toInt()) }
+                                } else {
+                                    fsVideoView?.seekTo(ms.toInt())
+                                }
+                            }
+
+                            LaunchedEffect(fsPlaying, isClipLoop, safeEndSec) {
+                                while (fsPlaying) {
+                                    val vv = fsVideoView
+                                    if (vv != null && vv.isPlaying) {
+                                        val curSec = (vv.currentPosition / 1000L).coerceIn(0L, totalDurSec)
+                                        playheadSec = curSec
+                                        if (curSec >= safeEndSec && safeEndSec > safeStartSec) {
+                                            if (isClipLoop) {
+                                                fsSeekTo(safeStartSec)
+                                                playheadSec = safeStartSec
+                                            } else {
+                                                vv.pause()
+                                                fsSeekTo(safeStartSec)
+                                                fsPlaying = false
+                                                isClipPlaying = false
+                                                playheadSec = safeStartSec
+                                            }
+                                        }
+                                    }
+                                    delay(100L)
+                                }
+                            }
+
+                            Surface(
+                                modifier = Modifier.fillMaxSize(),
+                                color = Color.Black,
+                            ) {
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    AndroidView(
+                                        factory = { ctx ->
+                                            VideoView(ctx).apply {
+                                                setOnPreparedListener { mp ->
+                                                    fsMediaPlayer = mp
+                                                    val vol = if (isClipMuted) 0f else 1f
+                                                    try { mp.setVolume(vol, vol) } catch (_: Exception) {}
+                                                    fsSeekTo(playheadSec)
+                                                    if (fsPlaying) start()
+                                                }
+                                                setOnCompletionListener {
+                                                    fsPlaying = false
+                                                    isClipPlaying = false
+                                                }
+                                                setVideoURI(Uri.parse(previewUrl))
+                                                fsVideoView = this
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .clickable {
+                                                val vv = fsVideoView
+                                                if (vv != null) {
+                                                    if (fsPlaying) {
+                                                        vv.pause()
+                                                        fsPlaying = false
+                                                        isClipPlaying = false
+                                                    } else {
+                                                        vv.start()
+                                                        fsPlaying = true
+                                                        isClipPlaying = true
+                                                    }
+                                                }
+                                            },
+                                    )
+
+                                    // Top Bar
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .align(Alignment.TopCenter)
+                                            .background(Color(0xAA000000))
+                                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "${MainViewModel.formatClipClock(playheadSec)} / ${MainViewModel.formatClipClock(totalDurSec)}",
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp,
+                                        )
+                                        IconButton(onClick = {
+                                            fsPlaying = false
+                                            isClipPlaying = false
+                                            try { fsVideoView?.stopPlayback() } catch (_: Exception) {}
+                                            isClipFullscreen = false
+                                            seekPreviewTo(playheadSec)
+                                        }) {
+                                            Icon(Icons.Default.FullscreenExit, contentDescription = "Exit Fullscreen", tint = Color.White)
+                                        }
+                                    }
+
+                                    // Bottom Controls
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .align(Alignment.BottomCenter)
+                                            .background(Color(0xCC090A0F))
+                                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                                    ) {
+                                        Slider(
+                                            value = playheadSec.toFloat().coerceIn(0f, totalDurF),
+                                            onValueChange = { posF ->
+                                                val target = posF.toLong()
+                                                playheadSec = target
+                                                fsSeekTo(target)
+                                            },
+                                            valueRange = 0f..totalDurF,
+                                            colors = SliderDefaults.colors(
+                                                thumbColor = Color(0xFFFACC15),
+                                                activeTrackColor = Color(0xFFFACC15),
+                                            ),
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceEvenly,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            IconButton(onClick = {
+                                                val target = (playheadSec - 5L).coerceIn(safeStartSec, safeEndSec)
+                                                playheadSec = target
+                                                fsSeekTo(target)
+                                            }) {
+                                                Icon(Icons.Default.Replay5, contentDescription = "-5s", tint = Color.White)
+                                            }
+                                            IconButton(onClick = {
+                                                val vv = fsVideoView
+                                                if (vv != null) {
+                                                    if (fsPlaying) {
+                                                        vv.pause()
+                                                        fsPlaying = false
+                                                        isClipPlaying = false
+                                                    } else {
+                                                        vv.start()
+                                                        fsPlaying = true
+                                                        isClipPlaying = true
+                                                    }
+                                                }
+                                            }) {
+                                                Icon(
+                                                    if (fsPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                                    contentDescription = "Play/Pause",
+                                                    tint = Color.White,
+                                                )
+                                            }
+                                            IconButton(onClick = {
+                                                val target = (playheadSec + 5L).coerceIn(safeStartSec, safeEndSec)
+                                                playheadSec = target
+                                                fsSeekTo(target)
+                                            }) {
+                                                Icon(Icons.Default.Forward5, contentDescription = "+5s", tint = Color.White)
+                                            }
+                                            IconButton(onClick = { isClipLoop = !isClipLoop }) {
+                                                Icon(Icons.Default.Repeat, contentDescription = "Loop", tint = if (isClipLoop) AccentIndigo else Color.White)
+                                            }
+                                            IconButton(onClick = {
+                                                val nextMuted = !isClipMuted
+                                                applyClipMute(nextMuted)
+                                                val v = if (nextMuted) 0f else 1f
+                                                try { fsMediaPlayer?.setVolume(v, v) } catch (_: Exception) {}
+                                            }) {
+                                                Icon(if (isClipMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, contentDescription = "Mute", tint = if (isClipMuted) ErrorRed else Color.White)
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

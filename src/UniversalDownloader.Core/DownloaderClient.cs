@@ -1821,11 +1821,14 @@ public class DownloaderClient
     {
         lock (_lock)
         {
-            if (_currentProcess != null && !_currentProcess.HasExited)
+            if (_currentProcess != null)
             {
                 try
                 {
-                    _currentProcess.Kill(entireProcessTree: true);
+                    if (!_currentProcess.HasExited)
+                    {
+                        _currentProcess.Kill(entireProcessTree: true);
+                    }
                 }
                 catch { }
             }
@@ -1916,11 +1919,6 @@ public class DownloaderClient
 
         using var process = new Process { StartInfo = psi, EnableRaisingEvents = true };
 
-        lock (_lock)
-        {
-            _currentProcess = process;
-        }
-
         process.OutputDataReceived += (s, e) =>
         {
             if (e.Data != null) onOutputLine(e.Data);
@@ -1932,6 +1930,10 @@ public class DownloaderClient
         };
 
         process.Start();
+        lock (_lock)
+        {
+            _currentProcess = process;
+        }
         try { process.StandardInput.Close(); } catch { }
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
@@ -1953,10 +1955,15 @@ public class DownloaderClient
             catch { }
             throw;
         }
-
-        lock (_lock)
+        finally
         {
-            _currentProcess = null;
+            lock (_lock)
+            {
+                if (ReferenceEquals(_currentProcess, process))
+                {
+                    _currentProcess = null;
+                }
+            }
         }
 
         return process.ExitCode;
