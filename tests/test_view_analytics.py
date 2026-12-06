@@ -289,6 +289,9 @@ def test_analytics_dashboard_ui_renders_and_filters():
         assert len(app.tree_devices.get_children()) == 2
         assert len(app.tree_extractors.get_children()) == 1
         assert len(app.tree_crashes.get_children()) == 1
+        assert str(app.tree_devices.column("model", "anchor")) == "center"
+        assert str(app.tree_devices.heading("model", "anchor")) == "center"
+        assert len(getattr(app.tree_devices, "_col_dividers", [])) == 15
 
         # Filter to Real Users Only
         app.surface_filter_var.set("Real Users Only")

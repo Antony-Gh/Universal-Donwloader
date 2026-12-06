@@ -567,21 +567,78 @@ def export_csv_bundle(data: Dict[str, Any], out_dir: Path) -> List[Path]:
     return written
 
 
+def _restripe_tree(tree: Any) -> None:
+    """Apply subtle alternating row colors across all items in a Treeview."""
+    for idx, iid in enumerate(tree.get_children("")):
+        tree.item(iid, tags=("even" if idx % 2 == 0 else "odd",))
+
+
 def _build_treeview(
     parent: Any,
     columns: List[Tuple[str, str, int]],
     *,
     height: int = 12,
+    border_color: str = "#334155",
 ) -> Tuple[Any, Any]:
-    """Create a dark-styled scrollable ttk.Treeview with click-to-sort column headers."""
+    """Create a dark-styled scrollable ttk.Treeview with centered cells, column borders, and click-to-sort."""
+    import tkinter as tk
     import tkinter.ttk as ttk
 
     container = ttk.Frame(parent, style="Dark.TFrame")
     col_ids = [c[0] for c in columns]
     tree = ttk.Treeview(container, columns=col_ids, show="headings", height=height, style="Dark.Treeview")
+    tree.tag_configure("even", background="#162032")
+    tree.tag_configure("odd", background="#1B283D")
+
     y_scroll = ttk.Scrollbar(container, orient="vertical", command=tree.yview)
     x_scroll = ttk.Scrollbar(container, orient="horizontal", command=tree.xview)
-    tree.configure(yscrollcommand=y_scroll.set, xscrollcommand=x_scroll.set)
+
+    dividers: List[Any] = [
+        tk.Frame(tree, bg=border_color, width=1, bd=0, highlightthickness=0)
+        for _ in range(max(0, len(col_ids) - 1))
+    ]
+    tree._col_dividers = dividers  # exposed for verification/testing
+
+    def _detect_heading_bottom() -> int:
+        first = tree.get_children("")
+        if first:
+            bbox = tree.bbox(first[0])
+            if bbox and bbox[1] > 0:
+                return int(bbox[1])
+        for py in range(18, 48):
+            if tree.identify_region(4, py) != "heading":
+                return py
+        return 26
+
+    def _update_dividers(*_args: Any) -> None:
+        w = tree.winfo_width()
+        if w <= 2 or not dividers:
+            for div in dividers:
+                div.place_forget()
+            return
+        total_w = sum(int(tree.column(cid, "width")) for cid in col_ids)
+        first_frac = float(tree.xview()[0]) if total_w > 0 else 0.0
+        scroll_px = int(round(first_frac * total_w))
+        top_y = _detect_heading_bottom()
+        height_px = max(0, tree.winfo_height() - top_y - 2)
+        cum_x = 0
+        for idx, div in enumerate(dividers):
+            cum_x += int(tree.column(col_ids[idx], "width"))
+            x_pos = cum_x - scroll_px
+            if 1 < x_pos < w - 1 and height_px > 0:
+                div.place(x=x_pos, y=top_y, width=1, height=height_px)
+                div.lift()
+            else:
+                div.place_forget()
+
+    def _on_xscroll(first: str, last: str) -> None:
+        x_scroll.set(first, last)
+        _update_dividers()
+
+    tree.configure(yscrollcommand=y_scroll.set, xscrollcommand=_on_xscroll)
+    tree.bind("<Configure>", lambda _e: tree.after_idle(_update_dividers))
+    tree.bind("<ButtonRelease-1>", lambda _e: tree.after(15, _update_dividers))
+    tree.bind("<Map>", lambda _e: tree.after(20, _update_dividers))
 
     sort_state: Dict[str, bool] = {}
 
@@ -600,10 +657,11 @@ def _build_treeview(
         for index, (_, k) in enumerate(items):
             tree.move(k, "", index)
         sort_state[col_name] = not reverse
+        _restripe_tree(tree)
 
     for col_id, heading, width in columns:
-        tree.heading(col_id, text=heading, command=lambda c=col_id: _sort_col(c))
-        tree.column(col_id, width=width, minwidth=max(50, min(width, 90)), stretch=True)
+        tree.heading(col_id, text=heading, anchor="center", command=lambda c=col_id: _sort_col(c))
+        tree.column(col_id, width=width, minwidth=max(50, min(width, 90)), stretch=True, anchor="center")
 
     tree.grid(row=0, column=0, sticky="nsew")
     y_scroll.grid(row=0, column=1, sticky="ns")
@@ -729,8 +787,10 @@ class AnalyticsDashboardApp:
             background=self.BG_CARD_ALT,
             fieldbackground=self.BG_CARD_ALT,
             foreground=self.FG_PRIMARY,
-            rowheight=25,
-            borderwidth=0,
+            rowheight=26,
+            borderwidth=1,
+            bordercolor=self.BORDER,
+            relief="solid",
             font=("Segoe UI", 9),
         )
         style.map("Dark.Treeview", background=[("selected", "#312E81")], foreground=[("selected", self.FG_PRIMARY)])
@@ -738,7 +798,12 @@ class AnalyticsDashboardApp:
             "Dark.Treeview.Heading",
             background=self.BG_CARD,
             foreground=self.FG_SECONDARY,
-            relief="flat",
+            bordercolor=self.BORDER,
+            lightcolor=self.BORDER,
+            darkcolor=self.BORDER,
+            borderwidth=1,
+            relief="solid",
+            padding=(4, 4),
             font=("Segoe UI", 9, "bold"),
         )
         style.map("Dark.Treeview.Heading", background=[("active", self.BORDER)])
@@ -1074,8 +1139,9 @@ class AnalyticsDashboardApp:
     def _replace_rows(self, tree: Any, rows: List[Tuple[Any, ...]]) -> None:
         for child in tree.get_children():
             tree.delete(child)
-        for row in rows:
-            tree.insert("", "end", values=row)
+        for idx, row in enumerate(rows):
+            tree.insert("", "end", values=row, tags=("even" if idx % 2 == 0 else "odd",))
+        tree.event_generate("<Configure>")
 
     def populate_data(self, data: Dict[str, Any]) -> None:
         self.data = data
@@ -1263,7 +1329,7 @@ class AnalyticsDashboardApp:
         self._crashes_by_iid.clear()
         for child in self.tree_crashes.get_children():
             self.tree_crashes.delete(child)
-        for c in (data.get("crashes") or []):
+        for idx, c in enumerate(data.get("crashes") or []):
             iid = self.tree_crashes.insert(
                 "",
                 "end",
@@ -1276,8 +1342,10 @@ class AnalyticsDashboardApp:
                     c.get("error_type", "?"),
                     c.get("error_message") or "-",
                 ),
+                tags=("even" if idx % 2 == 0 else "odd",),
             )
             self._crashes_by_iid[iid] = c
+        self.tree_crashes.event_generate("<Configure>")
 
         self._replace_rows(
             self.tree_github,
@@ -1369,11 +1437,13 @@ class AnalyticsDashboardApp:
                     _safe_int(d.get("heartbeat_count")),
                     _short_ts(d.get("last_seen_at")),
                 ),
+                tags=("even" if shown % 2 == 0 else "odd",),
             )
             self._devices_by_id[iid] = d
             shown += 1
 
         self.device_count_var.set(f"{shown} of {len(devices)} devices shown")
+        self.tree_devices.event_generate("<Configure>")
 
     def _on_device_selected(self, _event: Any = None) -> None:
         sel = self.tree_devices.selection()
