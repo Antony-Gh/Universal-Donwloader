@@ -1,6 +1,6 @@
 """Remote version lifecycle and deprecation enforcement for Universal Media Downloader.
 
-Allows maintainers to deprecate or retire older application versions (e.g. disabling versions < v3.6.0)
+Allows maintainers to deprecate or retire older application versions (e.g. disabling versions < v5.2.0)
 remotely by editing the public ``version_policy.json`` in the GitHub repository. The CLI, Desktop,
 and Android clients all read this same file, so one edit reaches every platform.
 """
@@ -28,8 +28,8 @@ DEFAULT_LATEST_RELEASE_URL = (
 )
 
 DEFAULT_FALLBACK_POLICY: dict[str, Any] = {
-    "min_supported_version": "3.6.0",
-    "latest_version": "3.6.0",
+    "min_supported_version": "5.2.0",
+    "latest_version": "5.2.0",
     "blocked_versions": [],
     "sunset_message": (
         "This version of Universal Media Downloader has reached End of Life and is no longer supported.\n"
@@ -110,8 +110,8 @@ def evaluate_version_support(
         status_code is one of: 'allowed', 'deprecated', 'blocked', 'update_available'.
     """
     active_policy = policy or DEFAULT_FALLBACK_POLICY
-    min_ver_str = active_policy.get("min_supported_version", "3.6.0")
-    latest_ver_str = active_policy.get("latest_version", "3.6.0")
+    min_ver_str = active_policy.get("min_supported_version", "5.2.0")
+    latest_ver_str = active_policy.get("latest_version", "5.2.0")
     blocked_list = [str(v).strip().lstrip("vV") for v in active_policy.get("blocked_versions", [])]
 
     clean_curr = str(current_version).strip().lstrip("vV")
@@ -146,8 +146,8 @@ def render_sunset_banner(
     policy: dict[str, Any],
 ) -> str:
     """Render a prominent ASCII End-of-Life warning / block banner."""
-    min_ver = policy.get("min_supported_version", "3.6.0")
-    latest_ver = policy.get("latest_version", "3.6.0")
+    min_ver = policy.get("min_supported_version", "5.2.0")
+    latest_ver = policy.get("latest_version", "5.2.0")
     download_url = policy.get("download_url", DEFAULT_LATEST_RELEASE_URL)
     sunset_msg = policy.get("sunset_message", "").strip()
 

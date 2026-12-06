@@ -25,8 +25,8 @@ data class AppUpdateInfo(
 data class VersionPolicyResult(
     val isSupported: Boolean = true,
     val isBlockedVersion: Boolean = false,
-    val minSupportedVersion: String = "3.6.0",
-    val latestVersion: String = "3.6.0",
+    val minSupportedVersion: String = "5.2.0",
+    val latestVersion: String = "5.2.0",
     val sunsetMessage: String = "",
     val downloadUrl: String = "https://github.com/Antony-Gh/Universal-Donwloader/releases/latest",
     val enforcementMode: String = "block",
@@ -43,8 +43,8 @@ class AppUpdateChecker {
 
     suspend fun checkVersionPolicy(): VersionPolicyResult = withContext(Dispatchers.IO) {
         val currentVersion = normalizeVersion(BuildConfig.VERSION_NAME)
-        var minSupported = "3.6.0"
-        var latestVersion = "3.6.0"
+        var minSupported = "5.2.0"
+        var latestVersion = "5.2.0"
         var sunsetMsg = "This version is deprecated. Please download the latest update."
         var downloadUrl = LATEST_RELEASE_WEB
         var mode = "block"

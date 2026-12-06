@@ -19,7 +19,7 @@ LOGGER = logging.getLogger("universal_downloader.music_tagger")
 
 MUSICBRAINZ_API_URL = "https://musicbrainz.org/ws/2/recording/"
 COVER_ART_ARCHIVE_URL = "https://coverartarchive.org/release/"
-USER_AGENT = "UniversalMediaDownloader/3.6.0 ( https://github.com/Antony-Gh/Universal-Donwloader )"
+USER_AGENT = "UniversalMediaDownloader/5.2.0 ( https://github.com/Antony-Gh/Universal-Donwloader )"
 
 
 def clean_track_query(raw_title: str) -> str:

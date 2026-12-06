@@ -543,8 +543,8 @@ BEGIN
     SELECT * INTO v_rec FROM app_version_policy WHERE id = 1;
     IF NOT FOUND THEN
         RETURN jsonb_build_object(
-            'min_supported_version', '3.6.0',
-            'latest_version', '3.6.0',
+            'min_supported_version', '5.2.0',
+            'latest_version', '5.2.0',
             'blocked_versions', '[]'::JSONB,
             'sunset_message', 'This version is deprecated. Please update.',
             'download_url', 'https://github.com/Antony-Gh/Universal-Donwloader/releases/latest',
