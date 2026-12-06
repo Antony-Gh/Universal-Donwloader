@@ -3,10 +3,7 @@ services:
     image: nginx:alpine
     container_name: ud_telemetry_gateway
     restart: unless-stopped
-    ports:
-      - "8443:443"
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+    network_mode: host
     volumes:
       - /etc/letsencrypt:/etc/letsencrypt:ro
       - /opt/universal_downloader/nginx-8443.conf:/etc/nginx/conf.d/default.conf:ro

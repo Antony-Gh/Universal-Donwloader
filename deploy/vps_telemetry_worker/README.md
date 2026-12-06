@@ -70,10 +70,8 @@ sudo certbot --nginx -d telemetry.yourdomain.com
 If another container already owns ports `80`/`443` on your VPS, keep Universal Downloader completely isolated on port `8443` using the included `docker-compose.yml` + `nginx-8443.conf`:
 
 ```bash
-sed -i 's/^HOST=.*/HOST=0.0.0.0/' /opt/universal_downloader/.env
+sed -i 's/^HOST=.*/HOST=127.0.0.1/' /opt/universal_downloader/.env
 systemctl restart universal-downloader-telemetry
-ufw deny 8787/tcp
-ufw allow from 172.16.0.0/12 to any port 8787 proto tcp
 ufw allow 8443/tcp
 cp docker-compose.yml nginx-8443.conf /opt/universal_downloader/
 docker compose -f /opt/universal_downloader/docker-compose.yml up -d
