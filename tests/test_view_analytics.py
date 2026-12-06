@@ -86,11 +86,33 @@ def test_collect_render_and_export_analytics(tmp_path: Path):
                 "total_ram_gb": "12.0",
                 "screen_res": "1080x2340",
                 "connection_type": "Wi-Fi",
+                "client_surface": "Android APK",
+                "country_code": "EG",
+                "country_region": "Cairo",
+                "gpu_model": "Adreno 750",
+                "cpu_brand": "SM8650",
+                "power_source": "Battery",
+                "disk_free_bucket": "20-100GB",
+                "downloads_ok": 15,
+                "downloads_failed": 1,
+                "feature_flags": ["playlist_picker", "shrink_studio"],
                 "friend_tag": "ahmed",
                 "heartbeat_count": "12",
                 "first_seen_at": "2026-12-01T10:00:00+00:00",
                 "last_seen_at": "2026-12-06T01:00:00+00:00",
             }]
+        elif "FROM v_geo_country_stats" in q:
+            rows = [{"country_code": "EG", "country_region": "Cairo", "device_count": "3", "percentage": "75.0", "active_30d": "3"}]
+        elif "FROM v_extractor_health" in q:
+            rows = [{"extractor": "youtube", "ok_count": "15", "fail_count": "1", "total_attempts": "16", "success_rate_pct": "93.8"}]
+        elif "FROM v_feature_adoption" in q:
+            rows = [{"feature_name": "shrink_studio", "device_count": "2", "adoption_pct": "50.0"}]
+        elif "FROM v_retention_cohorts" in q:
+            rows = [{"cohort_week": "2026-12-01", "new_devices": "4", "returning_devices": "3", "power_devices": "1", "retention_pct": "75.0", "avg_heartbeats": "10.5"}]
+        elif "FROM v_crash_rate_by_version" in q:
+            rows = [{"app_version": "5.2.1", "device_count": "4", "total_heartbeats": "42", "crash_count": "1", "crashes_per_1000_runs": "23.81"}]
+        elif "FROM v_policy_traffic" in q:
+            rows = [{"check_date": "2026-12-06", "client_version": "5.2.1", "client_surface": "Android APK", "country_code": "EG", "check_count": "12"}]
         elif "GROUP BY client_platform" in q:
             rows = [{
                 "client_platform": "Desktop",
@@ -138,6 +160,10 @@ def test_collect_render_and_export_analytics(tmp_path: Path):
 
     text = render_report(data, full_ids=True, full_traces=True)
     assert "Samsung SM-S928B" in text
+    assert "Adreno 750" in text
+    assert "93.8%" in text
+    assert "shrink_studio" in text
+    assert "23.81/1k" in text
     assert "12345678-1234-1234-1234-1234567890ab" in text
     assert "TimeoutException" in text
     assert "at DownloaderClient.Run()" in text

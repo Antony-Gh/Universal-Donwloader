@@ -193,8 +193,12 @@ def collect_all_analytics(
         endpoint_url,
         (
             "SELECT install_id::TEXT AS install_id, device_type, os_name, device_model, "
-            "app_version, locale, timezone, cpu_cores, cpu_arch, total_ram_gb, "
-            "screen_res, connection_type, friend_tag, heartbeat_count, "
+            "app_version, client_surface, country_code, country_region, locale, timezone, "
+            "cpu_cores, cpu_arch, cpu_brand, gpu_model, total_ram_gb, "
+            "screen_res, connection_type, power_source, disk_free_bucket, "
+            "app_language, theme_preset, yt_dlp_version, ffmpeg_version, "
+            "downloads_ok, downloads_failed, feature_flags, settings_flags, "
+            "friend_tag, heartbeat_count, "
             "first_seen_at::TEXT AS first_seen_at, last_seen_at::TEXT AS last_seen_at "
             f"FROM device_installs {where_sql} "
             f"ORDER BY last_seen_at DESC{limit_sql};"
@@ -251,7 +255,13 @@ def collect_all_analytics(
         "platform_breakdown": execute_neon_sql(endpoint_url, "SELECT * FROM v_device_breakdown;", auth_token),
         "version_breakdown": execute_neon_sql(endpoint_url, "SELECT * FROM v_version_breakdown;", auth_token),
         "geo_demographics": execute_neon_sql(endpoint_url, "SELECT * FROM v_geo_demographics LIMIT 25;", auth_token),
+        "geo_countries": execute_neon_sql(endpoint_url, "SELECT * FROM v_geo_country_stats LIMIT 25;", auth_token),
         "hardware_specs": execute_neon_sql(endpoint_url, "SELECT * FROM v_hardware_specs LIMIT 25;", auth_token),
+        "retention_cohorts": execute_neon_sql(endpoint_url, "SELECT * FROM v_retention_cohorts LIMIT 12;", auth_token),
+        "crash_rates": execute_neon_sql(endpoint_url, "SELECT * FROM v_crash_rate_by_version LIMIT 15;", auth_token),
+        "extractor_health": execute_neon_sql(endpoint_url, "SELECT * FROM v_extractor_health LIMIT 20;", auth_token),
+        "feature_adoption": execute_neon_sql(endpoint_url, "SELECT * FROM v_feature_adoption LIMIT 20;", auth_token),
+        "policy_traffic": execute_neon_sql(endpoint_url, "SELECT * FROM v_policy_traffic LIMIT 30;", auth_token),
         "friends": execute_neon_sql(endpoint_url, "SELECT * FROM v_friend_installs;", auth_token),
         "devices": devices,
         "crash_summary": crash_summary,
@@ -311,6 +321,10 @@ def render_report(
             f"Android={_safe_int(summary.get('android_devices'))}, "
             f"Other={_safe_int(summary.get('other_devices'))}, "
             f"Friends={_safe_int(summary.get('identified_friends_count'))}"
+        )
+        lines.append(
+            f"  Downloads Tracked: OK={_safe_int(summary.get('total_downloads_ok')):,} | "
+            f"Failed={_safe_int(summary.get('total_downloads_failed')):,}"
         )
 
         if github and github.get("success"):
@@ -376,6 +390,70 @@ def render_report(
                     f"Net: {str(r.get('connection_type', '?')):<12} | {_safe_int(r.get('count')):>4} ({_safe_float(r.get('percentage')):>5.1f}%)"
                 )
 
+        geo_cc_rows = data.get("geo_countries") or []
+        if geo_cc_rows:
+            lines.append("\n[6b] COARSE GEOIP COUNTRIES (No IPs Stored)")
+            lines.append(sub)
+            for r in geo_cc_rows:
+                lines.append(
+                    f"  {str(r.get('country_code', '?')):<6} | {str(r.get('country_region', '?')):<24} | "
+                    f"{_safe_int(r.get('device_count')):>4} ({_safe_float(r.get('percentage')):>5.1f}%) | "
+                    f"30d Active: {_safe_int(r.get('active_30d'))}"
+                )
+
+        ext_rows = data.get("extractor_health") or []
+        if ext_rows:
+            lines.append("\n[7b] EXTRACTOR RELIABILITY IN THE WILD")
+            lines.append(sub)
+            for r in ext_rows:
+                lines.append(
+                    f"  {str(r.get('extractor', '?')):<14} | OK: {_safe_int(r.get('ok_count')):>5} | "
+                    f"Fail: {_safe_int(r.get('fail_count')):>4} | Success Rate: {_safe_float(r.get('success_rate_pct')):>5.1f}%"
+                )
+
+        feat_rows = data.get("feature_adoption") or []
+        if feat_rows:
+            lines.append("\n[7c] FEATURE ADOPTION")
+            lines.append(sub)
+            for r in feat_rows:
+                lines.append(
+                    f"  {str(r.get('feature_name', '?')):<18} : {_safe_int(r.get('device_count')):>4} devices "
+                    f"({_safe_float(r.get('adoption_pct')):>5.1f}%)"
+                )
+
+        cohort_rows = data.get("retention_cohorts") or []
+        if cohort_rows:
+            lines.append("\n[7d] RETENTION COHORTS (Weekly)")
+            lines.append(sub)
+            for r in cohort_rows:
+                lines.append(
+                    f"  Week {str(r.get('cohort_week', '?'))[:10]} | New: {_safe_int(r.get('new_devices')):>4} | "
+                    f"Returning: {_safe_int(r.get('returning_devices')):>4} ({_safe_float(r.get('retention_pct')):>5.1f}%) | "
+                    f"Power(>=10): {_safe_int(r.get('power_devices')):>3} | Avg Runs: {_safe_float(r.get('avg_heartbeats')):.1f}"
+                )
+
+        rate_rows = data.get("crash_rates") or []
+        if rate_rows:
+            lines.append("\n[7e] CRASH RATE BY VERSION (Per 1,000 Runs)")
+            lines.append(sub)
+            for r in rate_rows:
+                lines.append(
+                    f"  v{str(r.get('app_version', '?')):<10} | Devices: {_safe_int(r.get('device_count')):>4} | "
+                    f"Runs: {_safe_int(r.get('total_heartbeats')):>6} | Crashes: {_safe_int(r.get('crash_count')):>4} | "
+                    f"Rate: {_safe_float(r.get('crashes_per_1000_runs')):>6.2f}/1k"
+                )
+
+        pol_rows = data.get("policy_traffic") or []
+        if pol_rows:
+            lines.append("\n[7f] VERSION-POLICY CHECK TRAFFIC (Includes --no-telemetry)")
+            lines.append(sub)
+            for r in pol_rows[:15]:
+                lines.append(
+                    f"  {str(r.get('check_date', '?'))[:10]} | v{str(r.get('client_version', '?')):<8} | "
+                    f"{_clip(r.get('client_surface'), 16):<16} | {str(r.get('country_code', '?')):<6} | "
+                    f"Hits: {_safe_int(r.get('check_count')):>6}"
+                )
+
         friend_rows = data.get("friends") or []
         if friend_rows:
             lines.append("\n[8] TAGGED FRIENDS & BETA TESTERS")
@@ -395,26 +473,33 @@ def render_report(
         else:
             id_w = 36 if full_ids else 10
             header = (
-                f"  {'Install ID':<{id_w}} | {'Type':<10} | {'Ver':<7} | {'OS':<20} | "
-                f"{'Model':<18} | {'RAM':<6} | {'CPU':<8} | {'Screen':<11} | {'Net':<9} | "
-                f"{'Locale/TZ':<18} | {'Friend':<10} | {'Runs':<4} | {'Last Seen (UTC)'}"
+                f"  {'Install ID':<{id_w}} | {'Surface':<16} | {'Ver':<7} | {'OS':<20} | "
+                f"{'Model / GPU':<30} | {'RAM/Disk':<12} | {'Country/Locale':<16} | {'Net/Pwr':<11} | "
+                f"{'DL OK/Fail':<10} | {'Features':<18} | {'Friend':<9} | {'Runs':<4} | {'Last Seen (UTC)'}"
             )
             lines.append(header)
             lines.append("  " + "-" * (len(header) - 2))
             for d in devices:
                 raw_id = str(d.get("install_id") or "")
                 disp_id = raw_id if full_ids else raw_id[:8]
-                ram_s = f"{_safe_float(d.get('total_ram_gb')):.1f}G" if d.get("total_ram_gb") is not None else "-"
-                cores = d.get("cpu_cores")
-                arch = d.get("cpu_arch") or ""
-                cpu_s = f"{cores}c/{arch}" if cores else (arch or "-")
-                loc_tz = f"{d.get('locale') or '-'} {d.get('timezone') or ''}".strip()
+                ram_s = f"{_safe_float(d.get('total_ram_gb')):.0f}G" if d.get("total_ram_gb") is not None else "-"
+                disk_s = d.get("disk_free_bucket") or "-"
+                ram_disk = f"{ram_s}/{disk_s}"
+                surface = d.get("client_surface") or d.get("device_type") or "-"
+                model_gpu = d.get("device_model") or "-"
+                if d.get("gpu_model"):
+                    model_gpu = f"{model_gpu} ({d.get('gpu_model')})"
+                cc_loc = f"{d.get('country_code') or '-'} {d.get('locale') or ''}".strip()
+                net_pwr = f"{d.get('connection_type') or '-'}/{d.get('power_source') or '-'}"
+                dl_stats = f"{_safe_int(d.get('downloads_ok'))}/{_safe_int(d.get('downloads_failed'))}"
+                feats = d.get("feature_flags") or []
+                feats_s = ",".join(str(x) for x in feats) if isinstance(feats, list) else str(feats or "-")
                 lines.append(
-                    f"  {disp_id:<{id_w}} | {_clip(d.get('device_type'), 10):<10} | "
+                    f"  {disp_id:<{id_w}} | {_clip(surface, 16):<16} | "
                     f"{_clip(d.get('app_version'), 7):<7} | {_clip(d.get('os_name'), 20):<20} | "
-                    f"{_clip(d.get('device_model'), 18):<18} | {ram_s:<6} | {_clip(cpu_s, 8):<8} | "
-                    f"{_clip(d.get('screen_res'), 11):<11} | {_clip(d.get('connection_type'), 9):<9} | "
-                    f"{_clip(loc_tz, 18):<18} | {_clip(d.get('friend_tag'), 10):<10} | "
+                    f"{_clip(model_gpu, 30):<30} | {_clip(ram_disk, 12):<12} | "
+                    f"{_clip(cc_loc, 16):<16} | {_clip(net_pwr, 11):<11} | "
+                    f"{dl_stats:<10} | {_clip(feats_s, 18):<18} | {_clip(d.get('friend_tag'), 9):<9} | "
                     f"{_safe_int(d.get('heartbeat_count')):<4} | {_short_ts(d.get('last_seen_at'))}"
                 )
 

@@ -115,3 +115,9 @@ Top Operating Systems:
   5. macOS Sonoma             290 ( 8.5%)
 ================================================================================
 ```
+
+For full maintainer inspection (all registered devices, GPU/CPU/storage/power specs, coarse GeoIP countries, extractor reliability, feature adoption, retention cohorts, crash rates per 1,000 runs, and `/version-policy` traffic), run:
+
+```bash
+python scripts/view_analytics.py --all --full-ids
+```
