@@ -2,6 +2,35 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [5.3.0] - 2026-12-06
+
+### Rich Device Diagnostics, Extractor Health Telemetry, GeoIP Analytics & Maintainer Dashboard
+
+Universal Media Downloader v5.3.0 upgrades end-to-end diagnostics and maintainer analytics across CLI, Desktop (Avalonia), Android, and the Neon/VPS backend with zero-PII hardware probes, anonymous extractor reliability counters, feature adoption insights, transient VPS GeoIP resolution, and daily version-policy traffic metrics.
+
+### Added & Improved
+
+- **Maintainer Analytics & Database Inspector (`scripts/view_analytics.py`)**:
+  - Added a standalone maintainer CLI script querying Neon PostgreSQL directly over HTTPS (`/sql`) alongside GitHub Releases stats, with `--all`, `--limit`, `--device`, `--device-type`, `--version`, `--friend`, `--search`, `--crashes`, `--full-ids`, `--full-traces`, `--json`, and `--export-csv` options.
+  - Displays retention cohorts, crash rate per 1,000 runs, extractor success/failure rates, feature adoption percentages, coarse GeoIP countries, and full device inventory.
+
+- **Rich Privacy-Safe Hardware & Environment Telemetry (CLI, Desktop C#, Android)**:
+  - Replaced Desktop C# `"PC"` model and `"Connected"` placeholders in `PlatformUtils.cs` with real Windows/Linux OEM manufacturer & model detection, Windows `DisplayVersion` OS strings, and active `Wi-Fi` / `Ethernet` interface detection.
+  - Added CPU/SoC brand, GPU model, distribution surface (`CLI`, `CLI-Frozen`, `Desktop MSI`, `Desktop Portable`, `Android APK`), app language, theme preset, AC/Battery power source, free disk space bucket, bundled `yt-dlp` / `FFmpeg` versions, and safe `settings_flags` across `universal_downloader/telemetry.py`, `PlatformUtils.cs`, and `DownloaderRepository.kt`.
+
+- **Anonymous Aggregate Extractor & Feature Usage Tracking (Zero URLs / Zero Filenames)**:
+  - Added local cumulative counters (`downloads_ok`, `downloads_failed`, per-extractor family stats such as `youtube`/`tiktok`/`facebook`, and `feature_flags`) wired into CLI (`cli.py`), Desktop (`MainWindow.axaml.cs`), and Android (`MainViewModel.kt`, `PreferencesStore.kt`), synced via the `record_extractor_stat` RPC.
+
+- **Neon Schema Views, VPS GeoIP & Version-Policy Traffic (`scripts/neon_schema.sql`, `worker.py`)**:
+  - Extended `device_installs` and backward-compatible `record_device_heartbeat(...)` (preserving 13-arg legacy clients) plus views `v_geo_country_stats`, `v_retention_cohorts`, `v_crash_rate_by_version`, `v_extractor_health`, `v_feature_adoption`, and `v_policy_traffic`.
+  - Upgraded `deploy/vps_telemetry_worker/worker.py` with allowlisted `record_extractor_stat`, in-memory `GeoIPResolver` (`CF-IPCountry` / `X-Geo-Country` headers or optional MaxMind MMDB with `ANONYMIZE_LOGS=1` and zero IP storage), and batched daily `GET /version-policy` traffic counters (`record_policy_check`).
+  - Routed CLI (`version_policy.py`), Desktop (`UpdateChecker.cs`), and Android (`AppUpdateChecker.kt`) version-policy checks through `/version-policy` first with automatic GitHub `version_policy.json` fallback, and aligned baseline supported version defaults to `5.2.0`.
+
+- **Automated Test Coverage**:
+  - Added unit tests in `tests/test_view_analytics.py`, expanded `tests/test_neon_setup.py`, `tests/test_vps_worker.py`, `tests/test_telemetry.py`, `tests/test_version_policy.py`, `tests/UniversalDownloader.Core.Tests`, and `ModelsUnitTest.kt`.
+
+---
+
 ## [5.2.1] - 2026-12-06
 
 ### Isolated VPS Telemetry Gateway, Automated Neon Postgres Setup, CI & Release Hardening

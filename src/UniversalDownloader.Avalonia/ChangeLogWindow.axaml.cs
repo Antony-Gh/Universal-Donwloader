@@ -11,7 +11,7 @@ public partial class ChangeLogWindow : Window
 {
     private readonly bool _isArabic;
 
-    public ChangeLogWindow() : this("5.2.1", false)
+    public ChangeLogWindow() : this("5.3.0", false)
     {
     }
 
@@ -36,11 +36,11 @@ public partial class ChangeLogWindow : Window
             WhatsNewSubtitleText.Text = "تم تحديث برنامج Universal Media Downloader بنجاح. إليك أبرز المزايا والإصلاحات الجديدة.";
             ReleaseStatusBadge.Text = "أحدث إصدار";
             HighlightsHeader.Text = "أبرز التحسينات والمزايا الجديدة";
-            ReleaseSummaryTitle.Text = "بوابة قياس معزولة، حزم موثقة وأحجام أصغر بأكثر من 50%";
-            ReleaseSummaryDesc.Text = "يضيف الإصدار 5.2.1 بوابة HTTPS معزولة لسياسة الإصدارات والقياس، وتهيئة تلقائية لقاعدة Neon Postgres، وتوحيد حزم الإصدارات مع فحص SHA-256، بجانب منتقي القوائم واستوديو الضغط والقص والمزامنة السحابية.";
+            ReleaseSummaryTitle.Text = "تشخيصات جهاز شاملة، مراقبة كفاءة المستخرجات وتحليلات GeoIP";
+            ReleaseSummaryDesc.Text = "يقدم الإصدار 5.3.0 قياساً أدق لبيانات العتاد والشبكة (Wi-Fi/Ethernet وGPU وOEM) وموثوقية المستخرجات بدون أي روابط، وتتبع GeoIP وسياسة الإصدارات عبر VPS، بجانب منتقي القوائم واستوديو الضغط والقص والمزامنة السحابية.";
 
-            Feature1Title.Text = "بوابة القياس السحابية والتحقق من سلامة الإصدارات";
-            Feature1Desc.Text = "بوابة HTTPS معزولة بدون أسرار قاعدة بيانات داخل التطبيق، وإعداد تلقائي لـ Neon Postgres، وفحص تكامل الأرشيف وSHA256SUMS، مع تحسينات استقرار IPv4 وUTF-8.";
+            Feature1Title.Text = "تشخيصات العتاد وكفاءة المستخرجات وبوابة القياس المحسّنة";
+            Feature1Desc.Text = "اكتشاف دقيق لموديل الجهاز والمعالج والرسوميات والقرص وحالة الشبكة، مع إحصائيات استخدام الميزات ونجاح المستخرجات بدون جمع أي روابط أو ملفات.";
 
             Feature2Title.Text = "منتقي قوائم التشغيل والقنوات المرئي";
             Feature2Desc.Text = "استعراض فيديوهات القوائم والقنوات بالصور المصغرة والمدة والحجم التقديري لكل عنصر واختيار ما تريد تحميله.";
@@ -97,11 +97,11 @@ public partial class ChangeLogWindow : Window
         }
 
         ChangelogRawText.Text = $"Universal Media Downloader v{currentVersion}\n" +
-                                "- Isolated HTTPS VPS telemetry & version-policy gateway backed by Neon PostgreSQL (zero credentials shipped in binaries).\n" +
-                                "- Automated Neon Postgres schema provisioning (scripts/setup_neon_db.py) & BIGINT analytics formatting fix.\n" +
-                                "- Unified versioned release archives with 7z integrity testing and SHA256SUMS verification across all platforms.\n" +
-                                "- Portable Linux CI pytest suite, extractor health monitor improvements, and Python/Android deprecation cleanups.\n" +
-                                "- Over 50% smaller builds alongside Visual Playlist Picker, Media Shrink & Clip Studio, and Cloud Sync.";
+                                "- Rich privacy-safe OEM, GPU, CPU, disk bucket, power source, and Wi-Fi/Ethernet probes across CLI, Desktop, and Android.\n" +
+                                "- Zero-URL anonymous extractor reliability counters & feature adoption tracking synced via record_extractor_stat.\n" +
+                                "- Transient in-memory GeoIP resolution and daily GET /version-policy traffic tracking on the VPS gateway.\n" +
+                                "- Maintainer database inspector (scripts/view_analytics.py) with retention cohorts, crash rates, and CSV/JSON export.\n" +
+                                "- Visual Playlist Picker, Media Shrink & Clip Studio, Karaoke Stems, and Cloud Sync.";
     }
 
     private void ViewOnlineButton_Click(object? sender, RoutedEventArgs e)
