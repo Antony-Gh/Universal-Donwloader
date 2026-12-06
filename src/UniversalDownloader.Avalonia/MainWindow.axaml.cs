@@ -1464,6 +1464,7 @@ public partial class MainWindow : Window
 
     private void OnDownloadCompleted(object? sender, DownloadCompleteEvent e)
     {
+        _ = PlatformUtils.ReportDownloadOutcomeAsync(e.Url, succeeded: true, settings: _settings);
         Dispatcher.UIThread.Post(async () =>
         {
             DownloadProgressBar.IsIndeterminate = false;
@@ -1478,6 +1479,7 @@ public partial class MainWindow : Window
 
     private void OnDownloadFailed(object? sender, DownloadErrorEvent e)
     {
+        _ = PlatformUtils.ReportDownloadOutcomeAsync(e.Url, succeeded: false, settings: _settings);
         Dispatcher.UIThread.Post(() =>
         {
             DownloadProgressBar.IsIndeterminate = false;
@@ -3440,6 +3442,7 @@ public partial class MainWindow : Window
 
     private void DisplayPlaylistCards(MediaMetadataModel meta, Uri uri, string? cookiesBrowser, string? cookiesFile)
     {
+        PlatformUtils.RecordFeatureUsed("playlist_picker");
         _currentMetadata = meta;
         UpdateEstimatedDownloadSize();
         MetadataCard.IsVisible = false;
@@ -4192,6 +4195,7 @@ public partial class MainWindow : Window
             }
 
             var qrWin = new ShareQrWindow(record.PrimaryFilepath, _settings.Language == "ar");
+            PlatformUtils.RecordFeatureUsed("wifi_qr");
             await qrWin.ShowDialog(this);
         }
     }
@@ -4471,6 +4475,7 @@ public partial class MainWindow : Window
 
     private async void SmartRulesButton_Click(object? sender, RoutedEventArgs e)
     {
+        PlatformUtils.RecordFeatureUsed("auto_rules");
         var rulesWin = new RulesWindow(_settings.Language == "ar");
         await rulesWin.ShowDialog(this);
         GlobalStatusText.Text = _settings.Language == "ar"
@@ -4480,6 +4485,7 @@ public partial class MainWindow : Window
 
     private async void CloudBackupButton_Click(object? sender, RoutedEventArgs e)
     {
+        PlatformUtils.RecordFeatureUsed("cloud_backup");
         var backupWin = new BackupSyncWindow(_settings, GetEffectiveOutputDirectory(), _settings.Language == "ar");
         await backupWin.ShowDialog(this);
         if (backupWin.BundleImported)
@@ -4615,6 +4621,7 @@ public partial class MainWindow : Window
         };
 
         AiStemsRunButton.IsEnabled = false;
+        PlatformUtils.RecordFeatureUsed("karaoke");
         AiStemsProgress.IsVisible = true;
         AiStemsOpenOutButton.IsVisible = false;
         AiStemsStatusText.Text = $"Separating stems ({mode})...";
@@ -4690,6 +4697,7 @@ public partial class MainWindow : Window
         };
 
         ShrinkRunButton.IsEnabled = false;
+        PlatformUtils.RecordFeatureUsed("shrink_studio");
         ShrinkProgress.IsVisible = true;
         ShrinkOpenOutButton.IsVisible = false;
         ShrinkStatusText.Text = $"Shrinking video to fit {targetSpec}...";
@@ -4753,6 +4761,7 @@ public partial class MainWindow : Window
         var lossless = TrimLosslessCheck.IsChecked == true;
 
         TrimRunButton.IsEnabled = false;
+        PlatformUtils.RecordFeatureUsed("shrink_studio");
         TrimProgress.IsVisible = true;
         TrimOpenOutButton.IsVisible = false;
         TrimStatusText.Text = lossless ? "Trimming clip (lossless stream copy)..." : "Trimming clip (frame-exact re-encode)...";

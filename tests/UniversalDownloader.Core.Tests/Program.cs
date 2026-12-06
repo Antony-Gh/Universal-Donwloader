@@ -1189,6 +1189,41 @@ RunTest("DownloaderClient URL classifiers and trailing-backslash ArgumentList ha
     }
 });
 
+RunTest("PlatformUtils rich device probes, extractor slug normalization, and proxy policy URL derivation", () =>
+{
+    AssertTrue(!string.IsNullOrWhiteSpace(PlatformUtils.DetectDeviceModel()), "DetectDeviceModel is non-empty");
+    AssertTrue(!string.IsNullOrWhiteSpace(PlatformUtils.DetectOsDescription()), "DetectOsDescription is non-empty");
+    AssertTrue(!string.IsNullOrWhiteSpace(PlatformUtils.DetectConnectionType()), "DetectConnectionType is non-empty");
+    AssertTrue(!string.IsNullOrWhiteSpace(PlatformUtils.DetectClientSurface()), "DetectClientSurface is non-empty");
+    AssertTrue(PlatformUtils.DetectDiskFreeBucket() is "<5GB" or "5-20GB" or "20-100GB" or "100GB+" or "Unknown", "DetectDiskFreeBucket returns valid bucket");
+
+    AssertEqual("youtube", PlatformUtils.NormalizeExtractorName("https://www.youtube.com/watch?v=SECRET123"));
+    AssertEqual("tiktok", PlatformUtils.NormalizeExtractorName("https://www.tiktok.com/@user/video/123"));
+    AssertEqual("generic", PlatformUtils.NormalizeExtractorName("https://example.org/video.mp4"));
+
+    var derived = UpdateChecker.DeriveProxyPolicyUrl("https://telemetry.anthony-gaius.me:8443/sql", "5.2.1", "Desktop MSI");
+    AssertEqual("https://telemetry.anthony-gaius.me:8443/version-policy?ver=5.2.1&surface=Desktop%20MSI", derived);
+    AssertEqual(null, UpdateChecker.DeriveProxyPolicyUrl("postgresql://user:pass@ep.neon.tech/neondb"));
+
+    var tmpStateFile = Path.Combine(Path.GetTempPath(), $"ud_state_{Guid.NewGuid():N}.json");
+    try
+    {
+        PlatformUtils.RecordFeatureUsed("shrink_studio", tmpStateFile);
+        var state = PlatformUtils.RecordLocalDownloadOutcome("https://youtu.be/abc", true, "playlist_picker", tmpStateFile);
+        state = PlatformUtils.RecordLocalDownloadOutcome("https://youtu.be/xyz", false, null, tmpStateFile);
+        AssertEqual(1, state.DownloadsOk);
+        AssertEqual(1, state.DownloadsFailed);
+        AssertEqual(1, state.ExtractorStats["youtube"].Ok);
+        AssertEqual(1, state.ExtractorStats["youtube"].Fail);
+        AssertTrue(state.FeatureFlags.Contains("shrink_studio"), "shrink_studio recorded");
+        AssertTrue(state.FeatureFlags.Contains("playlist_picker"), "playlist_picker recorded");
+    }
+    finally
+    {
+        try { if (File.Exists(tmpStateFile)) File.Delete(tmpStateFile); } catch { }
+    }
+});
+
 
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;

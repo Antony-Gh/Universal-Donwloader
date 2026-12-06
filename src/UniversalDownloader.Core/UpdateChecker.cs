@@ -25,7 +25,7 @@ public record VersionPolicyResult
 {
     public bool IsSupported { get; init; } = true;
     public bool IsBlockedVersion { get; init; }
-    public string MinSupportedVersion { get; init; } = "3.6.0";
+    public string MinSupportedVersion { get; init; } = "5.2.0";
     public string LatestVersion { get; init; } = "5.2.1";
     public string SunsetMessage { get; init; } = string.Empty;
     public string DownloadUrl { get; init; } = "https://github.com/Antony-Gh/Universal-Donwloader/releases/latest";
@@ -123,26 +123,62 @@ public static class UpdateChecker
         return $"{ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}";
     }
 
+    public static string? DeriveProxyPolicyUrl(string? telemetryUrl, string? currentVersion = null, string? surface = null)
+    {
+        var clean = telemetryUrl?.Trim();
+        if (string.IsNullOrWhiteSpace(clean)) return null;
+        if (!clean.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            && !clean.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            return null;
+        var trimmed = clean.TrimEnd('/');
+        if (!trimmed.EndsWith("/sql", StringComparison.OrdinalIgnoreCase)) return null;
+        var baseUrl = trimmed[..^4];
+        var ver = Uri.EscapeDataString(NormalizeVersion(currentVersion ?? GetCurrentVersion()));
+        var surf = Uri.EscapeDataString(string.IsNullOrWhiteSpace(surface) ? PlatformUtils.DetectClientSurface() : surface);
+        return $"{baseUrl}/version-policy?ver={ver}&surface={surf}";
+    }
+
     /// <summary>
-    /// Fetches the public version_policy.json (the same file the CLI and Android app read)
-    /// and evaluates it for the running version. Falls back to embedded defaults when offline.
+    /// Fetches the active version policy from the VPS proxy /version-policy endpoint first (when
+    /// TelemetryUrl is configured), falling back seamlessly to GitHub's public version_policy.json.
     /// </summary>
     public static async Task<VersionPolicyResult> CheckVersionPolicyAsync(UserSettings? settings = null)
     {
         string? json = null;
+        var currentVer = GetCurrentVersion();
         try
         {
-            var rawUrl = Environment.GetEnvironmentVariable("UD_VERSION_POLICY_URL");
-            if (string.IsNullOrWhiteSpace(rawUrl))
-                rawUrl = $"https://raw.githubusercontent.com/{RepoOwner}/{RepoName}/master/version_policy.json";
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            var resp = await ApiHttp.GetAsync(rawUrl, cts.Token).ConfigureAwait(false);
-            if (resp.IsSuccessStatusCode)
-                json = await resp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+            var envOverride = Environment.GetEnvironmentVariable("UD_VERSION_POLICY_URL");
+            if (string.IsNullOrWhiteSpace(envOverride))
+            {
+                var proxyPolicyUrl = DeriveProxyPolicyUrl(settings?.TelemetryUrl ?? TelemetryUrl, currentVer);
+                if (!string.IsNullOrWhiteSpace(proxyPolicyUrl))
+                {
+                    try
+                    {
+                        using var proxyCts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                        var proxyResp = await ApiHttp.GetAsync(proxyPolicyUrl, proxyCts.Token).ConfigureAwait(false);
+                        if (proxyResp.IsSuccessStatusCode)
+                            json = await proxyResp.Content.ReadAsStringAsync(proxyCts.Token).ConfigureAwait(false);
+                    }
+                    catch { }
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                var rawUrl = !string.IsNullOrWhiteSpace(envOverride)
+                    ? envOverride
+                    : $"https://raw.githubusercontent.com/{RepoOwner}/{RepoName}/master/version_policy.json";
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                var resp = await ApiHttp.GetAsync(rawUrl, cts.Token).ConfigureAwait(false);
+                if (resp.IsSuccessStatusCode)
+                    json = await resp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+            }
         }
         catch { }
 
-        return EvaluateVersionPolicy(GetCurrentVersion(), json);
+        return EvaluateVersionPolicy(currentVer, json);
     }
 
     /// <summary>
@@ -152,8 +188,8 @@ public static class UpdateChecker
     /// </summary>
     public static VersionPolicyResult EvaluateVersionPolicy(string currentVersion, string? policyJson)
     {
-        var minSupported = "3.6.0";
-        var latestVersion = "3.6.0";
+        var minSupported = "5.2.0";
+        var latestVersion = "5.2.0";
         var sunsetMsg = "This version of Universal Media Downloader has reached End of Life and is no longer supported. Please update to continue.";
         var downloadUrl = LatestReleaseWebUrl;
         var mode = "block";

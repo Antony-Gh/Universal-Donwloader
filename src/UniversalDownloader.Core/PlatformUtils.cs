@@ -1,5 +1,9 @@
 using System.Diagnostics;
+using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using UniversalDownloader.Core.Models;
 
 namespace UniversalDownloader.Core;
 
@@ -658,6 +662,51 @@ public static class PlatformUtils
         return "Desktop PC";
     }
 
+    private static readonly object TelemetryStateLock = new();
+
+    private static string TelemetryStateFilePath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "UniversalDownloader",
+        "device_id.json"
+    );
+
+    internal static LocalDeviceTelemetryState LoadTelemetryState(string? customFilePath = null)
+    {
+        var file = customFilePath ?? TelemetryStateFilePath;
+        lock (TelemetryStateLock)
+        {
+            try
+            {
+                if (File.Exists(file))
+                {
+                    var text = File.ReadAllText(file);
+                    var loaded = JsonSerializer.Deserialize(text, DownloaderJsonContext.Default.LocalDeviceTelemetryState);
+                    if (loaded != null)
+                        return loaded;
+                }
+            }
+            catch { }
+            return new LocalDeviceTelemetryState();
+        }
+    }
+
+    internal static void SaveTelemetryState(LocalDeviceTelemetryState state, string? customFilePath = null)
+    {
+        var file = customFilePath ?? TelemetryStateFilePath;
+        lock (TelemetryStateLock)
+        {
+            try
+            {
+                var dir = Path.GetDirectoryName(file);
+                if (!string.IsNullOrWhiteSpace(dir))
+                    Directory.CreateDirectory(dir);
+                var json = JsonSerializer.Serialize(state, DownloaderJsonContext.Default.LocalDeviceTelemetryState);
+                File.WriteAllText(file, json);
+            }
+            catch { }
+        }
+    }
+
     /// <summary>
     /// Returns or creates a persistent anonymous UUIDv4 for this installation.
     /// Stored in LocalApplicationData/UniversalDownloader/device_id.json.
@@ -666,29 +715,13 @@ public static class PlatformUtils
     {
         try
         {
-            var dir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "UniversalDownloader"
-            );
-            Directory.CreateDirectory(dir);
-            var file = Path.Combine(dir, "device_id.json");
-            if (File.Exists(file))
-            {
-                var text = File.ReadAllText(file);
-                using var doc = System.Text.Json.JsonDocument.Parse(text);
-                if (doc.RootElement.TryGetProperty("install_id", out var prop))
-                {
-                    var id = prop.GetString();
-                    if (!string.IsNullOrWhiteSpace(id) && Guid.TryParse(id, out _))
-                    {
-                        return id;
-                    }
-                }
-            }
+            var state = LoadTelemetryState();
+            if (!string.IsNullOrWhiteSpace(state.InstallId) && Guid.TryParse(state.InstallId, out _))
+                return state.InstallId;
 
-            var newId = Guid.NewGuid().ToString();
-            File.WriteAllText(file, $"{{\"install_id\":\"{newId}\"}}");
-            return newId;
+            state.InstallId = Guid.NewGuid().ToString();
+            SaveTelemetryState(state);
+            return state.InstallId;
         }
         catch
         {
@@ -844,6 +877,401 @@ public static class PlatformUtils
         return req;
     }
 
+    public static string DetectOsDescription()
+    {
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                var ver = Environment.OSVersion.Version;
+                var product = ver.Build >= 22000 ? "Windows 11" : "Windows 10";
+                string? displayVer = null;
+                try
+                {
+                    using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
+                    displayVer = key?.GetValue("DisplayVersion")?.ToString()?.Trim();
+                }
+                catch { }
+                return string.IsNullOrWhiteSpace(displayVer)
+                    ? $"{product} ({ver})"
+                    : $"{product} {displayVer} ({ver})";
+            }
+        }
+        catch { }
+        return RuntimeInformation.OSDescription;
+    }
+
+    public static string DetectDeviceModel()
+    {
+        try
+        {
+            string[] ignored = ["System Product Name", "System manufacturer", "To be filled by O.E.M.", "Default string", "None", ""];
+            if (OperatingSystem.IsWindows())
+            {
+                using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\BIOS");
+                var mfg = key?.GetValue("SystemManufacturer")?.ToString()?.Trim() ?? "";
+                var prod = key?.GetValue("SystemProductName")?.ToString()?.Trim() ?? "";
+                if (ignored.Contains(mfg, StringComparer.OrdinalIgnoreCase)) mfg = "";
+                if (ignored.Contains(prod, StringComparer.OrdinalIgnoreCase)) prod = "";
+                if (!string.IsNullOrEmpty(mfg) && !string.IsNullOrEmpty(prod))
+                {
+                    var combined = prod.StartsWith(mfg, StringComparison.OrdinalIgnoreCase) ? prod : $"{mfg} {prod}";
+                    return combined.Length > 120 ? combined[..120] : combined;
+                }
+                if (!string.IsNullOrEmpty(prod))
+                    return prod.Length > 120 ? prod[..120] : prod;
+            }
+            else if (IsLinux)
+            {
+                var vendor = File.Exists("/sys/devices/virtual/dmi/id/sys_vendor")
+                    ? File.ReadAllText("/sys/devices/virtual/dmi/id/sys_vendor").Trim()
+                    : "";
+                var prod = File.Exists("/sys/devices/virtual/dmi/id/product_name")
+                    ? File.ReadAllText("/sys/devices/virtual/dmi/id/product_name").Trim()
+                    : "";
+                if (ignored.Contains(vendor, StringComparer.OrdinalIgnoreCase)) vendor = "";
+                if (ignored.Contains(prod, StringComparer.OrdinalIgnoreCase)) prod = "";
+                if (!string.IsNullOrEmpty(vendor) && !string.IsNullOrEmpty(prod))
+                {
+                    var combined = prod.StartsWith(vendor, StringComparison.OrdinalIgnoreCase) ? prod : $"{vendor} {prod}";
+                    return combined.Length > 120 ? combined[..120] : combined;
+                }
+                if (!string.IsNullOrEmpty(prod))
+                    return prod.Length > 120 ? prod[..120] : prod;
+            }
+        }
+        catch { }
+        return "PC";
+    }
+
+    public static string DetectConnectionType()
+    {
+        try
+        {
+            var interfaces = NetworkInterface.GetAllNetworkInterfaces()
+                .Where(n => n.OperationalStatus == OperationalStatus.Up
+                            && n.NetworkInterfaceType != NetworkInterfaceType.Loopback
+                            && n.NetworkInterfaceType != NetworkInterfaceType.Tunnel)
+                .ToList();
+
+            if (interfaces.Any(n => n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211))
+                return "Wi-Fi";
+            if (interfaces.Any(n => n.NetworkInterfaceType == NetworkInterfaceType.Ethernet
+                                    || n.NetworkInterfaceType == NetworkInterfaceType.GigabitEthernet
+                                    || n.NetworkInterfaceType == NetworkInterfaceType.FastEthernetT
+                                    || n.NetworkInterfaceType == NetworkInterfaceType.FastEthernetFx))
+                return "Ethernet";
+            return NetworkInterface.GetIsNetworkAvailable() ? "Connected" : "Offline";
+        }
+        catch
+        {
+            return "Unknown";
+        }
+    }
+
+    public static string? DetectCpuBrand()
+    {
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0");
+                var raw = key?.GetValue("ProcessorNameString")?.ToString()?.Trim();
+                if (!string.IsNullOrWhiteSpace(raw))
+                {
+                    var clean = Regex.Replace(raw, @"\s+", " ");
+                    return clean.Length > 120 ? clean[..120] : clean;
+                }
+            }
+            else if (IsLinux && File.Exists("/proc/cpuinfo"))
+            {
+                foreach (var line in File.ReadLines("/proc/cpuinfo"))
+                {
+                    if ((line.StartsWith("model name", StringComparison.OrdinalIgnoreCase)
+                         || line.StartsWith("Hardware", StringComparison.OrdinalIgnoreCase))
+                        && line.Contains(':'))
+                    {
+                        var val = line.Split(':', 2)[1].Trim();
+                        if (!string.IsNullOrWhiteSpace(val))
+                            return val.Length > 120 ? val[..120] : val;
+                    }
+                }
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    public static string? DetectGpuModel()
+    {
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                var candidates = new List<string>();
+                const string baseClassKey = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002b103188}";
+                foreach (var sub in new[] { "0000", "0001", "0002", "0003" })
+                {
+                    try
+                    {
+                        using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey($"{baseClassKey}\\{sub}");
+                        var desc = key?.GetValue("DriverDesc")?.ToString()?.Trim();
+                        if (!string.IsNullOrWhiteSpace(desc) && !desc.Contains("Basic Display", StringComparison.OrdinalIgnoreCase))
+                            candidates.Add(desc);
+                    }
+                    catch { }
+                }
+                foreach (var pref in new[] { "nvidia", "amd", "radeon", "geforce", "intel", "arc" })
+                {
+                    var match = candidates.FirstOrDefault(c => c.Contains(pref, StringComparison.OrdinalIgnoreCase));
+                    if (match != null) return match.Length > 120 ? match[..120] : match;
+                }
+                if (candidates.Count > 0)
+                    return candidates[0].Length > 120 ? candidates[0][..120] : candidates[0];
+            }
+            else if (IsLinux && Directory.Exists("/proc/driver/nvidia/gpus"))
+            {
+                foreach (var dir in Directory.GetDirectories("/proc/driver/nvidia/gpus"))
+                {
+                    var infoPath = Path.Combine(dir, "information");
+                    if (!File.Exists(infoPath)) continue;
+                    foreach (var line in File.ReadLines(infoPath))
+                    {
+                        if (line.StartsWith("Model:", StringComparison.OrdinalIgnoreCase))
+                            return line.Split(':', 2)[1].Trim();
+                    }
+                }
+            }
+            else if (IsMacOS && RuntimeInformation.ProcessArchitecture == Architecture.Arm64)
+            {
+                return "Apple Silicon GPU";
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    public static string DetectPowerSource()
+    {
+        try
+        {
+            if (OperatingSystem.IsWindows() && GetSystemPowerStatus(out var sps))
+            {
+                if (sps.ACLineStatus == 1) return "AC";
+                if (sps.ACLineStatus == 0) return "Battery";
+            }
+            else if (IsLinux && Directory.Exists("/sys/class/power_supply"))
+            {
+                foreach (var dir in Directory.GetDirectories("/sys/class/power_supply"))
+                {
+                    var onlineFile = Path.Combine(dir, "online");
+                    if (!File.Exists(onlineFile)) continue;
+                    var val = File.ReadAllText(onlineFile).Trim();
+                    if (val == "1") return "AC";
+                    if (val == "0") return "Battery";
+                }
+            }
+        }
+        catch { }
+        return "Unknown";
+    }
+
+    public static string DetectDiskFreeBucket(string? outputDir = null)
+    {
+        try
+        {
+            var probe = !string.IsNullOrWhiteSpace(outputDir) && Directory.Exists(outputDir)
+                ? outputDir
+                : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            var root = Path.GetPathRoot(probe);
+            if (string.IsNullOrWhiteSpace(root)) return "Unknown";
+            var drive = new DriveInfo(root);
+            var freeGb = drive.AvailableFreeSpace / (1024.0 * 1024 * 1024);
+            if (freeGb < 5) return "<5GB";
+            if (freeGb < 20) return "5-20GB";
+            if (freeGb < 100) return "20-100GB";
+            return "100GB+";
+        }
+        catch
+        {
+            return "Unknown";
+        }
+    }
+
+    public static string DetectClientSurface()
+    {
+        if (IsWindows)
+            return UpdateChecker.IsInstalledInProgramFiles() ? "Desktop MSI" : "Desktop Portable";
+        if (IsMacOS) return "Desktop macOS";
+        if (IsLinux) return "Desktop Linux";
+        return "Desktop";
+    }
+
+    public static string? DetectBundledFfmpegVersion(string? customStateFile = null)
+    {
+        try
+        {
+            var binDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "UniversalDownloader",
+                "bin"
+            );
+            var exeName = IsWindows ? "ffmpeg.exe" : "ffmpeg";
+            var candidate = File.Exists(Path.Combine(binDir, exeName))
+                ? Path.Combine(binDir, exeName)
+                : exeName;
+
+            var state = LoadTelemetryState(customStateFile);
+            if (string.Equals(state.FfmpegPath, candidate, StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrWhiteSpace(state.FfmpegVersion))
+            {
+                return state.FfmpegVersion;
+            }
+
+            using var proc = Process.Start(new ProcessStartInfo(candidate, "-version")
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            });
+            if (proc == null) return null;
+            var firstLine = proc.StandardOutput.ReadLine();
+            proc.WaitForExit(1500);
+            if (string.IsNullOrWhiteSpace(firstLine)) return null;
+            var m = Regex.Match(firstLine, @"ffmpeg\s+version\s+([^\s]+)", RegexOptions.IgnoreCase);
+            if (!m.Success) return null;
+            var ver = m.Groups[1].Value.Trim();
+            if (ver.Length > 32) ver = ver[..32];
+            state.FfmpegPath = candidate;
+            state.FfmpegVersion = ver;
+            SaveTelemetryState(state, customStateFile);
+            return ver;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public static string NormalizeExtractorName(string? urlOrPlatform)
+    {
+        if (string.IsNullOrWhiteSpace(urlOrPlatform)) return "generic";
+        var raw = urlOrPlatform.Trim().ToLowerInvariant();
+        if (raw.Contains("youtube") || raw.Contains("youtu.be")) return "youtube";
+        if (raw.Contains("tiktok")) return "tiktok";
+        if (raw.Contains("instagram") || raw.Contains("instagr.am")) return "instagram";
+        if (raw.Contains("facebook") || raw.Contains("fb.watch") || raw.Contains("fb.com")) return "facebook";
+        if (raw.Contains("twitter") || raw.Contains("x.com")) return "twitter";
+        if (raw.Contains("reddit") || raw.Contains("redd.it")) return "reddit";
+        if (raw.Contains("vimeo")) return "vimeo";
+        if (raw.Contains("twitch")) return "twitch";
+        if (raw.Contains("soundcloud")) return "soundcloud";
+        if (raw.Contains("pinterest") || raw.Contains("pin.it")) return "pinterest";
+        if (raw.Contains("dailymotion") || raw.Contains("dai.ly")) return "dailymotion";
+        if (raw.Contains("bilibili")) return "bilibili";
+        if (raw.Contains("archive.org")) return "archive";
+        var cleaned = Regex.Replace(raw, @"[^a-z0-9_]+", "");
+        return !string.IsNullOrEmpty(cleaned) && !cleaned.Contains("http") && cleaned.Length <= 24 ? cleaned : "generic";
+    }
+
+    public static void RecordFeatureUsed(string feature, string? customStateFile = null)
+    {
+        if (string.IsNullOrWhiteSpace(feature)) return;
+        try
+        {
+            var clean = feature.Trim().ToLowerInvariant();
+            var state = LoadTelemetryState(customStateFile);
+            if (!state.FeatureFlags.Contains(clean, StringComparer.OrdinalIgnoreCase))
+            {
+                state.FeatureFlags.Add(clean);
+                SaveTelemetryState(state, customStateFile);
+            }
+        }
+        catch { }
+    }
+
+    public static LocalDeviceTelemetryState RecordLocalDownloadOutcome(
+        string urlOrExtractor,
+        bool succeeded,
+        string? feature = null,
+        string? customStateFile = null)
+    {
+        var state = LoadTelemetryState(customStateFile);
+        if (succeeded) state.DownloadsOk++;
+        else state.DownloadsFailed++;
+
+        var ext = NormalizeExtractorName(urlOrExtractor);
+        if (!state.ExtractorStats.TryGetValue(ext, out var counts))
+        {
+            counts = new ExtractorStatCount();
+            state.ExtractorStats[ext] = counts;
+        }
+        if (succeeded) counts.Ok++;
+        else counts.Fail++;
+
+        if (!string.IsNullOrWhiteSpace(feature))
+        {
+            var clean = feature.Trim().ToLowerInvariant();
+            if (!state.FeatureFlags.Contains(clean, StringComparer.OrdinalIgnoreCase))
+                state.FeatureFlags.Add(clean);
+        }
+
+        SaveTelemetryState(state, customStateFile);
+        return state;
+    }
+
+    private static string SqlStrOrNull(string? val, int maxLen = 128)
+    {
+        if (string.IsNullOrWhiteSpace(val)) return "NULL";
+        var cleaned = val.Trim();
+        if (cleaned.Length > maxLen) cleaned = cleaned[..maxLen];
+        return $"'{cleaned.Replace("'", "''")}'";
+    }
+
+    public static async Task<bool> ReportDownloadOutcomeAsync(
+        string? urlOrExtractor,
+        bool succeeded,
+        UserSettings? settings = null,
+        string? feature = null)
+    {
+        try
+        {
+            if (Environment.GetEnvironmentVariable("UD_NO_TELEMETRY") is "1" or "true")
+                return false;
+            if (settings != null && !settings.TelemetryEnabled)
+                return false;
+
+            var ext = NormalizeExtractorName(urlOrExtractor);
+            RecordLocalDownloadOutcome(ext, succeeded, feature);
+
+            var url = settings?.TelemetryUrl
+                ?? Environment.GetEnvironmentVariable("NEON_DATABASE_URL")
+                ?? Environment.GetEnvironmentVariable("UD_TELEMETRY_URL")
+                ?? UpdateChecker.TelemetryUrl;
+
+            if (string.IsNullOrWhiteSpace(url)) return false;
+
+            var key = settings?.TelemetryKey
+                ?? Environment.GetEnvironmentVariable("NEON_TELEMETRY_KEY");
+
+            var installId = GetOrCreateInstallId();
+            var escId = installId.Replace("'", "''");
+            var escExt = ext.Replace("'", "''");
+            var featSql = SqlStrOrNull(feature?.Trim().ToLowerInvariant(), 64);
+            var sql = $"SELECT record_extractor_stat('{escId}'::UUID, '{escExt}', {(succeeded ? 1 : 0)}, {featSql});";
+
+            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+            using var req = CreateNeonSqlRequest(url, key, sql);
+            var resp = await client.SendAsync(req).ConfigureAwait(false);
+            return resp.IsSuccessStatusCode;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     /// <summary>
     /// Sends an anonymous heartbeat to Neon Serverless Postgres via SQL-over-HTTPS.
     /// Safe, non-blocking, zero personal data.
@@ -858,20 +1286,21 @@ public static class PlatformUtils
             if (settings != null && !settings.TelemetryEnabled)
                 return false;
 
-            var url = settings?.TelemetryUrl 
+            var url = settings?.TelemetryUrl
                 ?? Environment.GetEnvironmentVariable("NEON_DATABASE_URL")
                 ?? Environment.GetEnvironmentVariable("UD_TELEMETRY_URL")
                 ?? UpdateChecker.TelemetryUrl;
 
             if (string.IsNullOrWhiteSpace(url)) return false;
 
-            var key = settings?.TelemetryKey 
+            var key = settings?.TelemetryKey
                 ?? Environment.GetEnvironmentVariable("NEON_TELEMETRY_KEY");
 
             var installId = GetOrCreateInstallId();
+            var state = LoadTelemetryState();
             var deviceType = DetectDeviceType();
-            var osName = RuntimeInformation.OSDescription;
-            var deviceModel = "PC";
+            var osName = DetectOsDescription();
+            var deviceModel = DetectDeviceModel();
             var appVersion = UpdateChecker.GetCurrentVersion();
             var locale = System.Globalization.CultureInfo.CurrentCulture.Name;
             var timezone = TimeZoneInfo.Local.StandardName;
@@ -879,8 +1308,36 @@ public static class PlatformUtils
             var cpuArch = RuntimeInformation.ProcessArchitecture.ToString();
             var ramGb = DetectTotalRamGb();
             var screenRes = DetectScreenResolution();
-            var connType = System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable() ? "Connected" : "Offline";
+            var connType = DetectConnectionType();
             var friendTag = DetectFriendTag(settings);
+            var gpuModel = DetectGpuModel();
+            var cpuBrand = DetectCpuBrand();
+            var clientSurface = DetectClientSurface();
+            var appLang = settings?.Language ?? "en";
+            var themePreset = settings?.ThemePreset ?? "default";
+            var powerSource = DetectPowerSource();
+            var diskBucket = DetectDiskFreeBucket(settings?.OutputDirectory);
+            var ffmpegVer = DetectBundledFfmpegVersion();
+
+            var settingsFlags = new Dictionary<string, bool>();
+            if (settings != null)
+            {
+                settingsFlags["sponsorblock"] = settings.SponsorBlockEnabled;
+                settingsFlags["aria2"] = settings.UseAria2;
+                settingsFlags["auto_checksum"] = settings.AutoChecksum;
+                settingsFlags["auto_scan"] = settings.AutoScanDownloads;
+                settingsFlags["auto_backup"] = settings.AutoBackupEnabled;
+                settingsFlags["subs"] = settings.EmbedSubs;
+            }
+            var settingsJson = settingsFlags.Count > 0
+                ? JsonSerializer.Serialize(settingsFlags, DownloaderJsonContext.Default.DictionaryStringBoolean)
+                : null;
+            var extractorJson = state.ExtractorStats.Count > 0
+                ? JsonSerializer.Serialize(state.ExtractorStats, DownloaderJsonContext.Default.DictionaryStringExtractorStatCount)
+                : null;
+            var featuresCsv = state.FeatureFlags.Count > 0
+                ? string.Join(",", state.FeatureFlags)
+                : null;
 
             var escId = installId.Replace("'", "''");
             var escType = deviceType.Replace("'", "''");
@@ -895,7 +1352,14 @@ public static class PlatformUtils
             var escRam = ramGb > 0 ? ramGb.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) : "NULL";
             var escFriend = !string.IsNullOrWhiteSpace(friendTag) ? $"'{friendTag.Replace("'", "''")}'" : "NULL";
 
-            var sql = $"SELECT record_device_heartbeat('{escId}'::UUID, '{escType}', '{escOs}', '{escModel}', '{escVer}', '{escLocale}', '{escTz}', {cpuCores}, '{escArch}', {escRam}, '{escScreen}', '{escConn}', {escFriend});";
+            var sql =
+                $"SELECT record_device_heartbeat('{escId}'::UUID, '{escType}', '{escOs}', '{escModel}', '{escVer}', " +
+                $"'{escLocale}', '{escTz}', {cpuCores}, '{escArch}', {escRam}, '{escScreen}', '{escConn}', {escFriend}, " +
+                $"{SqlStrOrNull(gpuModel, 128)}, {SqlStrOrNull(cpuBrand, 128)}, {SqlStrOrNull(clientSurface, 32)}, " +
+                $"{SqlStrOrNull(appLang, 16)}, {SqlStrOrNull(themePreset, 32)}, {SqlStrOrNull(powerSource, 16)}, " +
+                $"{SqlStrOrNull(diskBucket, 16)}, NULL, {SqlStrOrNull(ffmpegVer, 32)}, " +
+                $"{SqlStrOrNull(settingsJson, 2048)}, {state.DownloadsOk}, {state.DownloadsFailed}, " +
+                $"{SqlStrOrNull(extractorJson, 4096)}, {SqlStrOrNull(featuresCsv, 1024)});";
 
             using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
             using var req = CreateNeonSqlRequest(url, key, sql);

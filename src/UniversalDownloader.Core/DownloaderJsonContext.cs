@@ -24,6 +24,10 @@ namespace UniversalDownloader.Core;
 [JsonSerializable(typeof(SubscriptionSyncResult))]
 [JsonSerializable(typeof(UserSettings))]
 [JsonSerializable(typeof(PostCompletionAction))]
+[JsonSerializable(typeof(LocalDeviceTelemetryState))]
+[JsonSerializable(typeof(ExtractorStatCount))]
+[JsonSerializable(typeof(Dictionary<string, ExtractorStatCount>))]
+[JsonSerializable(typeof(Dictionary<string, bool>))]
 public partial class DownloaderJsonContext : JsonSerializerContext
 {
 }
