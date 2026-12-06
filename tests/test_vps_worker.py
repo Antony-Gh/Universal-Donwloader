@@ -9,10 +9,12 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from deploy.vps_telemetry_worker.worker import (
+    GeoIPResolver,
     SlidingWindowRateLimiter,
     WorkerConfig,
     load_env_file,
     make_handler_class,
+    parse_policy_client_info,
     resolve_neon_target,
     validate_rpc_sql,
 )
@@ -40,6 +42,12 @@ def test_validate_rpc_sql_allows_valid_rpcs():
     assert ok4 is True
     assert fn4 == "get_version_policy"
 
+    ok5, fn5 = validate_rpc_sql(
+        "SELECT record_extractor_stat('550e8400-e29b-41d4-a716-446655440000'::UUID, 'youtube', 1, 'shrink_studio');"
+    )
+    assert ok5 is True
+    assert fn5 == "record_extractor_stat"
+
 
 def test_validate_rpc_sql_blocks_injection_and_unauthorized_queries():
     malicious = [
@@ -50,6 +58,8 @@ def test_validate_rpc_sql_blocks_injection_and_unauthorized_queries():
         "SELECT pg_sleep(10);",
         "SELECT get_version_policy(1);",
         "SELECT record_device_heartbeat('abc' || 'def');",
+        "SELECT update_device_geo('550e8400-e29b-41d4-a716-446655440000'::UUID, 'US');",
+        "SELECT record_policy_check('5.2.1', 'CLI', 'US', 999);",
         "",
     ]
     for query in malicious:
@@ -135,6 +145,79 @@ def test_live_http_proxy_roundtrip_and_security(monkeypatch):
             )
             assert pushed is True
             assert mock_fwd.call_count == 1
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_geoip_headers_and_policy_check_tracking(monkeypatch):
+    for proxy_key in ("HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"):
+        monkeypatch.delenv(proxy_key, raising=False)
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1,localhost")
+
+    geo = GeoIPResolver()
+    assert geo.lookup({"CF-IPCountry": "eg", "X-Geo-Region": "Cairo"}, "127.0.0.1") == ("EG", "Cairo")
+    assert geo.lookup({"CF-IPCountry": "XX"}, "127.0.0.1") == (None, None)
+    assert parse_policy_client_info("ver=5.2.1&surface=Desktop+MSI", "") == ("5.2.1", "Desktop MSI")
+    assert parse_policy_client_info("", "UniversalDownloader-Android/5.2.1") == ("5.2.1", "Android")
+
+    cfg = WorkerConfig(
+        neon_database_url="postgresql://owner:secret@ep-mock.aws.neon.tech/neondb?sslmode=require",
+        policy_flush_interval=3600.0,
+    )
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), make_handler_class(cfg))
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+    executed_queries = []
+
+    def fake_upstream(sql: str):
+        executed_queries.append(sql)
+        if "get_version_policy" in sql:
+            return 200, json.dumps({"rows": [{"policy": {"latest_version": "5.2.1"}}]}).encode("utf-8")
+        return 200, b'{"rows":[{"ok":true}]}'
+
+    try:
+        with patch.object(cfg, "execute_upstream_sql", side_effect=fake_upstream):
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/version-policy?ver=5.2.1&surface=CLI",
+                headers={"CF-IPCountry": "EG"},
+                method="GET",
+            )
+            with opener.open(req, timeout=5) as resp:
+                assert resp.status == 200
+                body = json.loads(resp.read().decode("utf-8"))
+                assert body["latest_version"] == "5.2.1"
+
+            flushed = cfg.flush_policy_checks()
+            assert flushed == 1
+            assert any("SELECT record_policy_check('5.2.1', 'CLI', 'EG', 1);" in q for q in executed_queries)
+
+            hb_req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/sql",
+                data=json.dumps({
+                    "query": "SELECT record_device_heartbeat('550e8400-e29b-41d4-a716-446655440000'::UUID, 'Android', 'Android 15', 'Pixel 9', '5.2.1');"
+                }).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "X-Geo-Country": "DE",
+                    "X-Geo-Region": "Berlin",
+                },
+                method="POST",
+            )
+            with opener.open(hb_req, timeout=5) as resp:
+                assert resp.status == 200
+
+            import time
+            deadline = time.monotonic() + 2.0
+            while time.monotonic() < deadline and not any("update_device_geo" in q for q in executed_queries):
+                time.sleep(0.05)
+            assert any(
+                "SELECT update_device_geo('550e8400-e29b-41d4-a716-446655440000'::UUID, 'DE', 'Berlin');" in q
+                for q in executed_queries
+            )
     finally:
         server.shutdown()
         server.server_close()

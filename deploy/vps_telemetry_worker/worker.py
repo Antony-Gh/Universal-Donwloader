@@ -2,15 +2,18 @@
 """Lightweight, zero-dependency Neon telemetry HTTP proxy for VPS hosting (/opt/universal_downloader).
 
 Accepts client telemetry requests on POST /sql, strictly validates that the query only invokes
-one of the four safe stored procedures (record_device_heartbeat, record_crash_report,
-delete_device_telemetry, get_version_policy) with literal arguments, enforces rate limits and
-payload caps, and forwards authenticated requests to Neon using the server-side NEON_DATABASE_URL.
+allowlisted stored procedures (record_device_heartbeat, record_crash_report,
+delete_device_telemetry, get_version_policy, record_extractor_stat) with literal arguments,
+enforces rate limits and payload caps, resolves coarse GeoIP country/region in memory without
+persisting IP addresses, tracks GET /version-policy traffic, and forwards requests to Neon using
+the server-side NEON_DATABASE_URL.
 """
 
 from __future__ import annotations
 
 import argparse
 import http.server
+import ipaddress
 import json
 import logging
 import os
@@ -37,6 +40,7 @@ ALLOWED_RPC_FUNCTIONS = frozenset({
     "record_crash_report",
     "delete_device_telemetry",
     "get_version_policy",
+    "record_extractor_stat",
 })
 
 _RPC_CALL_RE = re.compile(
@@ -44,6 +48,21 @@ _RPC_CALL_RE = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 _NUMBER_RE = re.compile(r"^-?\d+(?:\.\d+)?$")
+_UUID_ARG_RE = re.compile(
+    r"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})"
+)
+_COUNTRY_CODE_RE = re.compile(r"^[A-Za-z]{2}$")
+_UA_CLIENT_RE = re.compile(
+    r"UniversalDownloader(?:[-/]([A-Za-z0-9_]+))?/(\d+\.\d+\.\d+)",
+    re.IGNORECASE,
+)
+
+
+def _sql_lit(val: Optional[str]) -> str:
+    if not val:
+        return "NULL"
+    cleaned = val.strip().replace("'", "''")[:64]
+    return f"'{cleaned}'" if cleaned else "NULL"
 
 
 def load_env_file(env_path: Path) -> Dict[str, str]:
@@ -188,6 +207,106 @@ class SlidingWindowRateLimiter:
             return True
 
 
+class GeoIPResolver:
+    """In-memory coarse country/region resolver (never stores client IP addresses)."""
+
+    def __init__(self, db_path: Optional[str] = None) -> None:
+        self._reader: Any = None
+        self._backend: Optional[str] = None
+        clean = (db_path or "").strip()
+        if not clean:
+            return
+        path = Path(clean)
+        if not path.is_file():
+            return
+        try:
+            import geoip2.database  # type: ignore
+            self._reader = geoip2.database.Reader(str(path))
+            self._backend = "geoip2"
+            LOGGER.info("Loaded GeoIP2 database from %s", path)
+            return
+        except Exception:
+            pass
+        try:
+            import maxminddb  # type: ignore
+            self._reader = maxminddb.open_database(str(path))
+            self._backend = "maxminddb"
+            LOGGER.info("Loaded MaxMind MMDB database from %s", path)
+        except Exception:
+            pass
+
+    def lookup(self, headers: Any, client_ip: str) -> Tuple[Optional[str], Optional[str]]:
+        """Resolve (country_code, region) transiently from reverse-proxy headers or MMDB."""
+        for header_name in ("CF-IPCountry", "X-Geo-Country", "X-Country-Code"):
+            raw_cc = (headers.get(header_name) or "").strip().upper()
+            if _COUNTRY_CODE_RE.match(raw_cc) and raw_cc not in ("XX", "T1"):
+                region = (
+                    headers.get("X-Geo-Region")
+                    or headers.get("CF-Region")
+                    or ""
+                ).strip()[:64] or None
+                return raw_cc, region
+
+        if not self._reader or not client_ip:
+            return None, None
+
+        try:
+            ip_obj = ipaddress.ip_address(client_ip.strip())
+            if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_reserved or ip_obj.is_multicast:
+                return None, None
+        except ValueError:
+            return None, None
+
+        try:
+            if self._backend == "geoip2":
+                if hasattr(self._reader, "city"):
+                    rec = self._reader.city(client_ip)
+                    cc = getattr(rec.country, "iso_code", None)
+                    reg = rec.subdivisions.most_specific.name if rec.subdivisions else None
+                else:
+                    rec = self._reader.country(client_ip)
+                    cc = getattr(rec.country, "iso_code", None)
+                    reg = None
+                return (cc.upper()[:2] if cc else None), (reg[:64] if reg else None)
+
+            if self._backend == "maxminddb":
+                rec = self._reader.get(client_ip) or {}
+                cc = (rec.get("country") or {}).get("iso_code")
+                subdivs = rec.get("subdivisions") or []
+                reg = None
+                if subdivs and isinstance(subdivs[0], dict):
+                    reg = (subdivs[0].get("names") or {}).get("en")
+                return (cc.upper()[:2] if cc else None), (str(reg)[:64] if reg else None)
+        except Exception:
+            pass
+        return None, None
+
+    def close(self) -> None:
+        try:
+            if self._reader and hasattr(self._reader, "close"):
+                self._reader.close()
+        except Exception:
+            pass
+
+
+def parse_policy_client_info(query_string: str, user_agent: str) -> Tuple[str, str]:
+    """Extract (client_version, client_surface) from GET /version-policy query/User-Agent."""
+    params = urllib.parse.parse_qs(query_string or "", keep_blank_values=False)
+    raw_ver = (params.get("ver") or params.get("version") or [""])[0].strip().lstrip("vV")[:32]
+    raw_surface = (params.get("surface") or params.get("platform") or [""])[0].strip()[:32]
+
+    ua_surface = ""
+    ua_ver = ""
+    ua_match = _UA_CLIENT_RE.search(user_agent or "")
+    if ua_match:
+        ua_surface = (ua_match.group(1) or "Client").strip()[:32]
+        ua_ver = ua_match.group(2).strip()[:32]
+
+    version = raw_ver or ua_ver or "Unknown"
+    surface = raw_surface or ua_surface or "Unknown"
+    return version, surface
+
+
 class WorkerConfig:
     """Runtime settings for the telemetry proxy HTTP server."""
 
@@ -199,15 +318,25 @@ class WorkerConfig:
         rate_limit_per_min: int = 60,
         max_body_bytes: int = 16384,
         upstream_timeout: float = 8.0,
+        geoip_db_path: Optional[str] = None,
+        anonymize_logs: bool = True,
+        policy_flush_interval: float = 30.0,
     ) -> None:
         self.neon_database_url = neon_database_url.strip()
         self.neon_telemetry_key = (neon_telemetry_key or "").strip() or None
         self.public_bearer_token = (public_bearer_token or "").strip() or None
         self.max_body_bytes = max_body_bytes
         self.upstream_timeout = upstream_timeout
+        self.anonymize_logs = anonymize_logs
+        self.geoip = GeoIPResolver(geoip_db_path)
         self.rate_limiter = SlidingWindowRateLimiter(max_requests=rate_limit_per_min, window_seconds=60.0)
         self._policy_cache_lock = threading.Lock()
         self._cached_policy: Optional[Tuple[float, Any]] = None
+        self._policy_stats_lock = threading.Lock()
+        self._policy_counts_total: int = 0
+        self._pending_policy_counts: Dict[Tuple[str, str, str], int] = defaultdict(int)
+        self._last_policy_flush: float = time.monotonic()
+        self._policy_flush_interval = max(1.0, policy_flush_interval)
 
     def execute_upstream_sql(self, sql_query: str) -> Tuple[int, bytes]:
         if not self.neon_database_url:
@@ -220,6 +349,76 @@ class WorkerConfig:
                 return resp.status, resp.read()
         except urllib.error.HTTPError as exc:
             return exc.code, exc.read()
+
+    def record_device_geo_async(
+        self,
+        sql_query: str,
+        country_code: Optional[str],
+        country_region: Optional[str],
+    ) -> None:
+        """Asynchronously tag device_installs row with coarse GeoIP country/region."""
+        if not country_code:
+            return
+        match = _UUID_ARG_RE.search(sql_query)
+        if not match:
+            return
+        install_uuid = match.group(1)
+        geo_sql = (
+            f"SELECT update_device_geo('{install_uuid}'::UUID, "
+            f"{_sql_lit(country_code)}, {_sql_lit(country_region)});"
+        )
+
+        def _worker() -> None:
+            try:
+                self.execute_upstream_sql(geo_sql)
+            except Exception as exc:
+                LOGGER.debug("GeoIP update failed cleanly: %s", exc)
+
+        threading.Thread(target=_worker, name="UD-GeoIP", daemon=True).start()
+
+    def record_policy_hit(
+        self,
+        client_version: str,
+        client_surface: str,
+        country_code: Optional[str],
+    ) -> None:
+        """Increment policy-check telemetry and asynchronously flush batched counts to Neon."""
+        key = (
+            (client_version or "Unknown")[:32],
+            (client_surface or "Unknown")[:32],
+            (country_code or "Unknown").upper()[:8],
+        )
+        should_flush = False
+        with self._policy_stats_lock:
+            self._policy_counts_total += 1
+            self._pending_policy_counts[key] += 1
+            if (time.monotonic() - self._last_policy_flush) >= self._policy_flush_interval:
+                should_flush = True
+        if should_flush:
+            threading.Thread(target=self.flush_policy_checks, name="UD-PolicyFlush", daemon=True).start()
+
+    def flush_policy_checks(self) -> int:
+        """Flush buffered policy-check increments to Neon PostgreSQL."""
+        with self._policy_stats_lock:
+            if not self._pending_policy_counts:
+                return 0
+            batch = dict(self._pending_policy_counts)
+            self._pending_policy_counts.clear()
+            self._last_policy_flush = time.monotonic()
+
+        flushed = 0
+        for (ver, surf, cc), count in batch.items():
+            sql = (
+                f"SELECT record_policy_check({_sql_lit(ver)}, {_sql_lit(surf)}, "
+                f"{_sql_lit(cc)}, {int(count)});"
+            )
+            try:
+                status, _ = self.execute_upstream_sql(sql)
+                if 200 <= status < 300:
+                    flushed += count
+            except Exception as exc:
+                LOGGER.debug("Policy check flush failed: %s", exc)
+        return flushed
 
     def get_cached_policy(self) -> Tuple[int, bytes]:
         now = time.monotonic()
@@ -245,10 +444,13 @@ def make_handler_class(config: WorkerConfig):
     """Create a HTTPRequestHandler class bound cleanly to a WorkerConfig instance."""
 
     class TelemetryProxyHandler(http.server.BaseHTTPRequestHandler):
-        server_version = "UDTelemetryProxy/1.0"
+        server_version = "UDTelemetryProxy/1.1"
 
         def log_message(self, format: str, *args: Any) -> None:
-            LOGGER.info("%s - %s", self._client_ip(), format % args)
+            if config.anonymize_logs:
+                LOGGER.info(format % args)
+            else:
+                LOGGER.info("%s - %s", self._client_ip(), format % args)
 
         def _client_ip(self) -> str:
             fwd = self.headers.get("X-Forwarded-For", "").split(",")[0].strip()
@@ -268,19 +470,29 @@ def make_handler_class(config: WorkerConfig):
             self.wfile.write(body)
 
         def do_GET(self) -> None:
-            path = urllib.parse.urlparse(self.path).path
+            parsed_url = urllib.parse.urlparse(self.path)
+            path = parsed_url.path
             if path == "/health":
                 self._send_json(200, {
                     "status": "ok",
                     "service": "universal-downloader-telemetry",
                     "neon_configured": bool(config.neon_database_url),
+                    "geoip_configured": bool(config.geoip._reader),
+                    "policy_checks_total": config._policy_counts_total,
                 })
                 return
 
             if path == "/version-policy":
-                if not config.rate_limiter.allow(self._client_ip()):
+                client_ip = self._client_ip()
+                if not config.rate_limiter.allow(client_ip):
                     self._send_json(429, {"error": "Rate limit exceeded."})
                     return
+                cc, _ = config.geoip.lookup(self.headers, client_ip)
+                ver, surface = parse_policy_client_info(
+                    parsed_url.query,
+                    self.headers.get("User-Agent", ""),
+                )
+                config.record_policy_hit(ver, surface, cc)
                 try:
                     status, raw = config.get_cached_policy()
                     self._send_raw(status, raw)
@@ -303,7 +515,8 @@ def make_handler_class(config: WorkerConfig):
                     self._send_json(401, {"error": "Unauthorized."})
                     return
 
-            if not config.rate_limiter.allow(self._client_ip()):
+            client_ip = self._client_ip()
+            if not config.rate_limiter.allow(client_ip):
                 self._send_json(429, {"error": "Rate limit exceeded."})
                 return
 
@@ -328,13 +541,20 @@ def make_handler_class(config: WorkerConfig):
             query = payload.get("query") if isinstance(payload, dict) else None
             allowed, detail = validate_rpc_sql(query or "")
             if not allowed:
-                LOGGER.warning("Blocked disallowed SQL from %s: %s", self._client_ip(), detail)
+                LOGGER.warning("Blocked disallowed SQL: %s", detail)
                 self._send_json(403, {"error": detail})
                 return
+
+            cc: Optional[str] = None
+            reg: Optional[str] = None
+            if detail == "record_device_heartbeat":
+                cc, reg = config.geoip.lookup(self.headers, client_ip)
 
             try:
                 status, upstream_raw = config.execute_upstream_sql(query)
                 self._send_raw(status, upstream_raw)
+                if detail == "record_device_heartbeat" and 200 <= status < 300 and cc:
+                    config.record_device_geo_async(query or "", cc, reg)
             except Exception as exc:
                 LOGGER.warning("Upstream Neon forward error: %s", exc)
                 self._send_json(502, {"error": "Upstream telemetry database error."})
@@ -361,6 +581,8 @@ def main() -> int:
     port = args.port or int(env_get("PORT", "8787"))
     rate_limit = int(env_get("RATE_LIMIT_PER_MIN", "60"))
     max_body = int(env_get("MAX_BODY_BYTES", "16384"))
+    geoip_db_path = env_get("GEOIP_DB_PATH") or "/opt/universal_downloader/GeoLite2-City.mmdb"
+    anonymize_logs = env_get("ANONYMIZE_LOGS", "1").strip().lower() not in ("0", "false", "no")
 
     if not neon_url:
         LOGGER.error("NEON_DATABASE_URL is not set (checked env and %s).", args.env_file)
@@ -372,6 +594,8 @@ def main() -> int:
         public_bearer_token=public_token,
         rate_limit_per_min=rate_limit,
         max_body_bytes=max_body,
+        geoip_db_path=geoip_db_path,
+        anonymize_logs=anonymize_logs,
     )
     httpd = http.server.ThreadingHTTPServer((host, port), make_handler_class(cfg))
 
@@ -386,6 +610,8 @@ def main() -> int:
     try:
         httpd.serve_forever()
     finally:
+        cfg.flush_policy_checks()
+        cfg.geoip.close()
         httpd.server_close()
     return 0
 
