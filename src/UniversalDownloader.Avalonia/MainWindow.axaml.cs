@@ -3838,9 +3838,44 @@ public partial class MainWindow : Window
 
     private async void HistoryClearButton_Click(object? sender, RoutedEventArgs e)
     {
-        var effectiveDir = GetEffectiveOutputDirectory();
-        await _client.ClearHistoryAsync(outputDirectory: effectiveDir);
-        await LoadHistoryAsync();
+        HistoryClearButton.IsEnabled = false;
+        HistoryRefreshButton.IsEnabled = false;
+        HistoryLoadingBar.IsVisible = true;
+        BeginGlobalActivity("Clearing download history...");
+        try
+        {
+            var effectiveDir = GetEffectiveOutputDirectory();
+            HistorySearchBox.Text = string.Empty;
+            var cleared = await _client.ClearHistoryAsync(outputDirectory: effectiveDir);
+            if (cleared)
+            {
+                HistoryListBox.ItemsSource = Array.Empty<HistoryRecordModel>();
+                GlobalStatusText.Text = _settings.Language == "ar"
+                    ? "تم مسح سجل التحميلات."
+                    : "Download history cleared.";
+                OnRawOutputReceived(this, "[History] Cleared all download history entries.");
+            }
+            else
+            {
+                GlobalStatusText.Text = _settings.Language == "ar"
+                    ? "تعذر مسح سجل التحميلات."
+                    : "Failed to clear download history.";
+                OnRawOutputReceived(this, "[Error] Clear All history returned failure from backend.");
+                await LoadHistoryAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            GlobalStatusText.Text = $"Clear history failed: {ex.Message}";
+            OnRawOutputReceived(this, $"[Error] Clear history failed: {ex.Message}");
+        }
+        finally
+        {
+            HistoryClearButton.IsEnabled = true;
+            HistoryRefreshButton.IsEnabled = true;
+            HistoryLoadingBar.IsVisible = false;
+            EndGlobalActivity();
+        }
     }
 
     private async Task LoadSubscriptionsAsync()

@@ -161,7 +161,7 @@ def clear_history(db_path: Path) -> int:
         conn = init_db(db_path)
         with conn:
             cursor = conn.execute("DELETE FROM downloads")
-            count = cursor.rowcount
+            count = max(0, int(cursor.rowcount or 0))
         conn.close()
         return count
     except Exception as exc:

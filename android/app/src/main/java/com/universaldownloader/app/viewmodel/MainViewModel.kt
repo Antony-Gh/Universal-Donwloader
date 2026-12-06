@@ -1983,11 +1983,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearHistory() {
         viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingHistory = true) }
             withContext(Dispatchers.IO) {
                 historyStore.clearAll()
             }
+            _uiState.update {
+                it.copy(
+                    history = emptyList(),
+                    historySearch = "",
+                    isLoadingHistory = false,
+                )
+            }
             loadHistory("")
-            _uiState.update { it.copy(historySearch = "") }
         }
     }
 

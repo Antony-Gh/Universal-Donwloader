@@ -492,12 +492,29 @@ def test_cli_credits(capsys):
 
 def test_cli_history_and_utility_flags(monkeypatch, tmp_path):
     from universal_downloader.cli import main
+    from universal_downloader.history import get_db_path, get_history, record_download
 
     monkeypatch.chdir(tmp_path)
-    # Test --history, --history-search, --history-clear
-    assert main(["--history"]) == 0
-    assert main(["--history-search", "nonexistent"]) == 0
-    assert main(["--history-clear"]) == 0
+    out_dir = tmp_path / "custom_out"
+    fallback_dir = tmp_path / "fallback_data"
+    monkeypatch.setattr("universal_downloader.history.get_default_data_dir", lambda: fallback_dir)
+
+    db_primary = get_db_path(out_dir)
+    db_fallback = get_db_path(None)
+    record_download(db_primary, "https://example.com/1", [], {"title": "Primary Video"})
+    record_download(db_fallback, "https://example.com/2", [], {"title": "Fallback Video"})
+
+    # Even if version policy would block downloads, local history queries/clearing must succeed cleanly
+    monkeypatch.setattr("universal_downloader.cli.enforce_version_policy", lambda config=None: (False, "blocked"))
+
+    assert main(["--output", str(out_dir), "--history", "--json"]) == 0
+    assert main(["--output", str(out_dir), "--history-search", "nonexistent"]) == 0
+    assert main(["--output", str(out_dir), "--history-clear", "--json"]) == 0
+    assert get_history(db_primary) == []
+    assert get_history(db_fallback) == []
+
+    # Restore version policy for downstream commands
+    monkeypatch.setattr("universal_downloader.cli.enforce_version_policy", lambda config=None: (True, ""))
 
     # Test --export-rss with nonexistent target
     assert main(["--export-rss", "nonexistent_sub"]) == 0

@@ -1459,6 +1459,42 @@ def main(argv: Optional[list[str]] = None) -> int:
         if getattr(args, "native_host", False):
             return run_native_host(config)
 
+        # Handle local history database queries/clearing immediately without loading
+        # DownloadEngine/yt-dlp or blocking on remote version policy checks.
+        if getattr(args, "history_clear", False):
+            db_path = get_db_path(config.output_dir)
+            deleted = clear_history(db_path)
+            fallback_db = get_db_path(None)
+            if fallback_db != db_path and fallback_db.exists():
+                deleted += clear_history(fallback_db)
+            if config.json_output or config.json_stream:
+                print(json.dumps({"success": True, "deleted_count": deleted}))
+            else:
+                success(f"Cleared {deleted} history records.", config)
+            return 0
+
+        if getattr(args, "history", None) is not None or getattr(args, "history_search", None):
+            db_path = get_db_path(config.output_dir)
+            limit = args.history if args.history is not None else 50
+            search = getattr(args, "history_search", None)
+            records = get_history(db_path, limit=limit, search=search)
+
+            if config.json_output or config.json_stream:
+                print(json.dumps(records, indent=2))
+            else:
+                print_banner(config)
+                if not records:
+                    info("No download history found.", config)
+                else:
+                    print(f"{'ID':<6} {'DATE':<20} {'PLATFORM':<12} {'TITLE':<45} {'STATUS':<10}")
+                    print("-" * 95)
+                    for r in records:
+                        date_str = (r.get("downloaded_at") or "")[:19]
+                        title_str = (r.get("title") or "")[:42]
+                        print(f"{r['id']:<6} {date_str:<20} {r.get('platform', ''):<12.12} {title_str:<45} {r.get('status', ''):<10}")
+                    print("-" * 95)
+            return 0
+
         engine = DownloadEngine(config)
 
         # Dispatch non-blocking anonymous heartbeat in background
@@ -1625,37 +1661,8 @@ def main(argv: Optional[list[str]] = None) -> int:
             if not config.json_output and not config.json_stream:
                 print(policy_banner)
 
-        # History database operations
+        # History database path for downstream operations (subscriptions, etc.)
         db_path = get_db_path(config.output_dir)
-
-        if getattr(args, "history_clear", False):
-            deleted = clear_history(db_path)
-            if config.json_output:
-                print(json.dumps({"success": True, "deleted_count": deleted}))
-            else:
-                success(f"Cleared {deleted} history records.", config)
-            return 0
-
-        if getattr(args, "history", None) is not None or getattr(args, "history_search", None):
-            limit = args.history if args.history is not None else 50
-            search = getattr(args, "history_search", None)
-            records = get_history(db_path, limit=limit, search=search)
-
-            if config.json_output:
-                print(json.dumps(records, indent=2))
-            else:
-                print_banner(config)
-                if not records:
-                    info("No download history found.", config)
-                else:
-                    print(f"{'ID':<6} {'DATE':<20} {'PLATFORM':<12} {'TITLE':<45} {'STATUS':<10}")
-                    print("-" * 95)
-                    for r in records:
-                        date_str = (r.get("downloaded_at") or "")[:19]
-                        title_str = (r.get("title") or "")[:42]
-                        print(f"{r['id']:<6} {date_str:<20} {r.get('platform', ''):<12.12} {title_str:<45} {r.get('status', ''):<10}")
-                    print("-" * 95)
-            return 0
 
         # Channel / Playlist Subscriptions
         if getattr(args, "subscribe", None):

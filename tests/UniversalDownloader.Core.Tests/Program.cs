@@ -1323,6 +1323,12 @@ RunTest("EmbeddedClipPlayer: ExtractCompleteJpegFrames splits MJPEG SOI..EOI fra
     using var mp = new UniversalDownloader.Core.Media.MiniMediaPlayer();
     AssertTrue(!mp.Load("", isVideoHint: false), "Empty media path returns false cleanly");
     _ = UniversalDownloader.Core.Media.MiniMediaPlayer.FindFfmpeg();
+
+    AssertTrue(DownloaderClient.ParseClearHistorySuccess("{\"success\": true, \"deleted_count\": 4}"), "Standard spaced JSON clear response succeeds");
+    AssertTrue(DownloaderClient.ParseClearHistorySuccess("{\"success\":true,\"deleted_count\":0}"), "Compact JSON clear response succeeds");
+    AssertTrue(DownloaderClient.ParseClearHistorySuccess("WARNING: notice\n{\"success\": true, \"deleted_count\": 2}"), "Prefixed warning before JSON still parses success");
+    AssertTrue(!DownloaderClient.ParseClearHistorySuccess("{\"success\": false, \"error\": \"locked\"}"), "Explicit failure JSON returns false");
+    AssertTrue(!DownloaderClient.ParseClearHistorySuccess(""), "Empty output returns false");
 });
 
 

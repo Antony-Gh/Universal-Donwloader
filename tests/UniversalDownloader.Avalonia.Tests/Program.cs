@@ -105,6 +105,7 @@ internal static class Program
                 int sliderIdx = cardStack.Children.IndexOf(win.ClipRangeSliderControl);
                 AssertTrue(viewportIdx >= 0 && sliderIdx > viewportIdx, $"ClipPreviewViewport (idx={viewportIdx}) must appear directly above ClipRangeSliderControl (idx={sliderIdx}) inside ClipPlayerCard");
                 AssertTrue(win.ClipPreviewFrameImage != null && win.ClipPlayerHudTimeBadge != null && win.ClipOverlayPlayButton != null, "Inline clip player HUD and image controls must exist");
+                AssertTrue(win.HistoryClearButton.IsVisible && win.HistoryClearButton.IsEnabled, "HistoryClearButton is visible and enabled");
 
                 win.StartTimeBox.Text = "00:30";
                 win.EndTimeBox.Text = "02:00";

@@ -1051,7 +1051,12 @@ public class DownloaderClient
 
         try
         {
-            return JsonSerializer.Deserialize(output, DownloaderJsonContext.Default.ListHistoryRecordModel) ?? new();
+            var jsonArrayStart = output.IndexOf('[');
+            var jsonArrayEnd = output.LastIndexOf(']');
+            var candidate = (jsonArrayStart >= 0 && jsonArrayEnd > jsonArrayStart)
+                ? output.Substring(jsonArrayStart, jsonArrayEnd - jsonArrayStart + 1)
+                : output;
+            return JsonSerializer.Deserialize(candidate, DownloaderJsonContext.Default.ListHistoryRecordModel) ?? new();
         }
         catch (JsonException)
         {
@@ -1075,7 +1080,31 @@ public class DownloaderClient
         arguments.Add("--json");
 
         var output = await RunProcessAndCaptureOutputAsync(arguments, cancellationToken);
-        return output.Contains("\"success\": true");
+        return ParseClearHistorySuccess(output);
+    }
+
+    public static bool ParseClearHistorySuccess(string? output)
+    {
+        if (string.IsNullOrWhiteSpace(output)) return false;
+
+        var start = output.LastIndexOf('{');
+        var end = output.LastIndexOf('}');
+        if (start >= 0 && end > start)
+        {
+            var candidate = output.Substring(start, end - start + 1);
+            try
+            {
+                using var doc = JsonDocument.Parse(candidate);
+                if (doc.RootElement.TryGetProperty("success", out var okProp) && okProp.ValueKind == JsonValueKind.True)
+                {
+                    return true;
+                }
+            }
+            catch (JsonException) { }
+        }
+
+        return output.Contains("\"success\": true", StringComparison.OrdinalIgnoreCase)
+            || output.Contains("\"success\":true", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
