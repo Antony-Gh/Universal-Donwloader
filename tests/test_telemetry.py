@@ -368,3 +368,13 @@ def test_format_analytics_dashboard_with_friends():
     assert "ahmed" in report
     assert "Dell XPS 15" in report
     assert "Runs: 5" in report
+
+
+def test_get_configured_telemetry_endpoint_reads_shared_app_config(monkeypatch):
+    from universal_downloader.telemetry import get_configured_telemetry_endpoint
+
+    for key in ("NEON_DATABASE_URL", "UD_TELEMETRY_URL", "NEON_TELEMETRY_KEY"):
+        monkeypatch.delenv(key, raising=False)
+    url, token = get_configured_telemetry_endpoint()
+    assert url == "https://telemetry.anthony-gaius.me:8443/sql"
+    assert token is None

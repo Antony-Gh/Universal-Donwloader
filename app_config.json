@@ -6,7 +6,7 @@
   "github_owner": "Antony-Gh",
   "github_repo": "Universal-Donwloader",
   "show_telemetry_info": false,
-  "telemetry_url": "",
+  "telemetry_url": "https://telemetry.anthony-gaius.me:8443/sql",
   "android": {
     "application_id": "com.universaldownloader.app",
     "min_sdk": 24,
