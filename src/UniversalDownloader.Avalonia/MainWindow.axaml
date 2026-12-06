@@ -160,12 +160,12 @@
         <Border x:Name="UpdateBanner" Grid.Row="1" IsVisible="False" Background="#1E1B4B" BorderBrush="#6366F1" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,12">
             <Grid RowDefinitions="Auto,Auto">
                 <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto,Auto">
-                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                        <Border Background="#6366F1" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
+                    <Grid Grid.Column="0" ColumnDefinitions="Auto,*" VerticalAlignment="Center" Margin="0,0,10,0">
+                        <Border Grid.Column="0" Background="#6366F1" CornerRadius="4" Padding="6,2" Margin="0,0,8,0" VerticalAlignment="Center">
                             <TextBlock Text="UPDATE" Foreground="White" FontSize="10" FontWeight="Bold"/>
                         </Border>
-                        <TextBlock x:Name="UpdateBannerMessage" Text="A newer version is available!" Foreground="#F4F4F8" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                    </StackPanel>
+                        <TextBlock x:Name="UpdateBannerMessage" Grid.Column="1" Text="A newer version is available!" Foreground="#F4F4F8" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    </Grid>
                     <Button x:Name="DownloadUpdateButton" Grid.Column="1" Margin="8,0,0,0" Padding="10,5" Background="#6366F1" Foreground="White" FontWeight="SemiBold" FontSize="11" Click="DownloadUpdateButton_Click">
                         <StackPanel Orientation="Horizontal" Spacing="5">
                             <PathIcon Data="{StaticResource DownloadArrowIcon}" Width="12" Height="12" Foreground="White"/>
@@ -529,7 +529,7 @@
                         <Border x:Name="DownloadOptionsCard" IsVisible="False" Background="#1E1E24" CornerRadius="8" Padding="16">
                             <StackPanel Spacing="12">
                                 <TextBlock x:Name="DownloadOptionsHeader" Text="Download Options" FontWeight="SemiBold" Foreground="#F4F4F8"/>
-                                <Grid ColumnDefinitions="1.2*,1.2*,95,1.3*">
+                                <Grid ColumnDefinitions="1.4*,1.15*,95,1.25*">
                                     <StackPanel Grid.Column="0" Margin="0,0,10,0" Spacing="6">
                                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                             <TextBlock x:Name="QualityHeader" Text="Quality" Foreground="#9CA3AF" FontSize="12"/>
@@ -686,7 +686,7 @@
                                         <TextBlock x:Name="AdvancedExpanderHeader" Text="Clip Trimmer, Playlist Selection &amp; SponsorBlock (Advanced)" FontSize="12" FontWeight="SemiBold" Foreground="#CBD5E1"/>
                                     </Expander.Header>
                                     <StackPanel Spacing="10" Margin="4,8,4,4">
-                                        <Grid ColumnDefinitions="1.2*,1.2*,95,1.3*">
+                                        <Grid ColumnDefinitions="1.4*,1.15*,95,1.25*">
                                             <StackPanel Grid.Column="0" Margin="0,0,10,0" Spacing="5">
                                                 <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                                                     <TextBlock x:Name="StartTimeHeader" Text="Start Time" Foreground="#9CA3AF" FontSize="12"/>

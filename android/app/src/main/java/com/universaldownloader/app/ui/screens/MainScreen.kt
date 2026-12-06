@@ -427,8 +427,9 @@ fun MainScreen(viewModel: MainViewModel) {
                                 text = "v${update.latestVersion} available (current v${update.currentVersion})",
                                 color = TextPrimary,
                                 fontSize = 12.sp,
+                                lineHeight = 16.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )

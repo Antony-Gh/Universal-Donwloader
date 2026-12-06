@@ -90,6 +90,10 @@ internal static class Program
                 win.UrlTextBox.Text = string.Empty;
                 Dispatcher.UIThread.RunJobs();
                 AssertTrue(!win.ProfilePicButton.IsVisible && !win.CoverImageButton.IsVisible, "Profile & Cover buttons must hide again when URL is cleared");
+
+                AssertEqual(global::Avalonia.Media.TextWrapping.Wrap, win.UpdateBannerMessage.TextWrapping);
+                AssertEqual(global::Avalonia.Media.TextTrimming.None, win.UpdateBannerMessage.TextTrimming);
+                AssertTrue(win.UpdateBannerMessage.Text!.Contains("available", StringComparison.OrdinalIgnoreCase), "Update banner default text shows full word 'available'");
             }
             finally
             {
