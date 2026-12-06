@@ -118,6 +118,46 @@ class DownloaderRepository(private val appContext: Context) {
             }
         }
 
+        fun isProfileUrl(url: String): Boolean {
+            val trimmed = url.trim().trim('"', '\'')
+            if (trimmed.isBlank()) return false
+            if (trimmed.contains(':') && !trimmed.contains("://")) {
+                val parts = trimmed.split(':', limit = 2)
+                val platform = parts[0].trim().lowercase(Locale.US)
+                val identifier = parts[1].trim()
+                if (platform in setOf("instagram", "facebook", "fb", "tiktok", "twitter", "x", "threads", "bluesky", "bsky", "reddit", "snapchat", "snap") && identifier.isNotBlank()) {
+                    return true
+                }
+            }
+            val target = if (!trimmed.startsWith("http://", ignoreCase = true) && !trimmed.startsWith("https://", ignoreCase = true)) {
+                "https://$trimmed"
+            } else {
+                trimmed
+            }
+            val uri = runCatching { URI(target) }.getOrNull() ?: return false
+            val host = (uri.host ?: "").lowercase(Locale.US).removePrefix("www.").removePrefix("m.")
+            val path = (uri.path ?: "").lowercase(Locale.US).trimEnd('/')
+            val segments = path.split('/').filter { it.isNotBlank() }
+
+            return when {
+                host.contains("facebook.com") || host == "fb.com" -> {
+                    if (path.contains("/watch") || path.contains("/reel") || path.contains("/videos/") || path.contains("/posts/") || path.contains("/share/")) return false
+                    if (path.contains("/profile.php") || path.contains("/people/")) return true
+                    if (segments.size >= 2 && segments[0] == "pages") return true
+                    val reserved = setOf("watch", "reel", "reels", "videos", "share", "story.php", "photo", "photo.php", "photos", "groups", "events", "marketplace", "login", "pages", "hashtag", "posts", "stories", "live")
+                    segments.size == 1 && segments[0] !in reserved
+                }
+                host.contains("instagram.com") -> segments.size == 1 && segments[0] !in setOf("reel", "reels", "p", "tv", "stories", "explore", "accounts", "direct")
+                host == "x.com" || host == "twitter.com" -> segments.size == 1 && segments[0] !in setOf("home", "explore", "search", "i", "messages", "notifications", "settings") && !path.contains("/status/")
+                host.contains("threads.net") || host.contains("threads.com") -> segments.size == 1 && !path.contains("/post/")
+                host.contains("tiktok.com") -> segments.size == 1 && segments[0].startsWith("@") && !path.contains("/video/") && !path.contains("/photo/")
+                host.contains("bsky.app") -> path.contains("/profile/") && !path.contains("/post/")
+                host.contains("reddit.com") -> (path.contains("/user/") || path.contains("/u/")) && !path.contains("/comments/")
+                host.contains("snapchat.com") -> path.contains("/add/") || path.startsWith("/@") || (segments.size == 1 && segments[0] !in setOf("spotlight", "p", "lens", "discover", "stories"))
+                else -> false
+            }
+        }
+
         /** Returns the 11-character YouTube video ID found in [value], or null. */
         fun extractYoutubeVideoId(value: String): String? =
             YOUTUBE_ID_REGEX.find(value.trim())?.groupValues?.get(1)
@@ -257,44 +297,7 @@ class DownloaderRepository(private val appContext: Context) {
         }.getOrDefault(false)
     }
 
-    fun isProfileUrl(url: String): Boolean {
-        val trimmed = url.trim().trim('"', '\'')
-        if (trimmed.isBlank()) return false
-        if (trimmed.contains(':') && !trimmed.contains("://")) {
-            val parts = trimmed.split(':', limit = 2)
-            val platform = parts[0].trim().lowercase(Locale.US)
-            val identifier = parts[1].trim()
-            if (platform in setOf("instagram", "facebook", "fb", "tiktok", "twitter", "x", "threads", "bluesky", "bsky", "reddit", "snapchat", "snap") && identifier.isNotBlank()) {
-                return true
-            }
-        }
-        val target = if (!trimmed.startsWith("http://", ignoreCase = true) && !trimmed.startsWith("https://", ignoreCase = true)) {
-            "https://$trimmed"
-        } else {
-            trimmed
-        }
-        val uri = runCatching { URI(target) }.getOrNull() ?: return false
-        val host = (uri.host ?: "").lowercase(Locale.US).removePrefix("www.").removePrefix("m.")
-        val path = (uri.path ?: "").lowercase(Locale.US).trimEnd('/')
-        val segments = path.split('/').filter { it.isNotBlank() }
-
-        return when {
-            host.contains("facebook.com") -> {
-                if (path.contains("/watch") || path.contains("/reel") || path.contains("/videos/")) return false
-                if (path.contains("/profile.php") || path.contains("/people/")) return true
-                val reserved = setOf("watch", "reel", "reels", "videos", "share", "story.php", "photo", "photo.php", "groups", "events", "marketplace", "login", "pages", "hashtag", "posts", "stories", "live")
-                segments.size == 1 && segments[0] !in reserved
-            }
-            host.contains("instagram.com") -> segments.size == 1 && segments[0] !in setOf("reel", "reels", "p", "tv", "stories", "explore")
-            host == "x.com" || host == "twitter.com" -> segments.size == 1 && !path.contains("/status/")
-            host.contains("threads.net") -> segments.size == 1
-            host.contains("tiktok.com") -> segments.size == 1 && segments[0].startsWith("@") && !path.contains("/video/") && !path.contains("/photo/")
-            host.contains("bsky.app") -> path.contains("/profile/")
-            host.contains("reddit.com") -> path.contains("/user/") || path.contains("/u/")
-            host.contains("snapchat.com") -> path.contains("/add/") || path.startsWith("/@") || (segments.size == 1 && segments[0] !in setOf("spotlight", "p", "lens", "discover", "stories"))
-            else -> false
-        }
-    }
+    fun isProfileUrl(url: String): Boolean = Companion.isProfileUrl(url)
 
     suspend fun fetchMetadataAndFormats(
         rawUrl: String,

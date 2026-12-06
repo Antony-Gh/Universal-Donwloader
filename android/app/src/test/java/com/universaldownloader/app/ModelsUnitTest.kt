@@ -6,6 +6,7 @@ import com.universaldownloader.app.model.MediaMetadata
 import com.universaldownloader.app.model.StreamFormat
 import com.universaldownloader.app.ui.components.NetscapeCookieFormatter
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -112,5 +113,22 @@ class ModelsUnitTest {
                 "v5.2.1",
             )
         )
+    }
+
+    @Test
+    fun isProfileUrl_onlyMatchesSocialProfilesAndPages() {
+        val repo = com.universaldownloader.app.engine.DownloaderRepository
+        assertTrue(repo.isProfileUrl("https://www.facebook.com/zuck"))
+        assertTrue(repo.isProfileUrl("https://www.facebook.com/profile.php?id=1000123"))
+        assertTrue(repo.isProfileUrl("https://www.facebook.com/pages/NASA/123456"))
+        assertTrue(repo.isProfileUrl("https://www.instagram.com/natgeo"))
+        assertTrue(repo.isProfileUrl("facebook:zuck"))
+
+        assertFalse(repo.isProfileUrl(""))
+        assertFalse(repo.isProfileUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ"))
+        assertFalse(repo.isProfileUrl("https://www.facebook.com/reel/123456"))
+        assertFalse(repo.isProfileUrl("https://www.facebook.com/watch/?v=123"))
+        assertFalse(repo.isProfileUrl("https://www.instagram.com/p/ABC123/"))
+        assertFalse(repo.isProfileUrl("https://example.com/profile/file.mp4"))
     }
 }

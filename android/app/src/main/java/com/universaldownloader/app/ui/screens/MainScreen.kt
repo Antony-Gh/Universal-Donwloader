@@ -2778,15 +2778,15 @@ private fun DownloadTab(
             }
         }
 
-        // Quick Profile Picture & Cover Image Action Row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (!isProfileMode) {
+        // Quick Cover Image Action Row (only visible when URL is a social media profile/page; primary button handles Profile Pic)
+        if (isProfileMode) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 OutlinedButton(
-                    onClick = { viewModel.downloadProfilePicture() },
-                    enabled = state.urlInput.isNotBlank() && !state.isDownloadingProfilePic && !state.isDownloadingCoverImage,
+                    onClick = { viewModel.downloadCoverImage() },
+                    enabled = state.urlInput.isNotBlank() && !state.isDownloadingCoverImage && !state.isDownloadingProfilePic,
                     modifier = Modifier
                         .weight(1f)
                         .height(42.dp),
@@ -2794,51 +2794,23 @@ private fun DownloadTab(
                     contentPadding = PaddingValues(horizontal = 10.dp),
                     border = BorderStroke(1.dp, BorderSubtle),
                 ) {
-                    if (state.isDownloadingProfilePic) {
+                    if (state.isDownloadingCoverImage) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(15.dp),
                             strokeWidth = 2.dp,
-                            color = AccentSky,
+                            color = SuccessGreen,
                         )
                     } else {
-                        Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(16.dp), tint = AccentSky)
+                        Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(16.dp), tint = SuccessGreen)
                     }
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        if (state.isDownloadingProfilePic) strings.downloadingPic else strings.profilePic,
+                        if (state.isDownloadingCoverImage) strings.downloadingCover else strings.coverImage,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 12.sp,
                         color = TextPrimary,
                     )
                 }
-            }
-
-            OutlinedButton(
-                onClick = { viewModel.downloadCoverImage() },
-                enabled = state.urlInput.isNotBlank() && !state.isDownloadingCoverImage && !state.isDownloadingProfilePic,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(42.dp),
-                shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(horizontal = 10.dp),
-                border = BorderStroke(1.dp, BorderSubtle),
-            ) {
-                if (state.isDownloadingCoverImage) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(15.dp),
-                        strokeWidth = 2.dp,
-                        color = SuccessGreen,
-                    )
-                } else {
-                    Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(16.dp), tint = SuccessGreen)
-                }
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    if (state.isDownloadingCoverImage) strings.downloadingCover else strings.coverImage,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 12.sp,
-                    color = TextPrimary,
-                )
             }
         }
 

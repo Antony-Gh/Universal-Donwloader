@@ -1642,6 +1642,13 @@ public partial class MainWindow : Window
         };
     }
 
+    internal void UpdateProfileActionButtonsVisibility(string? rawUrl, bool metadataIsProfile = false)
+    {
+        bool show = metadataIsProfile || IsProfileUrl(rawUrl);
+        ProfilePicButton.IsVisible = show;
+        CoverImageButton.IsVisible = show;
+    }
+
     public static bool IsProfileUrl(string? rawUrl)
     {
         if (string.IsNullOrWhiteSpace(rawUrl)) return false;
@@ -1650,7 +1657,9 @@ public partial class MainWindow : Window
         {
             var parts = trimmed.Split(':', 2);
             var platform = parts[0].Trim().ToLowerInvariant();
-            if (new[] { "instagram", "facebook", "tiktok", "twitter", "x", "threads", "bluesky", "bsky", "reddit" }.Contains(platform))
+            var identifier = parts[1].Trim();
+            if (!string.IsNullOrEmpty(identifier) &&
+                new[] { "instagram", "facebook", "fb", "tiktok", "twitter", "x", "threads", "bluesky", "bsky", "reddit", "snapchat", "snap" }.Contains(platform))
                 return true;
         }
         var target = (!trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
@@ -1661,28 +1670,31 @@ public partial class MainWindow : Window
         var path = (uri.AbsolutePath ?? "").ToLowerInvariant().TrimEnd('/');
         var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
 
-        if (host.Contains("facebook.com"))
+        if (host.Contains("facebook.com") || host == "fb.com")
         {
-            if (path.Contains("/watch") || path.Contains("/reel") || path.Contains("/videos/")) return false;
+            if (path.Contains("/watch") || path.Contains("/reel") || path.Contains("/videos/") || path.Contains("/posts/") || path.Contains("/share/")) return false;
             if (path.Contains("/profile.php") || path.Contains("/people/")) return true;
+            if (segments.Length >= 2 && segments[0] == "pages") return true;
             var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
-                "watch", "reel", "reels", "videos", "share", "story.php", "photo", "photo.php", "groups", "events", "marketplace", "login", "pages", "hashtag", "posts", "stories", "live"
+                "watch", "reel", "reels", "videos", "share", "story.php", "photo", "photo.php", "photos",
+                "groups", "events", "marketplace", "login", "pages", "hashtag", "posts", "stories", "live"
             };
             return segments.Length == 1 && !reserved.Contains(segments[0]);
         }
         if (host.Contains("instagram.com"))
         {
-            var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "reel", "reels", "p", "tv", "stories", "explore" };
+            var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "reel", "reels", "p", "tv", "stories", "explore", "accounts", "direct" };
             return segments.Length == 1 && !reserved.Contains(segments[0]);
         }
         if (host == "x.com" || host == "twitter.com")
         {
-            return segments.Length == 1 && !path.Contains("/status/");
+            var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "home", "explore", "search", "i", "messages", "notifications", "settings" };
+            return segments.Length == 1 && !reserved.Contains(segments[0]) && !path.Contains("/status/");
         }
-        if (host.Contains("threads.net"))
+        if (host.Contains("threads.net") || host.Contains("threads.com"))
         {
-            return segments.Length == 1;
+            return segments.Length == 1 && !path.Contains("/post/");
         }
         if (host.Contains("tiktok.com"))
         {
@@ -1690,11 +1702,16 @@ public partial class MainWindow : Window
         }
         if (host.Contains("bsky.app"))
         {
-            return path.Contains("/profile/");
+            return path.Contains("/profile/") && !path.Contains("/post/");
         }
         if (host.Contains("reddit.com"))
         {
-            return path.Contains("/user/") || path.Contains("/u/");
+            return (path.Contains("/user/") || path.Contains("/u/")) && !path.Contains("/comments/");
+        }
+        if (host.Contains("snapchat.com"))
+        {
+            var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "spotlight", "p", "lens", "discover", "stories" };
+            return path.Contains("/add/") || path.StartsWith("/@") || (segments.Length == 1 && !reserved.Contains(segments[0]));
         }
         return false;
     }
@@ -2604,6 +2621,7 @@ public partial class MainWindow : Window
         var token = _metadataCts.Token;
 
         var rawUrl = UrlTextBox.Text?.Trim()?.Trim('"', '\'');
+        UpdateProfileActionButtonsVisibility(rawUrl);
         if (string.IsNullOrWhiteSpace(rawUrl))
         {
             _currentMetadata = null;
@@ -2790,6 +2808,7 @@ public partial class MainWindow : Window
                 _currentMetadata = meta;
                 UpdateEstimatedDownloadSize();
                 DownloadOptionsCard.IsVisible = true;
+                UpdateProfileActionButtonsVisibility(rawUrl, metadataIsProfile: false);
                 DisplayPlaylistCards(meta, uri, cookiesBrowser, cookiesFile);
                 GlobalStatusText.Text = $"Loaded playlist ({entries.Count} videos): {meta.Title}";
             }
@@ -2802,6 +2821,7 @@ public partial class MainWindow : Window
                 var codecs = meta.Codecs ?? new List<string>();
                 bool isProfile = IsProfileUrl(rawUrl) || meta.IsProfile || !string.IsNullOrWhiteSpace(meta.ProfileId) || profileInfo.Count > 0 || meta.ProfileLocked || (qualities.Count > 0 && qualities.All(q => q != null && q.Contains("x")));
                 DownloadOptionsCard.IsVisible = !isProfile;
+                UpdateProfileActionButtonsVisibility(rawUrl, isProfile);
                 if (!isProfile)
                 {
                     PopulateSupportedQualities(qualities);

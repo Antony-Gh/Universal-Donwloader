@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.LogicalTree;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using System;
 using System.Collections.Generic;
@@ -72,6 +73,23 @@ internal static class Program
                 AssertTrue(toolbarIcons.Count == 1, $"Expected PathIcon inside WhatsNewToolbarButton, found {toolbarIcons.Count}");
                 AssertTrue(authorIcons.Count == 1, $"Expected PathIcon inside AuthorWhatsNewButton, found {authorIcons.Count}");
                 AssertNoDisallowedIconGlyphs(win, "MainWindow");
+
+                AssertTrue(!win.ProfilePicButton.IsVisible && !win.CoverImageButton.IsVisible, "Profile & Cover buttons must be hidden when URL is empty");
+                win.UrlTextBox.Text = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+                Dispatcher.UIThread.RunJobs();
+                AssertTrue(!win.ProfilePicButton.IsVisible && !win.CoverImageButton.IsVisible, "Profile & Cover buttons must remain hidden for non-profile YouTube video URL");
+                win.UrlTextBox.Text = "https://www.facebook.com/reel/123456";
+                Dispatcher.UIThread.RunJobs();
+                AssertTrue(!win.ProfilePicButton.IsVisible && !win.CoverImageButton.IsVisible, "Profile & Cover buttons must remain hidden for Facebook reel URL");
+                win.UrlTextBox.Text = "https://www.facebook.com/zuck";
+                Dispatcher.UIThread.RunJobs();
+                AssertTrue(win.ProfilePicButton.IsVisible && win.CoverImageButton.IsVisible, "Profile & Cover buttons must appear for Facebook profile/page URL");
+                win.UrlTextBox.Text = "https://www.facebook.com/pages/NASA/123456";
+                Dispatcher.UIThread.RunJobs();
+                AssertTrue(win.ProfilePicButton.IsVisible && win.CoverImageButton.IsVisible, "Profile & Cover buttons must appear for Facebook /pages/ URL");
+                win.UrlTextBox.Text = string.Empty;
+                Dispatcher.UIThread.RunJobs();
+                AssertTrue(!win.ProfilePicButton.IsVisible && !win.CoverImageButton.IsVisible, "Profile & Cover buttons must hide again when URL is cleared");
             }
             finally
             {

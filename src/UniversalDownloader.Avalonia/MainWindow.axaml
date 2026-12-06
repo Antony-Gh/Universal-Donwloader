@@ -799,7 +799,7 @@
                                     <TextBlock x:Name="StartDownloadText" Text="Start Download" VerticalAlignment="Center" FontSize="14"/>
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="ProfilePicButton" Grid.Column="1" Margin="10,0,0,0" Background="#1E293B" Foreground="#E2E8F0" Padding="14" FontWeight="SemiBold" Click="ProfilePicButton_Click"
+                            <Button x:Name="ProfilePicButton" Grid.Column="1" Margin="10,0,0,0" Background="#1E293B" Foreground="#E2E8F0" Padding="14" FontWeight="SemiBold" Click="ProfilePicButton_Click" IsVisible="False"
                                     ToolTip.Tip="Download a profile picture from a public URL or platform:username (e.g. instagram:user, facebook:user, snapchat:user, tiktok:user, x:user). Uses your configured Browser Cookies or cookies.txt for profiles your account is authorized to view.">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <PathIcon x:Name="ProfilePicIcon" Data="{StaticResource UserIcon}" Width="14" Height="14" Foreground="#38BDF8"/>
@@ -807,7 +807,7 @@
                                     <TextBlock x:Name="ProfilePicButtonText" Text="Profile Pic" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="CoverImageButton" Grid.Column="2" Margin="10,0,0,0" Background="#1E293B" Foreground="#E2E8F0" Padding="14" FontWeight="SemiBold" Click="CoverImageButton_Click"
+                            <Button x:Name="CoverImageButton" Grid.Column="2" Margin="10,0,0,0" Background="#1E293B" Foreground="#E2E8F0" Padding="14" FontWeight="SemiBold" Click="CoverImageButton_Click" IsVisible="False"
                                     ToolTip.Tip="Download a public cover or banner photo from a profile URL or platform:username (e.g. facebook:user, snapchat:user, x:user, youtube:user).">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <PathIcon x:Name="CoverImageIcon" Data="{StaticResource ImageIcon}" Width="14" Height="14" Foreground="#34D399"/>
