@@ -415,16 +415,8 @@ exec "$DIR/UniversalDownloader.Avalonia" "$@"
     dest_path.write_text(script_content, encoding="utf-8")
 
 
-def package_windows_release(version: str, include_raw: bool = False) -> List[Path]:
-    """Create Windows ultra-compressed .7z distribution packages and optional raw binaries."""
-    print_step("Packaging Windows x64 Standalone Executable")
-    RELEASES_DIR.mkdir(parents=True, exist_ok=True)
-    BUILD_TMP_DIR.mkdir(parents=True, exist_ok=True)
-
-    avalonia_dir = BUILD_TMP_DIR / "win-x64-avalonia"
-    
-    # Locate built Windows single-file executable across build_temp and bin/Release
-    candidate_exe: Optional[Path] = None
+def _find_windows_executable(avalonia_dir: Path) -> Optional[Path]:
+    """Locate the compiled Windows Avalonia executable across build_temp and bin/Release."""
     search_dirs = [
         avalonia_dir,
         ROOT_DIR / "src" / "UniversalDownloader.Avalonia" / "bin" / "Release" / "net9.0" / "win-x64" / "publish",
@@ -437,47 +429,99 @@ def package_windows_release(version: str, include_raw: bool = False) -> List[Pat
         for name in ["UniversalDownloader.exe", "UniversalDownloader.Avalonia.exe"]:
             target = sdir / name
             if target.exists() and target.is_file() and target.stat().st_size > 1024 * 1024:
-                candidate_exe = target
-                break
-        if candidate_exe:
-            break
+                return target
 
-    if not candidate_exe:
-        # Fallback: find any valid .exe in search directories
-        for sdir in search_dirs:
-            if not sdir.exists():
-                continue
-            for item in sdir.glob("*.exe"):
-                if item.is_file() and item.stat().st_size > 1024 * 1024:
-                    candidate_exe = item
-                    break
-            if candidate_exe:
-                break
+    for sdir in search_dirs:
+        if not sdir.exists():
+            continue
+        for item in sdir.glob("*.exe"):
+            if item.is_file() and item.stat().st_size > 1024 * 1024:
+                return item
+    return None
+
+
+def _sync_windows_executable_to_outputs(candidate_exe: Path) -> Path:
+    """Stop any running instance and copy the built .exe to root and build_out/win-x64."""
+    if sys.platform.startswith("win"):
+        try:
+            subprocess.run(["taskkill", "/F", "/IM", "UniversalDownloader.exe"], capture_output=True)
+            time.sleep(0.5)
+        except Exception:
+            pass
+
+    root_exe = ROOT_DIR / "UniversalDownloader.exe"
+    build_out_exe = ROOT_DIR / "build_out" / "win-x64" / "UniversalDownloader.exe"
+    primary_exe = candidate_exe
+
+    try:
+        shutil.copy2(candidate_exe, root_exe)
+        print_success(f"Synchronized root repository executable: {root_exe.name}")
+        primary_exe = root_exe
+    except Exception as copy_err:
+        print_warning(f"Could not copy to root {root_exe.name}: {copy_err}")
+
+    try:
+        build_out_exe.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(candidate_exe, build_out_exe)
+    except Exception:
+        pass
+
+    return primary_exe
+
+
+def launch_executable(exe_path: Path) -> subprocess.Popen:
+    """Launch the built executable directly without blocking the build script."""
+    print_step(f"Launching {exe_path.name} directly")
+    print(f"  {Colors.BOLD}$ {exe_path}{Colors.RESET}")
+    return subprocess.Popen([str(exe_path)], cwd=str(exe_path.parent))
+
+
+def build_and_run_windows_exe(skip_backend: bool = False, launch: bool = True) -> Path:
+    """Build only the Windows UniversalDownloader.exe (no tests, packaging, or publishing) and run it directly."""
+    ensure_release_assets()
+
+    exe_name = "downloader.exe" if sys.platform.startswith("win") else "downloader"
+    existing_backend = ROOT_DIR / "dist" / exe_name
+    if skip_backend and existing_backend.exists():
+        print_step("Skipping Python Backend Rebuild (--skip-backend)")
+        print_success(f"Reusing existing backend binary: {existing_backend}")
+    else:
+        build_python_backend()
+
+    ensure_release_ffmpeg()
+
+    avalonia_proj = ROOT_DIR / "src" / "UniversalDownloader.Avalonia" / "UniversalDownloader.Avalonia.csproj"
+    win_out_dir = BUILD_TMP_DIR / "win-x64-avalonia"
+    print_step("Building Self-Contained Windows .exe (win-x64)")
+    ok = publish_dotnet_target(avalonia_proj, "win-x64", win_out_dir)
+    if not ok:
+        raise RuntimeError("Failed to build Windows UniversalDownloader.exe (win-x64).")
+
+    candidate_exe = _find_windows_executable(win_out_dir)
+    if not candidate_exe or not candidate_exe.exists():
+        raise RuntimeError(f"Compiled UniversalDownloader.exe not found under {win_out_dir}")
+
+    exe_path = _sync_windows_executable_to_outputs(candidate_exe)
+    print_success(f"Ready Windows Executable: {exe_path} ({exe_path.stat().st_size / 1024 / 1024:.1f} MB)")
+
+    if launch:
+        launch_executable(exe_path)
+    return exe_path
+
+
+def package_windows_release(version: str, include_raw: bool = False) -> List[Path]:
+    """Create Windows ultra-compressed .7z distribution packages and optional raw binaries."""
+    print_step("Packaging Windows x64 Standalone Executable")
+    RELEASES_DIR.mkdir(parents=True, exist_ok=True)
+    BUILD_TMP_DIR.mkdir(parents=True, exist_ok=True)
+
+    avalonia_dir = BUILD_TMP_DIR / "win-x64-avalonia"
+    candidate_exe = _find_windows_executable(avalonia_dir)
 
     results: List[Path] = []
     if candidate_exe and candidate_exe.exists():
-        if sys.platform.startswith("win"):
-            try:
-                subprocess.run(["taskkill", "/F", "/IM", "UniversalDownloader.exe"], capture_output=True)
-                time.sleep(0.5)
-            except Exception:
-                pass
-
+        _sync_windows_executable_to_outputs(candidate_exe)
         direct_exe = RELEASES_DIR / "UniversalDownloader.exe"
-        root_exe = ROOT_DIR / "UniversalDownloader.exe"
-        build_out_exe = ROOT_DIR / "build_out" / "win-x64" / "UniversalDownloader.exe"
-
-        try:
-            shutil.copy2(candidate_exe, root_exe)
-            print_success(f"Synchronized root repository executable: {root_exe.name}")
-        except Exception as copy_err:
-            print_warning(f"Could not copy to root {root_exe.name}: {copy_err}")
-
-        try:
-            build_out_exe.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(candidate_exe, build_out_exe)
-        except Exception:
-            pass
 
         if include_raw:
             try:
@@ -1113,6 +1157,16 @@ def main() -> None:
     parser.add_argument("--skip-browser-extension", action="store_true", help="Skip packaging browser companion extension")
     parser.add_argument("--skip-tests", action="store_true", help="Skip pre-flight test suites")
     parser.add_argument("--include-raw", action="store_true", help="Also upload uncompressed raw .exe/.msi/.apk binaries alongside .7z archives")
+    parser.add_argument(
+        "--exe-only",
+        action="store_true",
+        help="Build only UniversalDownloader.exe and run it directly without testing, publishing, or building other artifacts",
+    )
+    parser.add_argument(
+        "--skip-backend",
+        action="store_true",
+        help="When used with --exe-only, reuse existing dist/downloader.exe without rebuilding Python backend",
+    )
     args = parser.parse_args()
 
     version = (args.version or get_default_version()).lstrip("v")
@@ -1127,8 +1181,14 @@ def main() -> None:
     print("=" * 70)
     print(f"{Colors.RESET}")
 
-    RELEASES_DIR.mkdir(parents=True, exist_ok=True)
     BUILD_TMP_DIR.mkdir(parents=True, exist_ok=True)
+
+    if args.exe_only:
+        exe_path = build_and_run_windows_exe(skip_backend=args.skip_backend, launch=True)
+        print_success(f"Done! Built and launched {exe_path.name} cleanly (skipped tests, other artifacts, and publishing).")
+        return
+
+    RELEASES_DIR.mkdir(parents=True, exist_ok=True)
 
     archives: List[Path] = []
     if args.publish_only:
