@@ -25,6 +25,12 @@ public record FormatInfoModel
     [JsonPropertyName("filesize")]
     public long? Filesize { get; init; }
 
+    [JsonPropertyName("filesize_approx")]
+    public long? FilesizeApprox { get; init; }
+
+    [JsonPropertyName("tbr")]
+    public double? Tbr { get; init; }
+
     [JsonPropertyName("vcodec")]
     public string VCodec { get; init; } = "none";
 
@@ -40,8 +46,18 @@ public record FormatInfoModel
     public bool IsImage => string.Equals(VCodec, "image", StringComparison.OrdinalIgnoreCase);
     public bool HasVideo => !IsImage && !string.IsNullOrWhiteSpace(VCodec) && VCodec != "none";
     public bool HasAudio => !string.IsNullOrWhiteSpace(ACodec) && ACodec != "none";
+    public long? EffectiveFilesize => (Filesize is > 0 ? Filesize : null) ?? (FilesizeApprox is > 0 ? FilesizeApprox : null);
 
-    public string FilesizeFormatted => Filesize.HasValue ? PlatformUtils.FormatBytes(Filesize.Value) : "Unknown size";
+    public long? EstimateBytes(double? durationSeconds = null)
+    {
+        if (EffectiveFilesize is long exact && exact > 0)
+            return exact;
+        if (durationSeconds is double dur && dur > 0 && Tbr is double tbr && tbr > 0)
+            return (long)(dur * tbr * 1000.0 / 8.0);
+        return null;
+    }
+
+    public string FilesizeFormatted => EffectiveFilesize.HasValue ? PlatformUtils.FormatBytes(EffectiveFilesize.Value) : "Unknown size";
 
     public string CodecSummary => IsImage
         ? $"Image • {(string.IsNullOrWhiteSpace(FormatNote) ? "Profile Picture" : FormatNote)}"

@@ -131,4 +131,37 @@ class ModelsUnitTest {
         assertFalse(repo.isProfileUrl("https://www.instagram.com/p/ABC123/"))
         assertFalse(repo.isProfileUrl("https://example.com/profile/file.mp4"))
     }
+
+    @Test
+    fun estimateSize_bestQualityUsesHighestVideoPlusAudioAndTbrFallback() {
+        val formats = listOf(
+            StreamFormat("251", "webm", null, null, null, "none", "opus", "audio", 8_000_000L),
+            StreamFormat("18", "mp4", 640, 360, 30, "avc1", "mp4a", "360p", 12_000_000L),
+            StreamFormat("313", "webm", 3840, 2160, 60, "vp9", "none", "2160p60", 100_000_000L),
+        )
+        val meta = MediaMetadata(
+            url = "https://youtu.be/abc",
+            platform = "YOUTUBE",
+            title = "4K Sample",
+            uploader = "Creator",
+            durationSeconds = 120L,
+            thumbnailUrl = null,
+            viewCount = null,
+            formats = formats,
+        )
+        val bestEst = meta.estimateSize(com.universaldownloader.app.model.QualityOption.BEST)
+        // 100,000,000 + 8,000,000 = 108,000,000 bytes = 103.0 MB
+        assertEquals("~ 103.0 MB", bestEst)
+
+        // When highest 2160p video lacks filesizeBytes & tbrKbps, fallback uses 2160p bitrate (not audio size)
+        val hlsMeta = meta.copy(
+            durationSeconds = 10L,
+            formats = listOf(
+                StreamFormat("251", "webm", null, null, null, "none", "opus", "audio", 1_000_000L),
+                StreamFormat("hls-4k", "mp4", 3840, 2160, 60, "avc1", "none", "4K", null),
+            ),
+        )
+        // 10s * 2,500,000 B/s = 25,000,000 B = 23.8 MB
+        assertEquals("~ 23.8 MB", hlsMeta.estimateSize(com.universaldownloader.app.model.QualityOption.BEST))
+    }
 }

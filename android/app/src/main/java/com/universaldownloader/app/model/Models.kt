@@ -188,59 +188,96 @@ data class MediaMetadata(
             }
         }
 
+        fun resolveStreamBytes(fmt: StreamFormat): Long? {
+            fmt.filesizeBytes?.takeIf { it > 0L }?.let { return it }
+            val tbr = fmt.tbrKbps?.takeIf { it > 0.0 } ?: return null
+            return if (dur > 0L) (dur * tbr * 1000.0 / 8.0).toLong() else null
+        }
+
+        fun matchesCodec(fmt: StreamFormat): Boolean = when (codec) {
+            CodecOption.H264 -> fmt.vcodec?.contains("avc", true) == true || fmt.vcodec?.contains("h264", true) == true
+            CodecOption.VP9 -> fmt.vcodec?.contains("vp9", true) == true || fmt.vcodec?.contains("vp09", true) == true
+            CodecOption.AV1 -> fmt.vcodec?.contains("av01", true) == true || fmt.vcodec?.contains("av1", true) == true
+            else -> false
+        }
+
+        fun bestAudioOnlyBytes(): Long? = formats
+            .filter { it.isAudioOnly }
+            .mapNotNull { resolveStreamBytes(it) }
+            .maxOrNull()
+
         if (quality == QualityOption.AUDIO_MP3) {
-            val audioStream = formats
-                .filter { it.isAudioOnly && (it.filesizeBytes ?: 0L) > 0L }
-                .maxByOrNull { it.filesizeBytes ?: 0L }
-            if (audioStream?.filesizeBytes != null) {
-                return formatBytes(audioStream.filesizeBytes)
-            }
+            bestAudioOnlyBytes()?.let { return formatBytes(it) }
             if (dur > 0L) {
-                val audioBytes = dur * 20_000L // ~160kbps
+                val audioBytes = dur * 24_000L // ~192kbps
                 return "~ ${formatBytes(audioBytes)}"
             }
             return null
         }
 
-        // Video format estimation
+        // Video format estimation (never treat audio-only size as Best video size when video formats exist)
         val targetHeight = quality.minHeight
-        val matchingStreams = if (quality == QualityOption.BEST) {
-            formats.filter { it.isVideo && (it.filesizeBytes ?: 0L) > 0L }
-        } else {
-            formats.filter { f ->
-                f.isVideo && (f.filesizeBytes ?: 0L) > 0L && (f.height ?: 0) in (targetHeight - 40)..(targetHeight + 40)
-            }
-        }
+        val allVideoStreams = formats.filter { it.isVideo }
+        var effectiveMaxHeight = targetHeight
 
-        if (matchingStreams.isNotEmpty()) {
-            val chosen = when (codec) {
-                CodecOption.H264 -> matchingStreams.firstOrNull { it.vcodec?.contains("avc", true) == true || it.vcodec?.contains("h264", true) == true } ?: matchingStreams.first()
-                CodecOption.VP9 -> matchingStreams.firstOrNull { it.vcodec?.contains("vp9", true) == true || it.vcodec?.contains("vp09", true) == true } ?: matchingStreams.first()
-                CodecOption.AV1 -> matchingStreams.firstOrNull { it.vcodec?.contains("av01", true) == true || it.vcodec?.contains("av1", true) == true } ?: matchingStreams.first()
-                else -> matchingStreams.maxByOrNull { it.filesizeBytes ?: 0L } ?: matchingStreams.first()
-            }
-            var streamSize = chosen.filesizeBytes ?: 0L
-            if (!chosen.isAudioOnly && (chosen.acodec == null || chosen.acodec == "none")) {
-                val audioStream = formats
-                    .filter { it.isAudioOnly && (it.filesizeBytes ?: 0L) > 0L }
-                    .maxByOrNull { it.filesizeBytes ?: 0L }
-                if (audioStream?.filesizeBytes != null) {
-                    streamSize += audioStream.filesizeBytes
+        if (quality == QualityOption.BEST) {
+            if (allVideoStreams.isNotEmpty()) {
+                val codecFiltered = if (codec != CodecOption.AUTO) {
+                    allVideoStreams.filter { matchesCodec(it) }.ifEmpty { allVideoStreams }
+                } else {
+                    allVideoStreams
+                }
+                val maxHeight = codecFiltered.maxOfOrNull { it.height ?: 0 } ?: 0
+                if (maxHeight > 0) effectiveMaxHeight = maxHeight
+                val topTier = if (maxHeight > 0) {
+                    codecFiltered.filter { (it.height ?: 0) == maxHeight }
+                } else {
+                    codecFiltered
+                }
+                val chosen = topTier
+                    .filter { resolveStreamBytes(it) != null }
+                    .maxWithOrNull(compareBy<StreamFormat> { it.fps ?: 0 }.thenBy { resolveStreamBytes(it) ?: 0L })
+
+                if (chosen != null) {
+                    var streamSize = resolveStreamBytes(chosen)!!
+                    if (chosen.acodec == null || chosen.acodec.equals("none", ignoreCase = true)) {
+                        bestAudioOnlyBytes()?.let { streamSize += it }
+                    }
+                    return "~ ${formatBytes(streamSize)}"
                 }
             }
-            return "~ ${formatBytes(streamSize)}"
+        } else {
+            val matchingStreams = formats.filter { f ->
+                f.isVideo && resolveStreamBytes(f) != null && (f.height ?: 0) in (targetHeight - 40)..(targetHeight + 40)
+            }.sortedWith(
+                compareByDescending<StreamFormat> { it.fps ?: 0 }
+                    .thenByDescending { resolveStreamBytes(it) ?: 0L }
+            )
+            if (matchingStreams.isNotEmpty()) {
+                val chosen = if (codec != CodecOption.AUTO) {
+                    matchingStreams.firstOrNull { matchesCodec(it) } ?: matchingStreams.first()
+                } else {
+                    matchingStreams.first()
+                }
+                var streamSize = resolveStreamBytes(chosen)!!
+                if (chosen.acodec == null || chosen.acodec.equals("none", ignoreCase = true)) {
+                    bestAudioOnlyBytes()?.let { streamSize += it }
+                }
+                return "~ ${formatBytes(streamSize)}"
+            }
         }
 
         // Fallback to duration & bitrate model
         if (dur > 0L) {
             val bytesPerSec = when {
-                targetHeight >= 2160 -> 1_250_000L // 10 Mbps
-                targetHeight >= 1440 -> 750_000L   // 6 Mbps
-                targetHeight >= 1080 -> 437_500L   // 3.5 Mbps
-                targetHeight >= 720 -> 250_000L    // 2 Mbps
-                targetHeight >= 480 -> 125_000L    // 1 Mbps
-                targetHeight >= 360 -> 62_500L     // 0.5 Mbps
-                else -> 437_500L                  // 3.5 Mbps for BEST default
+                effectiveMaxHeight >= 4320 -> 5_000_000L // 40 Mbps 8K
+                effectiveMaxHeight >= 2160 -> 2_500_000L // 20 Mbps 4K
+                effectiveMaxHeight >= 1440 -> 1_250_000L // 10 Mbps 2K
+                effectiveMaxHeight >= 1080 -> 562_500L   // 4.5 Mbps 1080p
+                effectiveMaxHeight >= 720 -> 275_000L    // 2.2 Mbps 720p
+                effectiveMaxHeight >= 480 -> 137_500L    // 1.1 Mbps 480p
+                effectiveMaxHeight >= 360 -> 75_000L     // 0.6 Mbps 360p
+                else -> 562_500L                         // Default ~1080p for BEST when heights omitted
             }
             val codecFactor = when (codec) {
                 CodecOption.AV1 -> 0.70
@@ -267,6 +304,7 @@ data class StreamFormat(
     val formatNote: String?,
     val filesizeBytes: Long?,
     val directUrl: String? = null,
+    val tbrKbps: Double? = null,
 ) {
     val isImage: Boolean
         get() = vcodec.equals("image", ignoreCase = true)

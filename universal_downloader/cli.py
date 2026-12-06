@@ -1149,6 +1149,120 @@ def _extract_supported_codecs(info: dict[str, Any]) -> list[str]:
     return codecs
 
 
+def _resolve_raw_format_bytes(fmt_dict: dict[str, Any], duration: Optional[float]) -> Optional[int]:
+    raw_size = fmt_dict.get("filesize") or fmt_dict.get("filesize_approx")
+    try:
+        if raw_size and int(raw_size) > 0:
+            return int(raw_size)
+    except (ValueError, TypeError):
+        pass
+    tbr = fmt_dict.get("tbr")
+    try:
+        if duration and duration > 0 and tbr and float(tbr) > 0:
+            return int(float(duration) * float(tbr) * 1000.0 / 8.0)
+    except (ValueError, TypeError):
+        pass
+    return None
+
+
+def _estimate_best_video_filesize(info: dict[str, Any]) -> Optional[int]:
+    """Return estimated bytes for Best Available quality (highest video + best audio, never audio-only when video exists)."""
+    try:
+        duration_val = info.get("duration")
+        duration = float(duration_val) if duration_val is not None else None
+    except (ValueError, TypeError):
+        duration = None
+
+    requested = info.get("requested_formats")
+    if isinstance(requested, list) and requested:
+        has_req_video = any(
+            isinstance(rf, dict)
+            and str(rf.get("vcodec") or "none").lower() not in {"none", "images", ""}
+            for rf in requested
+        )
+        if has_req_video:
+            req_bytes = [_resolve_raw_format_bytes(rf, duration) for rf in requested if isinstance(rf, dict)]
+            if req_bytes and all(b and b > 0 for b in req_bytes):
+                return sum(int(b) for b in req_bytes if b)
+
+    formats = parse_format(info)
+    video_fmts = [
+        f
+        for f in formats
+        if f.has_video
+        and (f.extension or "").lower() != "mhtml"
+        and (f.vcodec or "").lower() != "images"
+    ]
+    if video_fmts:
+        max_height = max((f.height or 0) for f in video_fmts)
+        top_tier = [f for f in video_fmts if (f.height or 0) == max_height] if max_height > 0 else video_fmts
+        top_tier.sort(
+            key=lambda f: (
+                f.fps or 0.0,
+                f.filesize or _resolve_raw_format_bytes(f.raw, duration) or 0,
+            ),
+            reverse=True,
+        )
+        for cand in top_tier:
+            v_bytes = cand.filesize or _resolve_raw_format_bytes(cand.raw, duration)
+            if v_bytes and v_bytes > 0:
+                if cand.has_audio:
+                    return int(v_bytes)
+                audio_fmts = [
+                    f
+                    for f in formats
+                    if f.has_audio and not f.has_video and (f.extension or "").lower() != "mhtml"
+                ]
+                audio_fmts.sort(
+                    key=lambda f: (
+                        float(f.raw.get("abr") or f.raw.get("tbr") or 0),
+                        f.filesize or _resolve_raw_format_bytes(f.raw, duration) or 0,
+                    ),
+                    reverse=True,
+                )
+                for af in audio_fmts:
+                    a_bytes = af.filesize or _resolve_raw_format_bytes(af.raw, duration)
+                    if a_bytes and a_bytes > 0:
+                        return int(v_bytes) + int(a_bytes)
+                return int(v_bytes)
+        return None
+
+    # Pure audio-only item (e.g. SoundCloud) or no format list exposed
+    top_fs = info.get("filesize") or info.get("filesize_approx")
+    if top_fs:
+        try:
+            if int(top_fs) > 0:
+                return int(top_fs)
+        except (ValueError, TypeError):
+            pass
+
+    audio_fmts = [f for f in formats if f.has_audio and not f.has_video]
+    if audio_fmts:
+        audio_fmts.sort(
+            key=lambda f: (
+                float(f.raw.get("abr") or f.raw.get("tbr") or 0),
+                f.filesize or _resolve_raw_format_bytes(f.raw, duration) or 0,
+            ),
+            reverse=True,
+        )
+        for af in audio_fmts:
+            a_bytes = af.filesize or _resolve_raw_format_bytes(af.raw, duration)
+            if a_bytes and a_bytes > 0:
+                return int(a_bytes)
+    return None
+
+
+def _format_to_metadata_dict(fmt: FormatInfo) -> dict[str, Any]:
+    raw = dict(fmt.raw)
+    if fmt.filesize and not raw.get("filesize"):
+        raw["filesize"] = fmt.filesize
+    if fmt.filesize and not raw.get("filesize_approx"):
+        raw["filesize_approx"] = fmt.filesize
+    if not raw.get("resolution"):
+        raw["resolution"] = fmt.resolution
+    return raw
+
+
 def _build_playlist_entries(
     raw_entries: list[dict[str, Any]],
     platform: Platform,
@@ -2191,6 +2305,14 @@ def main(argv: Optional[list[str]] = None) -> int:
                 if not thumb and playlist_entries:
                     thumb = playlist_entries[0].get("thumbnail")
 
+                best_filesize = _estimate_best_video_filesize(info_data)
+                exportable_formats = [
+                    _format_to_metadata_dict(fmt)
+                    for fmt in parse_format(info_data)
+                    if (fmt.extension or "").lower() != "mhtml"
+                    and (fmt.vcodec or "").lower() != "images"
+                ]
+
                 payload = {
                     "url": target.normalized_url,
                     "platform": target.platform.value,
@@ -2201,12 +2323,13 @@ def main(argv: Optional[list[str]] = None) -> int:
                     "thumbnail": thumb,
                     "description": (info_data.get("description") or "")[:500],
                     "view_count": info_data.get("view_count"),
-                    "filesize": info_data.get("filesize") or info_data.get("filesize_approx"),
-                    "filesize_approx": info_data.get("filesize_approx") or info_data.get("filesize"),
+                    "filesize": best_filesize,
+                    "filesize_approx": best_filesize,
                     "is_playlist": is_playlist_result,
                     "playlist_count": len(playlist_entries),
                     "qualities": _extract_supported_qualities(info_data),
                     "codecs": _extract_supported_codecs(info_data),
+                    "formats": exportable_formats if not is_playlist_result else [],
                     "is_profile": False,
                     "entries": playlist_entries if is_playlist_result else [],
                 }
@@ -2425,7 +2548,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                         info_data = valid_entries[0]
 
                 if config.json_output or config.json_stream:
-                    formats_data = [fmt.raw for fmt in parse_format(info_data)]
+                    formats_data = [_format_to_metadata_dict(fmt) for fmt in parse_format(info_data)]
                     thumb = _pick_thumbnail(info_data, target.platform)
                     uploader = (
                         info_data.get("uploader")

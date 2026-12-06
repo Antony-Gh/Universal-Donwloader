@@ -2659,6 +2659,7 @@ public partial class MainWindow : Window
         {
             if (rawUrl != _lastInspectedMetadataUrl)
             {
+                _currentFormats = null;
                 ClearPlaylistCards();
                 MetadataCard.IsVisible = false;
                 DownloadOptionsCard.IsVisible = false;
@@ -2760,6 +2761,7 @@ public partial class MainWindow : Window
             _ => "MEDIA"
         };
 
+        _currentFormats = null;
         ClearPlaylistCards();
         SingleVideoQualitiesPanel.IsVisible = false;
         SingleVideoQualitiesItems.ItemsSource = null;
@@ -2815,7 +2817,7 @@ public partial class MainWindow : Window
             else if (meta != null && !string.IsNullOrWhiteSpace(meta.Title))
             {
                 _currentMetadata = meta;
-                UpdateEstimatedDownloadSize();
+                _currentFormats = meta.Formats.Count > 0 ? meta.Formats : null;
                 var profileInfo = meta.ProfileInfo ?? new List<ProfileInfoItemModel>();
                 var qualities = meta.Qualities ?? new List<string>();
                 var codecs = meta.Codecs ?? new List<string>();
@@ -2827,6 +2829,7 @@ public partial class MainWindow : Window
                     PopulateSupportedQualities(qualities);
                     PopulateSupportedCodecs(codecs);
                 }
+                UpdateEstimatedDownloadSize();
 
                 MetadataLoadingText.IsVisible = false;
                 MetadataHeaderSpinner.IsVisible = false;
@@ -3062,137 +3065,26 @@ public partial class MainWindow : Window
         {
             PlaylistSizeBadge.IsVisible = false;
 
-            // 1. Check if _currentFormats has an exact matching stream with known filesize
-            if (_currentFormats != null && _currentFormats.Count > 0)
-            {
-                if (isAudio)
-                {
-                    var audioStream = _currentFormats
-                        .Where(f => f.HasAudio && !f.HasVideo && f.Filesize.HasValue && f.Filesize.Value > 0)
-                        .OrderByDescending(f => f.Filesize!.Value)
-                        .FirstOrDefault();
-                    if (audioStream?.Filesize != null)
-                    {
-                        EstimatedSizeTextBlock.Text = PlatformUtils.FormatBytes(audioStream.Filesize.Value);
-                        return;
-                    }
-                }
-                else if (!isBest)
-                {
-                    var numStr = new string(qualityStr.Where(char.IsDigit).ToArray());
-                    if (int.TryParse(numStr, out var targetHeight) && targetHeight > 0)
-                    {
-                        var matchingStreams = _currentFormats
-                            .Where(f => f.Height.HasValue && Math.Abs(f.Height.Value - targetHeight) <= 40 && f.Filesize.HasValue && f.Filesize.Value > 0)
-                            .ToList();
-                        if (matchingStreams.Count > 0)
-                        {
-                            var stream = matchingStreams.FirstOrDefault(f => !string.IsNullOrEmpty(codecStr) && !codecStr.StartsWith("Default") && f.VCodec.Contains(codecStr.Split(' ')[0], StringComparison.OrdinalIgnoreCase))
-                                         ?? matchingStreams[0];
-                            long streamSize = stream.Filesize!.Value;
-                            if (!stream.HasAudio)
-                            {
-                                var audioStream = _currentFormats
-                                    .Where(f => f.HasAudio && !f.HasVideo && f.Filesize.HasValue && f.Filesize.Value > 0)
-                                    .OrderByDescending(f => f.Filesize!.Value)
-                                    .FirstOrDefault();
-                                if (audioStream?.Filesize != null)
-                                {
-                                    streamSize += audioStream.Filesize.Value;
-                                }
-                            }
-                            EstimatedSizeTextBlock.Text = $"~ {PlatformUtils.FormatBytes(streamSize)}";
-                            return;
-                        }
-                    }
-                }
-            }
+            var (estBytes, isApprox) = MediaMetadataModel.EstimateSingleItemBytes(
+                _currentMetadata,
+                _currentFormats,
+                qualityStr,
+                codecStr);
 
-            // 2. Fallback to calculation based on metadata, duration, or scaling
-            if (isAudio)
+            if (estBytes is long bytesVal && bytesVal > 0)
             {
-                if (_currentMetadata.Duration.HasValue && _currentMetadata.Duration.Value > 0)
-                {
-                    long audioBytes = (long)(_currentMetadata.Duration.Value * bytesPerSec);
-                    EstimatedSizeTextBlock.Text = $"~ {PlatformUtils.FormatBytes(audioBytes)}";
-                    return;
-                }
-                if (_currentMetadata.Filesize.HasValue && _currentMetadata.Filesize.Value > 0)
-                {
-                    long audioBytes = (long)(_currentMetadata.Filesize.Value * 0.10);
-                    EstimatedSizeTextBlock.Text = $"~ {PlatformUtils.FormatBytes(audioBytes)}";
-                    return;
-                }
-                if (_currentMetadata.FilesizeApprox.HasValue && _currentMetadata.FilesizeApprox.Value > 0)
-                {
-                    long audioBytes = (long)(_currentMetadata.FilesizeApprox.Value * 0.10);
-                    EstimatedSizeTextBlock.Text = $"~ {PlatformUtils.FormatBytes(audioBytes)}";
-                    return;
-                }
-                EstimatedSizeTextBlock.Text = $"~ {PlatformUtils.FormatBytes(180L * bytesPerSec)}";
-                return;
-            }
-
-            if (isBest)
-            {
-                if (_currentMetadata.Filesize.HasValue && _currentMetadata.Filesize.Value > 0)
-                {
-                    EstimatedSizeTextBlock.Text = PlatformUtils.FormatBytes(_currentMetadata.Filesize.Value);
-                }
-                else if (_currentMetadata.FilesizeApprox.HasValue && _currentMetadata.FilesizeApprox.Value > 0)
-                {
-                    EstimatedSizeTextBlock.Text = $"~ {PlatformUtils.FormatBytes(_currentMetadata.FilesizeApprox.Value)}";
-                }
-                else if (_currentMetadata.Duration.HasValue && _currentMetadata.Duration.Value > 0)
-                {
-                    long estBytes = (long)(_currentMetadata.Duration.Value * bytesPerSec * codecFactor);
-                    EstimatedSizeTextBlock.Text = $"~ {PlatformUtils.FormatBytes(estBytes)}";
-                }
-                else
-                {
-                    EstimatedSizeTextBlock.Text = "—";
-                }
+                var prefix = isApprox ? "~ " : "";
+                EstimatedSizeTextBlock.Text = $"{prefix}{PlatformUtils.FormatBytes(bytesVal)}";
             }
             else
             {
-                if (_currentMetadata.Duration.HasValue && _currentMetadata.Duration.Value > 0)
-                {
-                    long estBytes = (long)(_currentMetadata.Duration.Value * bytesPerSec * codecFactor);
-                    EstimatedSizeTextBlock.Text = $"~ {PlatformUtils.FormatBytes(estBytes)}";
-                }
-                else if (_currentMetadata.Filesize.HasValue && _currentMetadata.Filesize.Value > 0)
-                {
-                    double ratio = ((double)bytesPerSec / 562_500.0) * codecFactor;
-                    long estBytes = (long)(_currentMetadata.Filesize.Value * ratio);
-                    EstimatedSizeTextBlock.Text = $"~ {PlatformUtils.FormatBytes(estBytes)}";
-                }
-                else if (_currentMetadata.FilesizeApprox.HasValue && _currentMetadata.FilesizeApprox.Value > 0)
-                {
-                    double ratio = ((double)bytesPerSec / 562_500.0) * codecFactor;
-                    long estBytes = (long)(_currentMetadata.FilesizeApprox.Value * ratio);
-                    EstimatedSizeTextBlock.Text = $"~ {PlatformUtils.FormatBytes(estBytes)}";
-                }
-                else
-                {
-                    EstimatedSizeTextBlock.Text = "—";
-                }
+                EstimatedSizeTextBlock.Text = "—";
             }
         }
     }
 
     private static long GetEstimatedBitrateBytesPerSecond(string quality)
-    {
-        var q = quality.ToLowerInvariant();
-        if (q.Contains("audio") || q.Contains("mp3")) return 24_000L;
-        if (q.Contains("4320") || q.Contains("8k")) return 5_000_000L;
-        if (q.Contains("2160") || q.Contains("4k")) return 2_500_000L;
-        if (q.Contains("1440") || q.Contains("2k")) return 1_250_000L;
-        if (q.Contains("1080")) return 562_500L;
-        if (q.Contains("720")) return 275_000L;
-        if (q.Contains("480")) return 137_500L;
-        if (q.Contains("360")) return 75_000L;
-        return 562_500L;
-    }
+        => MediaMetadataModel.GetEstimatedBitrateBytesPerSecond(quality);
 
     private async Task LoadThumbnailAsync(string thumbnailUrl, CancellationToken token)
     {

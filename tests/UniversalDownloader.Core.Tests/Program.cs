@@ -1243,6 +1243,50 @@ RunTest("PlatformUtils rich device probes, extractor slug normalization, and pro
     }
 });
 
+RunTest("MediaMetadataModel: Best Available (Max) size uses highest video + audio, never audio-only", () =>
+{
+    var formats = new List<FormatInfoModel>
+    {
+        new() { FormatId = "140", Extension = "m4a", VCodec = "none", ACodec = "mp4a", Filesize = 5_000_000 },
+        new() { FormatId = "251", Extension = "webm", VCodec = "none", ACodec = "opus", Filesize = 8_000_000 },
+        new() { FormatId = "18", Extension = "mp4", Height = 360, Fps = 30, VCodec = "avc1", ACodec = "mp4a", Filesize = 12_000_000 },
+        new() { FormatId = "137", Extension = "mp4", Height = 1080, Fps = 60, VCodec = "avc1", ACodec = "none", FilesizeApprox = 80_000_000 },
+    };
+
+    var meta = new MediaMetadataModel
+    {
+        Title = "Sample Video",
+        Duration = 120,
+        Filesize = 8_000_000, // Even if top-level metadata mistakenly equals audio-only size
+        Qualities = new List<string> { "1080p", "360p", "Audio" },
+        Formats = formats,
+    };
+
+    var (bestBytes, isBestApprox) = MediaMetadataModel.EstimateSingleItemBytes(meta, formats, "Best Available (Max)", "Default (Auto)");
+    AssertTrue(isBestApprox, "Combined video+audio best estimate is approximate");
+    AssertEqual(88_000_000L, bestBytes);
+
+    var (audioBytes, isAudioApprox) = MediaMetadataModel.EstimateSingleItemBytes(meta, formats, "Audio Only (MP3)", "Default (Auto)");
+    AssertTrue(!isAudioApprox, "Exact audio-only stream filesize is exact");
+    AssertEqual(8_000_000L, audioBytes);
+
+    // When video stream has no size, Best must still use max video resolution bitrate (not top-level audio-only Filesize)
+    var hlsMeta = new MediaMetadataModel
+    {
+        Title = "HLS 4K",
+        Duration = 60,
+        Filesize = 4_000_000,
+        Qualities = new List<string> { "2160p", "1080p", "Audio" },
+        Formats = new List<FormatInfoModel>
+        {
+            new() { FormatId = "251", Extension = "webm", VCodec = "none", ACodec = "opus", Filesize = 4_000_000 },
+            new() { FormatId = "hls-4k", Extension = "mp4", Height = 2160, VCodec = "av01", ACodec = "none" },
+        },
+    };
+    var (hlsBestBytes, _) = MediaMetadataModel.EstimateSingleItemBytes(hlsMeta, null, "Best Available (Max)", "Default (Auto)");
+    AssertEqual(60L * 2_500_000L, hlsBestBytes);
+});
+
 
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;
