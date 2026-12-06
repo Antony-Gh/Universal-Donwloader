@@ -13,8 +13,8 @@
     <TelemetryUrl Condition="'$(_AppConfigText)' != ''">$([System.Text.RegularExpressions.Regex]::Match('$(_AppConfigText)', '"telemetry_url"\s*:\s*"([^"]*)"').Groups[1].Value)</TelemetryUrl>
 
     <!-- Fallback defaults -->
-    <Version Condition="'$(Version)' == ''">5.2.0</Version>
-    <AppVersionCode Condition="'$(AppVersionCode)' == ''">520</AppVersionCode>
+    <Version Condition="'$(Version)' == ''">5.2.1</Version>
+    <AppVersionCode Condition="'$(AppVersionCode)' == ''">521</AppVersionCode>
     <AppDisplayName Condition="'$(AppDisplayName)' == ''">Universal Media Downloader</AppDisplayName>
     <GitHubOwner Condition="'$(GitHubOwner)' == ''">Antony-Gh</GitHubOwner>
     <GitHubRepo Condition="'$(GitHubRepo)' == ''">Universal-Donwloader</GitHubRepo>

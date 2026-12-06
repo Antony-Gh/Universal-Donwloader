@@ -2,6 +2,41 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [5.2.1] - 2026-12-06
+
+### Isolated VPS Telemetry Gateway, Automated Neon Postgres Setup, CI & Release Hardening
+
+Universal Media Downloader v5.2.1 introduces an isolated HTTPS telemetry and remote version-policy gateway backed by Neon PostgreSQL, automated database provisioning, portable Linux CI and extractor health monitor fixes, unified versioned release packaging with integrity verification, and Python/Android deprecation cleanups.
+
+### Added & Improved
+
+- **Isolated VPS Telemetry & Version-Policy Gateway (`deploy/vps_telemetry_worker/`)**:
+  - Added a systemd-managed Python telemetry worker (`worker.py`, `universal-downloader-telemetry.service`, `install_vps.sh`) paired with a dedicated Docker Nginx TLS gateway (`ud_telemetry_gateway` in `docker-compose.yml` + `nginx-8443.conf` on HTTPS `:8443`) serving `/sql`, `/health`, and `/version-policy` with strict RPC SQL allowlisting, per-IP rate limiting, and zero database credentials shipped in client binaries.
+  - Added a single shared `"telemetry_url"` configuration in `app_config.json` (`https://telemetry.anthony-gaius.me:8443/sql`) wired across Python (`universal_downloader/telemetry.py`), Desktop (`UpdateChecker.cs`, `PlatformUtils.cs`, `CrashReporter.cs`), and Android (`android/app/build.gradle.kts`, `DownloaderRepository.kt`).
+
+- **Automated Neon PostgreSQL Provisioning & Direct DSN Support**:
+  - Added `scripts/setup_neon_db.py` to create and migrate Neon PostgreSQL tables (`scripts/neon_schema.sql`), views, and version policies automatically via HTTPS `/sql` using `Neon-Connection-String` authentication.
+  - Added native `postgresql://` DSN header authentication across Python, C#, and Kotlin telemetry clients and updated `docs/TELEMETRY_SETUP.md`.
+
+- **Unified Release Assets & Integrity Verification (`.github/workflows/release.yml`, `build_and_publish.py`)**:
+  - Standardized versioned archive names (`v5.2.1`+) across Windows, Linux, macOS, and Android workflows without duplicate unversioned release uploads, and added automated `7z t` archive testing and `SHA256SUMS.txt` checksum generation.
+
+- **Automated Test Coverage**:
+  - Added unit tests for Neon setup (`tests/test_neon_setup.py`), VPS telemetry worker endpoints/allowlist (`tests/test_vps_worker.py`), and shared `telemetry_url` defaults (`tests/test_telemetry.py`, `tests/UniversalDownloader.Core.Tests/Program.cs`).
+
+### Fixed
+
+- **Neon `BIGINT` Analytics Formatting**:
+  - Fixed `python downloader.py --analytics` crash/formatting errors when Neon's `/sql` JSON API returns `COUNT(*)` values as strings (`_safe_int` and `_safe_float` normalization in `universal_downloader/telemetry.py`).
+- **Linux CI `pytest` & Daily Extractor Health Monitor**:
+  - Made `tests/test_ffmpeg_manager.py` and `tests/test_paths_and_permissions.py` portable on Linux CI runners.
+  - Fixed `PYTHONPATH` setup and Internet Archive / auth-gated soft checks in `.github/workflows/extractor_health.yml` and `scripts/check_extractor_health.py`.
+- **Python & Android Deprecation Cleanups**:
+  - Replaced deprecated `locale.getdefaultlocale()` usage in `universal_downloader/telemetry.py`.
+  - Removed redundant `ACTION_MEDIA_SCANNER_SCAN_FILE` broadcast from `DownloaderRepository.kt` and deprecated `databaseEnabled` configuration from `WebViewCookieLoginDialog.kt`.
+
+---
+
 ## [5.2.0] - 2026-12-05
 
 ### 50%+ Smaller Release Bundles, IPv4 Resilience, Stream Preview, Vector SVG UI & Localization Polish

@@ -114,13 +114,14 @@ internal static class Program
 
         Run("ChangeLogWindow renders EN and AR with PathIcon SVGs and no emoji glyphs", () =>
         {
-            var enWin = new ChangeLogWindow("5.2.0", isArabic: false);
-            var arWin = new ChangeLogWindow("5.2.0", isArabic: true);
+            var enWin = new ChangeLogWindow("5.2.1", isArabic: false);
+            var arWin = new ChangeLogWindow("5.2.1", isArabic: true);
             try
             {
                 AssertEqual(global::Avalonia.Media.FlowDirection.LeftToRight, enWin.FlowDirection);
                 AssertEqual(global::Avalonia.Media.FlowDirection.RightToLeft, arWin.FlowDirection);
-                AssertEqual("v5.2.0", enWin.VersionBadgeText.Text);
+                AssertEqual("v5.2.1", enWin.VersionBadgeText.Text);
+                AssertTrue(enWin.ChangelogRawText.Text!.Contains("[5.2.1]"), "Expected CHANGELOG.md [5.2.1] section to load");
                 AssertTrue(!enWin.ReleaseSummaryTitle.Text!.Contains("⚡"), "English ReleaseSummaryTitle must not contain text emoji");
                 AssertTrue(!arWin.ReleaseSummaryTitle.Text!.Contains("⚡"), "Arabic ReleaseSummaryTitle must not contain text emoji");
 

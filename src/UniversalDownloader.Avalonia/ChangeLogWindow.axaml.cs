@@ -11,7 +11,7 @@ public partial class ChangeLogWindow : Window
 {
     private readonly bool _isArabic;
 
-    public ChangeLogWindow() : this("5.2.0", false)
+    public ChangeLogWindow() : this("5.2.1", false)
     {
     }
 
@@ -36,11 +36,11 @@ public partial class ChangeLogWindow : Window
             WhatsNewSubtitleText.Text = "تم تحديث برنامج Universal Media Downloader بنجاح. إليك أبرز المزايا والإصلاحات الجديدة.";
             ReleaseStatusBadge.Text = "أحدث إصدار";
             HighlightsHeader.Text = "أبرز التحسينات والمزايا الجديدة";
-            ReleaseSummaryTitle.Text = "أحجام أصغر بأكثر من 50%، استوديو الضغط والقص، منتقي القوائم والمزامنة السحابية";
-            ReleaseSummaryDesc.Text = "يقدم الإصدار 5.2.0 تقليصاً كبيراً لحجم الحزم، والتحويل التلقائي لـ IPv4 ودعم UTF-8 الكامل، وإصلاح معاينة البث وصور فيسبوك، إلى جانب منتقي القوائم واستوديو الضغط والقص والنسخ الاحتياطي السحابي.";
+            ReleaseSummaryTitle.Text = "بوابة قياس معزولة، حزم موثقة وأحجام أصغر بأكثر من 50%";
+            ReleaseSummaryDesc.Text = "يضيف الإصدار 5.2.1 بوابة HTTPS معزولة لسياسة الإصدارات والقياس، وتهيئة تلقائية لقاعدة Neon Postgres، وتوحيد حزم الإصدارات مع فحص SHA-256، بجانب منتقي القوائم واستوديو الضغط والقص والمزامنة السحابية.";
 
-            Feature1Title.Text = "حزم أصغر بنسبة 50%+، استقرار IPv4 وإصلاح معاينة البث";
-            Feature1Desc.Text = "تقليص حجم الملفات وتحسين الأصول، مع التحويل التلقائي لـ IPv4 لبيانات يوتيوب وفيسبوك، ودعم UTF-8 ومعاينة الفيديو في المشغل المدمج.";
+            Feature1Title.Text = "بوابة القياس السحابية والتحقق من سلامة الإصدارات";
+            Feature1Desc.Text = "بوابة HTTPS معزولة بدون أسرار قاعدة بيانات داخل التطبيق، وإعداد تلقائي لـ Neon Postgres، وفحص تكامل الأرشيف وSHA256SUMS، مع تحسينات استقرار IPv4 وUTF-8.";
 
             Feature2Title.Text = "منتقي قوائم التشغيل والقنوات المرئي";
             Feature2Desc.Text = "استعراض فيديوهات القوائم والقنوات بالصور المصغرة والمدة والحجم التقديري لكل عنصر واختيار ما تريد تحميله.";
@@ -97,11 +97,11 @@ public partial class ChangeLogWindow : Window
         }
 
         ChangelogRawText.Text = $"Universal Media Downloader v{currentVersion}\n" +
-                                "- Over 50% smaller Desktop & Android release archives with compressed assets and trimmed payloads.\n" +
-                                "- Automatic IPv4 failover, YouTube oEmbed fallback, verified Facebook profile thumbnails, UTF-8 piped stdio, and fixed stream previews.\n" +
-                                "- Visual Playlist & Channel Video Picker with selective queueing and size estimates.\n" +
-                                "- Media Shrink & Clip Studio (Discord < 10 MB, WhatsApp, lossless trimming).\n" +
-                                "- Cloud Backup & Cross-Machine Sync UI (Google Drive, OneDrive, S3, WebDAV & Portable Bundles).";
+                                "- Isolated HTTPS VPS telemetry & version-policy gateway backed by Neon PostgreSQL (zero credentials shipped in binaries).\n" +
+                                "- Automated Neon Postgres schema provisioning (scripts/setup_neon_db.py) & BIGINT analytics formatting fix.\n" +
+                                "- Unified versioned release archives with 7z integrity testing and SHA256SUMS verification across all platforms.\n" +
+                                "- Portable Linux CI pytest suite, extractor health monitor improvements, and Python/Android deprecation cleanups.\n" +
+                                "- Over 50% smaller builds alongside Visual Playlist Picker, Media Shrink & Clip Studio, and Cloud Sync.";
     }
 
     private void ViewOnlineButton_Click(object? sender, RoutedEventArgs e)
