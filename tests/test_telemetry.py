@@ -378,3 +378,64 @@ def test_get_configured_telemetry_endpoint_reads_shared_app_config(monkeypatch):
     url, token = get_configured_telemetry_endpoint()
     assert url == "https://telemetry.anthony-gaius.me:8443/sql"
     assert token is None
+
+
+def test_extended_heartbeat_payload_and_extractor_usage_stats(tmp_path: Path):
+    from universal_downloader.telemetry import (
+        normalize_extractor_name,
+        push_extractor_stat_to_neon,
+        record_local_download_outcome,
+        record_local_feature_used,
+    )
+
+    assert normalize_extractor_name("https://www.youtube.com/watch?v=SECRET123") == "youtube"
+    assert normalize_extractor_name("https://www.tiktok.com/@private/video/99") == "tiktok"
+    assert normalize_extractor_name("https://example.org/private/file.mp4") == "generic"
+
+    record_local_feature_used("shrink_studio", data_dir=tmp_path)
+    usage = record_local_download_outcome("youtube", True, feature="playlist_picker", data_dir=tmp_path)
+    usage = record_local_download_outcome("youtube", False, data_dir=tmp_path)
+
+    assert usage["downloads_ok"] == 1
+    assert usage["downloads_failed"] == 1
+    assert usage["extractor_stats"]["youtube"] == {"ok": 1, "fail": 1}
+    assert sorted(usage["feature_flags"]) == ["playlist_picker", "shrink_studio"]
+
+    cfg = AppConfig(sponsorblock_remove="sponsor", audio_only=True, aria2=True)
+    payload = build_heartbeat_payload(data_dir=tmp_path, config=cfg)
+    for key in (
+        "gpu_model",
+        "cpu_brand",
+        "client_surface",
+        "app_language",
+        "power_source",
+        "disk_free_bucket",
+        "settings_flags",
+        "downloads_ok",
+        "downloads_failed",
+        "extractor_stats",
+        "feature_flags",
+    ):
+        assert key in payload
+    assert payload["downloads_ok"] == 1
+    assert payload["downloads_failed"] == 1
+    assert payload["settings_flags"]["sponsorblock"] is True
+    assert payload["settings_flags"]["audio_only"] is True
+
+    mock_resp = MagicMock()
+    mock_resp.status = 200
+    mock_resp.__enter__.return_value = mock_resp
+    with patch("urllib.request.urlopen", return_value=mock_resp) as mock_open:
+        ok = push_extractor_stat_to_neon(
+            "https://proxy.example/sql",
+            None,
+            payload["install_id"],
+            "https://youtube.com/watch?v=never_sent",
+            True,
+            feature="shrink_studio",
+        )
+        assert ok is True
+        body = json.loads(mock_open.call_args[0][0].data.decode("utf-8"))
+        assert "record_extractor_stat" in body["query"]
+        assert "'youtube'" in body["query"]
+        assert "never_sent" not in body["query"]

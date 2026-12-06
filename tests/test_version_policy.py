@@ -223,3 +223,24 @@ def test_repository_version_policy_file_is_valid():
     assert isinstance(data["blocked_versions"], list)
     assert data["enforcement_mode"] in {"block", "warn", "allow"}
     assert parse_version_tuple(data["min_supported_version"]) <= parse_version_tuple(data["latest_version"])
+
+
+def test_enforce_version_policy_uses_vps_proxy_and_falls_back(monkeypatch):
+    from types import SimpleNamespace
+    from universal_downloader.version_policy import derive_proxy_policy_url
+
+    monkeypatch.delenv("UD_VERSION_POLICY_URL", raising=False)
+    cfg = SimpleNamespace(telemetry_url="https://telemetry.anthony-gaius.me:8443/sql", force_deprecated=False)
+    derived = derive_proxy_policy_url(cfg, "5.2.1", surface="CLI")
+    assert derived == "https://telemetry.anthony-gaius.me:8443/version-policy?ver=5.2.1&surface=CLI"
+
+    proxy_policy = {
+        "min_supported_version": "5.2.0",
+        "latest_version": "5.2.1",
+        "blocked_versions": [],
+        "enforcement_mode": "block",
+    }
+    with patch("urllib.request.urlopen", return_value=_fake_response(proxy_policy)) as mock_open:
+        allowed, _ = enforce_version_policy(current_version="5.2.1", config=cfg)
+        assert allowed is True
+        assert mock_open.call_args[0][0].full_url == derived

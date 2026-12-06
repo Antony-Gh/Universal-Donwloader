@@ -61,6 +61,8 @@ from universal_downloader.telemetry import (
     fetch_github_release_stats,
     fetch_neon_device_stats,
     format_analytics_dashboard,
+    report_download_outcome,
+    report_feature_used,
     send_telemetry_heartbeat,
 )
 from universal_downloader.utils.net import detect_target
@@ -1786,6 +1788,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                 out_dir = Path(args.output).expanduser().resolve() if getattr(args, "output", None) else src_media.parent
                 mode = str(getattr(args, "stems_mode", "both") or "both")
                 outputs = separate_stems(src_media, output_dir=out_dir, mode=mode)
+                report_feature_used("karaoke", config=config)
                 serialized = {k: str(v) for k, v in outputs.items()}
                 if config.json_output or config.json_stream:
                     print(json.dumps({"success": True, "outputs": serialized}, indent=2))
@@ -1813,6 +1816,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                 safe_tag = re.sub(r"[^A-Za-z0-9_-]+", "_", target_spec.strip()) or "shrunk"
                 dest = out_dir / f"{src_media.stem}_{safe_tag}.mp4"
                 saved = shrink_media(src_media, target_spec=target_spec, output_path=dest)
+                report_feature_used("shrink_studio", config=config)
                 if config.json_output or config.json_stream:
                     print(json.dumps({"success": True, "outputs": {"shrunk": str(saved)}}, indent=2))
                 else:
@@ -1864,6 +1868,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                 proc = _sp.run(cmd, capture_output=True, text=True, check=False)
                 if proc.returncode != 0 or not dest.is_file():
                     raise DownloadError(f"FFmpeg trim failed: {(proc.stderr or proc.stdout or '').strip()}")
+                report_feature_used("shrink_studio", config=config)
 
                 if config.json_output or config.json_stream:
                     print(json.dumps({"success": True, "outputs": {"trimmed": str(dest)}}, indent=2))
@@ -2614,6 +2619,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                     formats=formats_tuple,
                     summarize=config.summarize,
                 )
+                report_feature_used("ai_transcribe", config=config)
 
                 if config.json_output:
                     print(json.dumps({"success": True, "files": [str(p) for p in out_files.values()]}))
@@ -2649,6 +2655,14 @@ def main(argv: Optional[list[str]] = None) -> int:
                     info("Processing...", config)
 
                 result = engine.download(target.normalized_url)
+                if not config.dry_run:
+                    active_feat = (
+                        "playlist_picker" if getattr(args, "playlist_items", None)
+                        else "shrink_studio" if config.preset
+                        else "karaoke" if getattr(args, "karaoke", False)
+                        else None
+                    )
+                    report_download_outcome(target.platform, bool(result.success), feature=active_feat, config=config)
 
                 if config.preset and result.files:
                     from universal_downloader.presets import compress_video_to_target_size, get_preset
@@ -2717,6 +2731,8 @@ def main(argv: Optional[list[str]] = None) -> int:
                         pass
 
                 platform_arg = target.platform if target else None
+                if not config.dry_run and target is not None:
+                    report_download_outcome(target.platform, False, config=config)
                 formatted_err = format_download_error(exc, platform_arg)
 
                 if config.json_output or config.json_stream:

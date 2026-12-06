@@ -17,6 +17,8 @@ import logging
 import os
 import platform
 import re
+import shutil
+import subprocess
 import sys
 import threading
 import urllib.error
@@ -165,27 +167,74 @@ def detect_device_model() -> Optional[str]:
             with winreg.OpenKey(
                 winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\BIOS"
             ) as key:
-                product, _ = winreg.QueryValueEx(key, "SystemProductName")
-                if product and product.strip() not in (
+                try:
+                    mfg, _ = winreg.QueryValueEx(key, "SystemManufacturer")
+                except OSError:
+                    mfg = ""
+                try:
+                    product, _ = winreg.QueryValueEx(key, "SystemProductName")
+                except OSError:
+                    product = ""
+                ignored = {
+                    "",
                     "System Product Name",
+                    "System manufacturer",
                     "To be filled by O.E.M.",
                     "Default string",
-                ):
-                    return product.strip()
+                    "None",
+                }
+                clean_mfg = mfg.strip() if str(mfg).strip() not in ignored else ""
+                clean_prod = product.strip() if str(product).strip() not in ignored else ""
+                if clean_mfg and clean_prod:
+                    if clean_prod.lower().startswith(clean_mfg.lower()):
+                        return clean_prod[:120]
+                    return f"{clean_mfg} {clean_prod}"[:120]
+                if clean_prod:
+                    return clean_prod[:120]
         except Exception:
             pass
 
     if sys.platform.startswith("linux"):
         try:
+            vendor_file = Path("/sys/devices/virtual/dmi/id/sys_vendor")
             product_file = Path("/sys/devices/virtual/dmi/id/product_name")
-            if product_file.is_file():
-                name = product_file.read_text(encoding="utf-8").strip()
-                if name and name not in ("System Product Name", "None"):
-                    return name
+            vendor = vendor_file.read_text(encoding="utf-8").strip() if vendor_file.is_file() else ""
+            name = product_file.read_text(encoding="utf-8").strip() if product_file.is_file() else ""
+            ignored = {"", "System Product Name", "To be filled by O.E.M.", "Default string", "None"}
+            clean_v = vendor if vendor not in ignored else ""
+            clean_p = name if name not in ignored else ""
+            if clean_v and clean_p and not clean_p.lower().startswith(clean_v.lower()):
+                return f"{clean_v} {clean_p}"[:120]
+            if clean_p:
+                return clean_p[:120]
         except OSError:
             pass
 
     return None
+
+
+def _load_device_state(data_dir: Optional[Path] = None) -> dict[str, Any]:
+    """Load persisted JSON state from <data_dir>/device_id.json safely."""
+    directory = data_dir or get_default_data_dir()
+    id_file = directory / "device_id.json"
+    if not id_file.is_file():
+        return {}
+    try:
+        loaded = json.loads(id_file.read_text(encoding="utf-8"))
+        return loaded if isinstance(loaded, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_device_state(state: dict[str, Any], data_dir: Optional[Path] = None) -> None:
+    """Persist JSON state cleanly to <data_dir>/device_id.json."""
+    directory = data_dir or get_default_data_dir()
+    id_file = directory / "device_id.json"
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        id_file.write_text(json.dumps(state), encoding="utf-8")
+    except Exception as exc:
+        logger.debug("Failed to save device state: %s", exc)
 
 
 def get_or_create_install_id(data_dir: Optional[Path] = None) -> str:
@@ -193,30 +242,19 @@ def get_or_create_install_id(data_dir: Optional[Path] = None) -> str:
 
     Stored in `<data_dir>/device_id.json`. Pure random UUID, no device fingerprinting.
     """
-    directory = data_dir or get_default_data_dir()
-    id_file = directory / "device_id.json"
-
-    try:
-        if id_file.is_file():
-            content = json.loads(id_file.read_text(encoding="utf-8"))
-            candidate = content.get("install_id")
-            if candidate:
-                # Validate UUID format
-                uuid.UUID(str(candidate))
-                return str(candidate)
-    except Exception as exc:
-        logger.debug("Failed to read install ID: %s", exc)
+    state = _load_device_state(data_dir)
+    candidate = state.get("install_id")
+    if candidate:
+        try:
+            uuid.UUID(str(candidate))
+            return str(candidate)
+        except Exception as exc:
+            logger.debug("Invalid install ID in cache: %s", exc)
 
     new_id = str(uuid.uuid4())
-    try:
-        directory.mkdir(parents=True, exist_ok=True)
-        id_file.write_text(
-            json.dumps({"install_id": new_id, "created_at": str(platform.platform())}),
-            encoding="utf-8",
-        )
-    except Exception as exc:
-        logger.debug("Failed to save install ID: %s", exc)
-
+    state["install_id"] = new_id
+    state["created_at"] = str(platform.platform())
+    _save_device_state(state, data_dir)
     return new_id
 
 
@@ -478,16 +516,324 @@ def detect_screen_resolution() -> Optional[str]:
 
 
 def detect_connection_type() -> str:
-    """Check network connectivity status."""
+    """Check network connectivity and interface category (Wi-Fi / Ethernet / Connected / Offline)."""
     try:
         import socket
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.settimeout(0.5)
         s.connect(("8.8.8.8", 80))
         s.close()
-        return "Connected"
     except Exception:
         return "Offline"
+
+    if sys.platform.startswith("linux"):
+        try:
+            net_dir = Path("/sys/class/net")
+            if net_dir.is_dir():
+                for iface in net_dir.iterdir():
+                    if iface.name in ("lo", "docker0") or iface.name.startswith(("veth", "br-")):
+                        continue
+                    oper = iface / "operstate"
+                    if oper.is_file() and oper.read_text(encoding="utf-8").strip().lower() == "up":
+                        if (iface / "wireless").is_dir():
+                            return "Wi-Fi"
+                        return "Ethernet"
+        except OSError:
+            pass
+    return "Connected"
+
+
+def detect_cpu_brand() -> Optional[str]:
+    """Detect clean CPU brand string without serial numbers."""
+    if sys.platform == "win32":
+        try:
+            import winreg
+            with winreg.OpenKey(
+                winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0"
+            ) as key:
+                brand, _ = winreg.QueryValueEx(key, "ProcessorNameString")
+                if brand and str(brand).strip():
+                    return re.sub(r"\s+", " ", str(brand).strip())[:120]
+        except Exception:
+            pass
+    elif sys.platform.startswith("linux"):
+        try:
+            cpuinfo = Path("/proc/cpuinfo")
+            if cpuinfo.is_file():
+                for line in cpuinfo.read_text(encoding="utf-8", errors="ignore").splitlines():
+                    if line.startswith(("model name", "Hardware", "Processor")) and ":" in line:
+                        val = line.split(":", 1)[1].strip()
+                        if val:
+                            return re.sub(r"\s+", " ", val)[:120]
+        except OSError:
+            pass
+    elif sys.platform == "darwin":
+        try:
+            res = subprocess.run(
+                ["sysctl", "-n", "machdep.cpu.brand_string"],
+                capture_output=True, text=True, timeout=1.5,
+            )
+            if res.returncode == 0 and res.stdout.strip():
+                return res.stdout.strip()[:120]
+        except Exception:
+            pass
+    return platform.processor()[:120] or None
+
+
+def detect_gpu_model() -> Optional[str]:
+    """Detect primary display/GPU adapter name cleanly without spawning heavy sub-processes."""
+    if sys.platform == "win32":
+        try:
+            import winreg
+            candidates: list[str] = []
+            base_key = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002b103188}"
+            for sub in ("0000", "0001", "0002", "0003"):
+                try:
+                    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, f"{base_key}\\{sub}") as key:
+                        desc, _ = winreg.QueryValueEx(key, "DriverDesc")
+                        clean = str(desc or "").strip()
+                        if clean and "basic display" not in clean.lower():
+                            candidates.append(clean)
+                except OSError:
+                    continue
+            for pref in ("nvidia", "amd", "radeon", "geforce", "intel", "arc"):
+                for cand in candidates:
+                    if pref in cand.lower():
+                        return cand[:120]
+            if candidates:
+                return candidates[0][:120]
+        except Exception:
+            pass
+    elif sys.platform.startswith("linux"):
+        try:
+            nvidia_dir = Path("/proc/driver/nvidia/gpus")
+            if nvidia_dir.is_dir():
+                for gpu_dir in nvidia_dir.iterdir():
+                    info_file = gpu_dir / "information"
+                    if info_file.is_file():
+                        for line in info_file.read_text(encoding="utf-8", errors="ignore").splitlines():
+                            if line.startswith("Model:"):
+                                return line.split(":", 1)[1].strip()[:120]
+        except OSError:
+            pass
+    elif sys.platform == "darwin":
+        if platform.machine().lower() in ("arm64", "aarch64"):
+            return "Apple Silicon GPU"
+    return None
+
+
+def detect_power_source() -> str:
+    """Detect whether system is running on AC power or Battery."""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            from ctypes import Structure, byref, c_ubyte, c_ulong
+
+            class SYSTEM_POWER_STATUS(Structure):
+                _fields_ = [
+                    ("ACLineStatus", c_ubyte),
+                    ("BatteryFlag", c_ubyte),
+                    ("BatteryLifePercent", c_ubyte),
+                    ("SystemStatusFlag", c_ubyte),
+                    ("BatteryLifeTime", c_ulong),
+                    ("BatteryFullLifeTime", c_ulong),
+                ]
+
+            sps = SYSTEM_POWER_STATUS()
+            if ctypes.windll.kernel32.GetSystemPowerStatus(byref(sps)):
+                if sps.ACLineStatus == 1:
+                    return "AC"
+                if sps.ACLineStatus == 0:
+                    return "Battery"
+        except Exception:
+            pass
+    elif sys.platform.startswith("linux"):
+        try:
+            power_dir = Path("/sys/class/power_supply")
+            if power_dir.is_dir():
+                for item in power_dir.iterdir():
+                    online_file = item / "online"
+                    if online_file.is_file():
+                        val = online_file.read_text(encoding="utf-8").strip()
+                        if val == "1":
+                            return "AC"
+                        if val == "0":
+                            return "Battery"
+        except OSError:
+            pass
+    return "Unknown"
+
+
+def detect_disk_free_bucket(target_path: Optional[Path] = None) -> str:
+    """Bucket available storage on target/download drive without reporting exact capacities."""
+    try:
+        probe = target_path if target_path and target_path.exists() else Path.home()
+        usage = shutil.disk_usage(probe)
+        free_gb = usage.free / (1024 ** 3)
+        if free_gb < 5:
+            return "<5GB"
+        if free_gb < 20:
+            return "5-20GB"
+        if free_gb < 100:
+            return "20-100GB"
+        return "100GB+"
+    except Exception:
+        return "Unknown"
+
+
+def detect_client_surface() -> str:
+    """Identify the active Python client distribution channel."""
+    return "CLI-Frozen" if getattr(sys, "frozen", False) else "CLI"
+
+
+def detect_bundled_tools(data_dir: Optional[Path] = None) -> tuple[Optional[str], Optional[str]]:
+    """Detect installed yt-dlp and ffmpeg versions cleanly (caching ffmpeg probe locally)."""
+    yt_ver: Optional[str] = None
+    try:
+        import yt_dlp.version  # type: ignore
+        yt_ver = str(yt_dlp.version.__version__).strip()[:32]
+    except Exception:
+        pass
+
+    ff_ver: Optional[str] = None
+    state = _load_device_state(data_dir)
+    ff_bin = shutil.which("ffmpeg")
+    cached_ff_path = state.get("ffmpeg_path")
+    if ff_bin and cached_ff_path == ff_bin and state.get("ffmpeg_version"):
+        ff_ver = str(state["ffmpeg_version"])[:32]
+    elif ff_bin:
+        try:
+            res = subprocess.run([ff_bin, "-version"], capture_output=True, text=True, timeout=1.5)
+            first_line = (res.stdout or "").splitlines()[0] if res.stdout else ""
+            m = re.search(r"ffmpeg version\s+([^\s]+)", first_line, re.IGNORECASE)
+            if m:
+                ff_ver = m.group(1).strip()[:32]
+                state["ffmpeg_path"] = ff_bin
+                state["ffmpeg_version"] = ff_ver
+                _save_device_state(state, data_dir)
+        except Exception:
+            pass
+    return yt_ver, ff_ver
+
+
+def extract_settings_flags(config: Optional[Any] = None) -> dict[str, bool]:
+    """Extract strictly anonymous boolean feature toggles from AppConfig."""
+    if config is None:
+        return {}
+    flags: dict[str, bool] = {}
+    sb_val = getattr(config, "sponsorblock_remove", None) or getattr(config, "sponsorblock_mark", None)
+    if sb_val is not None or hasattr(config, "sponsorblock_remove"):
+        flags["sponsorblock"] = bool(sb_val)
+    subs_val = bool(getattr(config, "write_subs", False) or getattr(config, "embed_subs", False))
+    if hasattr(config, "write_subs") or hasattr(config, "embed_subs"):
+        flags["subs"] = subs_val
+    for attr, key in (
+        ("audio_only", "audio_only"),
+        ("karaoke", "karaoke"),
+        ("auto_checksum", "auto_checksum"),
+        ("aria2", "aria2"),
+        ("rules_enabled", "auto_rules"),
+    ):
+        val = getattr(config, attr, None)
+        if isinstance(val, bool):
+            flags[key] = val
+    return flags
+
+
+def normalize_extractor_name(extractor_or_url: str) -> str:
+    """Map a URL, Platform enum, or extractor name strictly to a generic family slug (zero URLs)."""
+    raw = str(getattr(extractor_or_url, "value", extractor_or_url) or "").strip().lower()
+    if not raw:
+        return "generic"
+    if "youtube" in raw or "youtu.be" in raw:
+        return "youtube"
+    if "tiktok" in raw:
+        return "tiktok"
+    if "instagram" in raw or "instagr.am" in raw:
+        return "instagram"
+    if "facebook" in raw or "fb.watch" in raw or "fb.com" in raw:
+        return "facebook"
+    if "twitter" in raw or "x.com" in raw:
+        return "twitter"
+    if "reddit" in raw or "redd.it" in raw:
+        return "reddit"
+    if "vimeo" in raw:
+        return "vimeo"
+    if "twitch" in raw:
+        return "twitch"
+    if "soundcloud" in raw:
+        return "soundcloud"
+    if "pinterest" in raw or "pin.it" in raw:
+        return "pinterest"
+    if "dailymotion" in raw or "dai.ly" in raw:
+        return "dailymotion"
+    if "bilibili" in raw:
+        return "bilibili"
+    if "archive.org" in raw or "internet_archive" in raw:
+        return "archive"
+    clean = re.sub(r"[^a-z0-9_]+", "", raw)
+    if clean and "http" not in clean and len(clean) <= 24:
+        return clean
+    return "generic"
+
+
+def record_local_download_outcome(
+    extractor: str,
+    succeeded: bool,
+    feature: Optional[str] = None,
+    data_dir: Optional[Path] = None,
+) -> dict[str, Any]:
+    """Update cumulative anonymous download & extractor counts in device_id.json."""
+    state = _load_device_state(data_dir)
+    if succeeded:
+        state["downloads_ok"] = int(state.get("downloads_ok") or 0) + 1
+    else:
+        state["downloads_failed"] = int(state.get("downloads_failed") or 0) + 1
+
+    ext_slug = normalize_extractor_name(extractor)
+    ext_stats = state.get("extractor_stats")
+    if not isinstance(ext_stats, dict):
+        ext_stats = {}
+    entry = ext_stats.get(ext_slug)
+    if not isinstance(entry, dict):
+        entry = {"ok": 0, "fail": 0}
+    if succeeded:
+        entry["ok"] = int(entry.get("ok") or 0) + 1
+    else:
+        entry["fail"] = int(entry.get("fail") or 0) + 1
+    ext_stats[ext_slug] = entry
+    state["extractor_stats"] = ext_stats
+
+    if feature and feature.strip():
+        feats = set(str(f).strip().lower() for f in (state.get("feature_flags") or []) if str(f).strip())
+        feats.add(feature.strip().lower())
+        state["feature_flags"] = sorted(feats)
+
+    _save_device_state(state, data_dir)
+    return get_local_usage_stats(data_dir=data_dir)
+
+
+def record_local_feature_used(feature: str, data_dir: Optional[Path] = None) -> list[str]:
+    """Persist anonymous feature adoption flag locally for inclusion in heartbeats."""
+    clean = (feature or "").strip().lower()
+    state = _load_device_state(data_dir)
+    feats = set(str(f).strip().lower() for f in (state.get("feature_flags") or []) if str(f).strip())
+    if clean:
+        feats.add(clean)
+        state["feature_flags"] = sorted(feats)
+        _save_device_state(state, data_dir)
+    return sorted(feats)
+
+
+def get_local_usage_stats(data_dir: Optional[Path] = None) -> dict[str, Any]:
+    """Return persisted cumulative download counters, extractor stats, and feature flags."""
+    state = _load_device_state(data_dir)
+    return {
+        "downloads_ok": int(state.get("downloads_ok") or 0),
+        "downloads_failed": int(state.get("downloads_failed") or 0),
+        "extractor_stats": state.get("extractor_stats") if isinstance(state.get("extractor_stats"), dict) else {},
+        "feature_flags": list(state.get("feature_flags") or []),
+    }
 
 
 def detect_friend_tag(
@@ -553,14 +899,29 @@ def detect_friend_tag(
     return None
 
 
+def _sql_str_or_null(val: Optional[str], max_len: int = 128) -> str:
+    """Return escaped SQL string literal or NULL when blank/None."""
+    if val is None:
+        return "NULL"
+    cleaned = str(val).strip()
+    if not cleaned:
+        return "NULL"
+    return f"'{_sql_escape(cleaned[:max_len])}'"
+
+
 def build_heartbeat_payload(
     data_dir: Optional[Path] = None,
     config: Optional[Any] = None,
     friend_tag: Optional[str] = None,
 ) -> dict[str, Any]:
-    """Construct the anonymous telemetry payload with extended legal hardware metrics."""
+    """Construct the anonymous telemetry payload with extended hardware, environment, and usage metrics."""
     cores, arch = detect_cpu_specs()
     tag = detect_friend_tag(custom_tag=friend_tag, config=config, data_dir=data_dir)
+    yt_ver, ff_ver = detect_bundled_tools(data_dir=data_dir)
+    usage = get_local_usage_stats(data_dir=data_dir)
+    output_dir = getattr(config, "output_dir", None) if config is not None else None
+    out_path = Path(output_dir).expanduser() if output_dir else None
+
     return {
         "install_id": get_or_create_install_id(data_dir),
         "device_type": detect_device_type(),
@@ -575,6 +936,20 @@ def build_heartbeat_payload(
         "screen_res": detect_screen_resolution() or "Unknown",
         "connection_type": detect_connection_type(),
         "friend_tag": tag,
+        "gpu_model": detect_gpu_model(),
+        "cpu_brand": detect_cpu_brand(),
+        "client_surface": detect_client_surface(),
+        "app_language": os.environ.get("UD_LANGUAGE") or "en",
+        "theme_preset": "cli",
+        "power_source": detect_power_source(),
+        "disk_free_bucket": detect_disk_free_bucket(out_path),
+        "yt_dlp_version": yt_ver,
+        "ffmpeg_version": ff_ver,
+        "settings_flags": extract_settings_flags(config),
+        "downloads_ok": usage["downloads_ok"],
+        "downloads_failed": usage["downloads_failed"],
+        "extractor_stats": usage["extractor_stats"],
+        "feature_flags": usage["feature_flags"],
     }
 
 
@@ -606,8 +981,19 @@ def push_heartbeat_to_neon(
         esc_ram = f"{float(ram_val):.1f}" if ram_val is not None else "NULL"
         esc_screen = _sql_escape(payload.get("screen_res"))
         esc_conn = _sql_escape(payload.get("connection_type"))
-        esc_friend = _sql_escape(payload.get("friend_tag"))
-        esc_friend_sql = f"'{esc_friend}'" if esc_friend else "NULL"
+        esc_friend_sql = _sql_str_or_null(payload.get("friend_tag"), 64)
+
+        settings_obj = payload.get("settings_flags")
+        settings_json = json.dumps(settings_obj, separators=(",", ":")) if isinstance(settings_obj, dict) and settings_obj else None
+        extractor_obj = payload.get("extractor_stats")
+        extractor_json = json.dumps(extractor_obj, separators=(",", ":")) if isinstance(extractor_obj, dict) and extractor_obj else None
+        feat_list = payload.get("feature_flags")
+        features_csv = ",".join(str(f).strip().lower() for f in feat_list if str(f).strip()) if isinstance(feat_list, (list, tuple, set)) else None
+
+        dl_ok = payload.get("downloads_ok")
+        dl_fail = payload.get("downloads_failed")
+        dl_ok_sql = str(max(0, int(dl_ok))) if dl_ok is not None else "NULL"
+        dl_fail_sql = str(max(0, int(dl_fail))) if dl_fail is not None else "NULL"
 
         sql_query = (
             f"SELECT record_device_heartbeat("
@@ -623,7 +1009,21 @@ def push_heartbeat_to_neon(
             f"{esc_ram}, "
             f"'{esc_screen}', "
             f"'{esc_conn}', "
-            f"{esc_friend_sql}"
+            f"{esc_friend_sql}, "
+            f"{_sql_str_or_null(payload.get('gpu_model'), 128)}, "
+            f"{_sql_str_or_null(payload.get('cpu_brand'), 128)}, "
+            f"{_sql_str_or_null(payload.get('client_surface'), 32)}, "
+            f"{_sql_str_or_null(payload.get('app_language'), 16)}, "
+            f"{_sql_str_or_null(payload.get('theme_preset'), 32)}, "
+            f"{_sql_str_or_null(payload.get('power_source'), 16)}, "
+            f"{_sql_str_or_null(payload.get('disk_free_bucket'), 16)}, "
+            f"{_sql_str_or_null(payload.get('yt_dlp_version'), 32)}, "
+            f"{_sql_str_or_null(payload.get('ffmpeg_version'), 32)}, "
+            f"{_sql_str_or_null(settings_json, 2048)}, "
+            f"{dl_ok_sql}, "
+            f"{dl_fail_sql}, "
+            f"{_sql_str_or_null(extractor_json, 4096)}, "
+            f"{_sql_str_or_null(features_csv, 1024)}"
             ");"
         )
 
@@ -641,6 +1041,73 @@ def push_heartbeat_to_neon(
     except Exception as exc:
         logger.debug("Neon telemetry push failed (safe non-blocking): %s", exc)
         return False
+
+
+def push_extractor_stat_to_neon(
+    endpoint_url: str,
+    auth_token: Optional[str],
+    install_id: str,
+    extractor: str,
+    succeeded: bool,
+    feature: Optional[str] = None,
+    timeout: float = 4.0,
+) -> bool:
+    """Increment aggregate download & optional feature adoption stat via record_extractor_stat RPC."""
+    try:
+        esc_id = _sql_escape(install_id)
+        ext_slug = _sql_escape(normalize_extractor_name(extractor))
+        feat_sql = _sql_str_or_null(feature, 64)
+        success_int = 1 if succeeded else 0
+        sql_query = f"SELECT record_extractor_stat('{esc_id}'::UUID, '{ext_slug}', {success_int}, {feat_sql});"
+        target_url, headers = resolve_neon_http_request(endpoint_url, auth_token)
+        req_data = json.dumps({"query": sql_query}).encode("utf-8")
+        req = urllib.request.Request(target_url, data=req_data, headers=headers, method="POST")
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return 200 <= resp.status < 300
+    except Exception as exc:
+        logger.debug("Neon extractor stat push failed (safe non-blocking): %s", exc)
+        return False
+
+
+def report_download_outcome(
+    extractor_or_url: str,
+    succeeded: bool,
+    feature: Optional[str] = None,
+    config: Optional[Any] = None,
+    data_dir: Optional[Path] = None,
+    async_send: bool = True,
+) -> bool:
+    """Record anonymous aggregate download outcome locally and optionally push to Neon/VPS."""
+    if not is_telemetry_enabled(config):
+        return False
+    ext_slug = normalize_extractor_name(extractor_or_url)
+    record_local_download_outcome(ext_slug, succeeded, feature=feature, data_dir=data_dir)
+    url, token = get_configured_telemetry_endpoint(config)
+    if not url:
+        return False
+    install_id = get_or_create_install_id(data_dir=data_dir)
+    if async_send:
+        t = threading.Thread(
+            target=push_extractor_stat_to_neon,
+            args=(url, token, install_id, ext_slug, succeeded, feature),
+            name="UD-ExtractorStat",
+            daemon=True,
+        )
+        t.start()
+        return True
+    return push_extractor_stat_to_neon(url, token, install_id, ext_slug, succeeded, feature)
+
+
+def report_feature_used(
+    feature: str,
+    config: Optional[Any] = None,
+    data_dir: Optional[Path] = None,
+) -> bool:
+    """Persist anonymous feature adoption flag locally if telemetry is enabled."""
+    if not is_telemetry_enabled(config):
+        return False
+    record_local_feature_used(feature, data_dir=data_dir)
+    return True
 
 
 def send_telemetry_heartbeat(

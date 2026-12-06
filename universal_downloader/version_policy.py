@@ -12,6 +12,7 @@ import logging
 import os
 import re
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Any, Optional
 
@@ -167,6 +168,22 @@ def render_sunset_banner(
     return "\n".join(lines)
 
 
+def derive_proxy_policy_url(
+    config: Optional[Any],
+    current_version: str = __version__,
+    surface: str = "CLI",
+) -> Optional[str]:
+    """Derive VPS GET /version-policy URL from an HTTP/HTTPS /sql proxy endpoint in config."""
+    telemetry_url = str(getattr(config, "telemetry_url", None) or "").strip()
+    if not telemetry_url or not telemetry_url.lower().startswith(("http://", "https://")):
+        return None
+    if not telemetry_url.rstrip("/").endswith("/sql"):
+        return None
+    base = telemetry_url.rstrip("/")[:-4]
+    qs = urllib.parse.urlencode({"ver": str(current_version).lstrip("vV"), "surface": surface})
+    return f"{base}/version-policy?{qs}"
+
+
 def enforce_version_policy(
     current_version: str = __version__,
     config: Optional[Any] = None,
@@ -177,7 +194,24 @@ def enforce_version_policy(
     if allow_force or getattr(config, "force_deprecated", False):
         return True, "Deprecation check bypassed via --force-deprecated."
 
-    policy = fetch_remote_version_policy()
+    policy: Optional[dict[str, Any]] = None
+    proxy_url = None if os.environ.get("UD_VERSION_POLICY_URL") else derive_proxy_policy_url(config, current_version)
+    if proxy_url:
+        try:
+            req = urllib.request.Request(
+                proxy_url,
+                headers={"User-Agent": f"UniversalDownloader-CLI/{current_version}", "Accept": "application/json"},
+            )
+            with urllib.request.urlopen(req, timeout=3.0) as resp:
+                if 200 <= resp.status < 300:
+                    raw_json = json.loads(resp.read().decode("utf-8"))
+                    if isinstance(raw_json, dict) and raw_json.get("min_supported_version"):
+                        policy = {**DEFAULT_FALLBACK_POLICY, **raw_json}
+        except Exception:
+            policy = None
+
+    if policy is None:
+        policy = fetch_remote_version_policy()
 
     is_allowed, status_code, msg = evaluate_version_support(current_version, policy)
 
