@@ -356,3 +356,15 @@ jobs:
             release_assets/SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Sync Live Neon Version Policy (if configured)
+        env:
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          NEON_TELEMETRY_KEY: ${{ secrets.NEON_TELEMETRY_KEY }}
+        run: |
+          if [ -n "$NEON_DATABASE_URL" ]; then
+            echo "Syncing live Neon app_version_policy to v${{ steps.tag_info.outputs.ver }}..."
+            python3 scripts/setup_neon_db.py --sync-policy --version "${{ steps.tag_info.outputs.ver }}"
+          else
+            echo "NEON_DATABASE_URL secret not configured — VPS telemetry worker will auto-sync from GitHub Releases."
+          fi

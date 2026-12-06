@@ -185,6 +185,52 @@ def validate_rpc_sql(query: str) -> Tuple[bool, str]:
     return True, fn_name
 
 
+DEFAULT_GITHUB_REPO = "Antony-Gh/Universal-Donwloader"
+_TAG_URL_VER_RE = re.compile(r"/releases/tag/v?(\d+\.\d+\.\d+)\b", re.IGNORECASE)
+
+
+def parse_semver_tuple(ver: str) -> Tuple[int, ...]:
+    clean = str(ver or "").strip().lstrip("vV")
+    clean = re.split(r"[-+]", clean)[0]
+    parts: list[int] = []
+    for seg in clean.split("."):
+        m = re.match(r"^(\d+)", seg.strip())
+        if not m:
+            break
+        parts.append(int(m.group(1)))
+    return tuple(parts) if parts else (0,)
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> None:
+        return None
+
+
+def fetch_latest_published_github_version(repo: str, timeout: float = 4.0) -> Optional[str]:
+    """Resolve the newest published release tag via github.com/releases/latest redirect (zero API quota)."""
+    clean_repo = (repo or "").strip().strip("/")
+    if not clean_repo or "/" not in clean_repo:
+        return None
+
+    url = f"https://github.com/{clean_repo}/releases/latest"
+    opener = urllib.request.build_opener(_NoRedirectHandler())
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": "UniversalDownloader-TelemetryWorker/1.1"},
+        method="HEAD",
+    )
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            loc = resp.headers.get("Location") or resp.geturl() or ""
+    except urllib.error.HTTPError as exc:
+        loc = exc.headers.get("Location", "") if exc.headers else ""
+    except Exception:
+        return None
+
+    m = _TAG_URL_VER_RE.search(loc)
+    return m.group(1) if m else None
+
+
 class SlidingWindowRateLimiter:
     """Thread-safe per-IP sliding window rate limiter."""
 
@@ -321,6 +367,8 @@ class WorkerConfig:
         geoip_db_path: Optional[str] = None,
         anonymize_logs: bool = True,
         policy_flush_interval: float = 30.0,
+        github_repo: Optional[str] = None,
+        github_sync_interval: float = 300.0,
     ) -> None:
         self.neon_database_url = neon_database_url.strip()
         self.neon_telemetry_key = (neon_telemetry_key or "").strip() or None
@@ -337,6 +385,10 @@ class WorkerConfig:
         self._pending_policy_counts: Dict[Tuple[str, str, str], int] = defaultdict(int)
         self._last_policy_flush: float = time.monotonic()
         self._policy_flush_interval = max(1.0, policy_flush_interval)
+        self.github_repo = (github_repo or "").strip() or None
+        self._github_sync_interval = max(5.0, github_sync_interval)
+        self._last_github_sync: float = 0.0
+        self._cached_github_version: Optional[str] = None
 
     def execute_upstream_sql(self, sql_query: str) -> Tuple[int, bytes]:
         if not self.neon_database_url:
@@ -420,6 +472,28 @@ class WorkerConfig:
                 LOGGER.debug("Policy check flush failed: %s", exc)
         return flushed
 
+    def _persist_latest_version_async(self, new_latest: str) -> None:
+        safe_ver = new_latest.strip().lstrip("vV").replace("'", "''")[:32]
+        if not safe_ver:
+            return
+        sql = (
+            "UPDATE app_version_policy "
+            f"SET latest_version = '{safe_ver}', "
+            + rf"sunset_message = regexp_replace(sunset_message, 'v\d+\.\d+\.\d+', 'v{safe_ver}', 'g'), "
+            + "updated_at = NOW() "
+            "WHERE id = 1;"
+        )
+
+        def _worker() -> None:
+            try:
+                status, _ = self.execute_upstream_sql(sql)
+                if 200 <= status < 300:
+                    LOGGER.info("Auto-updated Neon app_version_policy.latest_version -> %s", safe_ver)
+            except Exception as exc:
+                LOGGER.debug("Neon latest_version auto-update failed: %s", exc)
+
+        threading.Thread(target=_worker, name="UD-PolicySync", daemon=True).start()
+
     def get_cached_policy(self) -> Tuple[int, bytes]:
         now = time.monotonic()
         with self._policy_cache_lock:
@@ -431,6 +505,24 @@ class WorkerConfig:
                 parsed = json.loads(raw.decode("utf-8"))
                 rows = parsed.get("rows") or []
                 policy_obj = rows[0].get("policy") if rows and isinstance(rows[0], dict) else parsed
+
+                if isinstance(policy_obj, dict) and self.github_repo:
+                    if self._last_github_sync == 0.0 or (now - self._last_github_sync) >= self._github_sync_interval:
+                        self._last_github_sync = now
+                        gh_ver = fetch_latest_published_github_version(self.github_repo)
+                        if gh_ver:
+                            self._cached_github_version = gh_ver
+
+                    gh_ver = self._cached_github_version
+                    db_ver = str(policy_obj.get("latest_version") or "")
+                    if gh_ver and parse_semver_tuple(gh_ver) > parse_semver_tuple(db_ver):
+                        policy_obj = dict(policy_obj)
+                        policy_obj["latest_version"] = gh_ver
+                        sunset = policy_obj.get("sunset_message")
+                        if isinstance(sunset, str) and sunset:
+                            policy_obj["sunset_message"] = re.sub(r"v\d+\.\d+\.\d+", f"v{gh_ver}", sunset)
+                        self._persist_latest_version_async(gh_ver)
+
                 encoded = json.dumps(policy_obj).encode("utf-8")
                 with self._policy_cache_lock:
                     self._cached_policy = (now, encoded)
@@ -583,6 +675,8 @@ def main() -> int:
     max_body = int(env_get("MAX_BODY_BYTES", "16384"))
     geoip_db_path = env_get("GEOIP_DB_PATH") or "/opt/universal_downloader/GeoLite2-City.mmdb"
     anonymize_logs = env_get("ANONYMIZE_LOGS", "1").strip().lower() not in ("0", "false", "no")
+    raw_github_repo = env_get("GITHUB_REPO", DEFAULT_GITHUB_REPO).strip()
+    github_repo = None if raw_github_repo.lower() in ("none", "off", "disabled") else (raw_github_repo or None)
 
     if not neon_url:
         LOGGER.error("NEON_DATABASE_URL is not set (checked env and %s).", args.env_file)
@@ -596,6 +690,7 @@ def main() -> int:
         max_body_bytes=max_body,
         geoip_db_path=geoip_db_path,
         anonymize_logs=anonymize_logs,
+        github_repo=github_repo,
     )
     httpd = http.server.ThreadingHTTPServer((host, port), make_handler_class(cfg))
 

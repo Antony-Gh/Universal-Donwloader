@@ -9,6 +9,7 @@ from scripts.setup_neon_db import (
     normalize_dsn,
     run_setup,
     split_sql_statements,
+    sync_version_policy,
     write_env_file,
 )
 from universal_downloader.telemetry import resolve_neon_http_request
@@ -82,3 +83,70 @@ def test_run_setup_executes_all_statements_and_writes_env(tmp_path: Path):
     env_path = tmp_path / ".env"
     write_env_file(env_path, dsn)
     assert f"NEON_DATABASE_URL={dsn}" in env_path.read_text(encoding="utf-8")
+
+
+def test_sync_version_policy_upserts_newer_version_and_prevents_downgrade(tmp_path: Path):
+    policy_file = tmp_path / "version_policy.json"
+    policy_file.write_text(
+        json.dumps(
+            {
+                "min_supported_version": "5.2.0",
+                "latest_version": "5.4.0",
+                "blocked_versions": [],
+                "sunset_message": "Please update to v5.4.0+ to continue downloading media.",
+                "download_url": "https://github.com/Antony-Gh/Universal-Donwloader/releases/latest",
+                "enforcement_mode": "block",
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    executed_sql: list[str] = []
+
+    def fake_execute(dsn, token, sql, timeout=15.0):
+        executed_sql.append(sql)
+        if sql.strip().startswith("SELECT get_version_policy()"):
+            return {
+                "rows": [
+                    {
+                        "policy": {
+                            "min_supported_version": "5.2.0",
+                            "latest_version": "5.3.0",
+                            "blocked_versions": ["3.6.2"],
+                        }
+                    }
+                ]
+            }
+        return {"rows": []}
+
+    with patch("scripts.setup_neon_db.execute_neon_sql", side_effect=fake_execute):
+        sync_version_policy(
+            "postgresql://owner:pw@ep-test.aws.neon.tech/neondb?sslmode=require",
+            version_override="v5.4.0",
+            policy_path=policy_file,
+        )
+
+    upserts = [s for s in executed_sql if s.startswith("INSERT INTO app_version_policy")]
+    assert len(upserts) == 1
+    assert "'5.4.0'" in upserts[0]
+    assert "v5.4.0+" in upserts[0]
+    assert "'3.6.2'" in upserts[0]  # Preserves live blocked_versions if local list empty
+
+    # Never downgrade if DB already points to newer 6.0.0
+    executed_sql.clear()
+
+    def fake_execute_newer(dsn, token, sql, timeout=15.0):
+        executed_sql.append(sql)
+        if sql.strip().startswith("SELECT get_version_policy()"):
+            return {"rows": [{"policy": {"latest_version": "6.0.0", "blocked_versions": []}}]}
+        return {"rows": []}
+
+    with patch("scripts.setup_neon_db.execute_neon_sql", side_effect=fake_execute_newer):
+        sync_version_policy(
+            "postgresql://owner:pw@ep-test.aws.neon.tech/neondb?sslmode=require",
+            version_override="5.4.0",
+            policy_path=policy_file,
+        )
+
+    upserts_downgrade = [s for s in executed_sql if s.startswith("INSERT INTO app_version_policy")]
+    assert "'6.0.0'" in upserts_downgrade[0]

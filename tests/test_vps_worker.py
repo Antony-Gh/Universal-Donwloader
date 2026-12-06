@@ -221,3 +221,61 @@ def test_geoip_headers_and_policy_check_tracking(monkeypatch):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_worker_auto_syncs_latest_version_from_published_github_release():
+    from deploy.vps_telemetry_worker.worker import WorkerConfig, fetch_latest_published_github_version
+
+    # 1. Verify redirect Location parsing for published GitHub tag URLs
+    mock_exc = urllib.error.HTTPError(
+        url="https://github.com/Antony-Gh/Universal-Donwloader/releases/latest",
+        code=302,
+        msg="Found",
+        hdrs={"Location": "https://github.com/Antony-Gh/Universal-Donwloader/releases/tag/v5.4.0"},
+        fp=None,
+    )
+    mock_opener = MagicMock()
+    mock_opener.open.side_effect = mock_exc
+    with patch("deploy.vps_telemetry_worker.worker.urllib.request.build_opener", return_value=mock_opener):
+        assert fetch_latest_published_github_version("Antony-Gh/Universal-Donwloader") == "5.4.0"
+
+    # 2. When Neon DB is still at 5.3.0 but GitHub release is v5.4.0, get_cached_policy upgrades both response and DB
+    cfg = WorkerConfig(
+        neon_database_url="postgresql://owner:secret@ep-mock.aws.neon.tech/neondb?sslmode=require",
+        github_repo="Antony-Gh/Universal-Donwloader",
+    )
+    queries: list[str] = []
+
+    def fake_sql(sql: str):
+        queries.append(sql)
+        if "get_version_policy" in sql:
+            return 200, json.dumps(
+                {
+                    "rows": [
+                        {
+                            "policy": {
+                                "min_supported_version": "5.2.0",
+                                "latest_version": "5.3.0",
+                                "sunset_message": "Please update to v5.3.0+ to continue downloading media.",
+                            }
+                        }
+                    ]
+                }
+            ).encode("utf-8")
+        return 200, b'{"rows":[]}'
+
+    with (
+        patch.object(cfg, "execute_upstream_sql", side_effect=fake_sql),
+        patch("deploy.vps_telemetry_worker.worker.fetch_latest_published_github_version", return_value="5.4.0"),
+    ):
+        status, raw = cfg.get_cached_policy()
+        assert status == 200
+        policy = json.loads(raw.decode("utf-8"))
+        assert policy["latest_version"] == "5.4.0"
+        assert "v5.4.0+" in policy["sunset_message"]
+
+        import time
+        deadline = time.monotonic() + 2.0
+        while time.monotonic() < deadline and not any("UPDATE app_version_policy" in q for q in queries):
+            time.sleep(0.05)
+        assert any("SET latest_version = '5.4.0'" in q for q in queries)
