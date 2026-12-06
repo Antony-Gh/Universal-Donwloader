@@ -860,7 +860,8 @@ public static class PlatformUtils
 
             var url = settings?.TelemetryUrl 
                 ?? Environment.GetEnvironmentVariable("NEON_DATABASE_URL")
-                ?? Environment.GetEnvironmentVariable("UD_TELEMETRY_URL");
+                ?? Environment.GetEnvironmentVariable("UD_TELEMETRY_URL")
+                ?? UpdateChecker.TelemetryUrl;
 
             if (string.IsNullOrWhiteSpace(url)) return false;
 

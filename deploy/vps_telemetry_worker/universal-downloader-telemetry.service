@@ -1,0 +1,25 @@
+[Unit]
+Description=Universal Media Downloader Telemetry Proxy Worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ud-telemetry
+Group=ud-telemetry
+WorkingDirectory=/opt/universal_downloader
+EnvironmentFile=/opt/universal_downloader/.env
+ExecStart=/usr/bin/python3 /opt/universal_downloader/worker.py --env-file /opt/universal_downloader/.env
+Restart=always
+RestartSec=3
+
+# Hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadOnlyPaths=/opt/universal_downloader
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

@@ -2020,6 +2020,7 @@ class DownloaderRepository(private val appContext: Context) {
         try {
             val neonUrl = System.getenv("NEON_DATABASE_URL")
                 ?: System.getenv("UD_TELEMETRY_URL")
+                ?: com.universaldownloader.app.BuildConfig.TELEMETRY_URL.takeIf { it.isNotBlank() }
             if (neonUrl.isNullOrBlank()) return@withContext false
 
             val neonKey = System.getenv("NEON_TELEMETRY_KEY")

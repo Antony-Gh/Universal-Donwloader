@@ -16,7 +16,8 @@ public static class CrashReporter
             try
             {
                 var telemetryUrl = Environment.GetEnvironmentVariable("NEON_DATABASE_URL")
-                                   ?? Environment.GetEnvironmentVariable("UD_TELEMETRY_URL");
+                                   ?? Environment.GetEnvironmentVariable("UD_TELEMETRY_URL")
+                                   ?? UpdateChecker.TelemetryUrl;
                 if (string.IsNullOrWhiteSpace(telemetryUrl)) return;
 
                 var token = Environment.GetEnvironmentVariable("NEON_TELEMETRY_KEY");

@@ -263,6 +263,58 @@ def test_format_analytics_dashboard_rendering():
     assert "x86_64 / 1920x1080: 300 devices" in report
 
 
+def test_format_analytics_dashboard_handles_neon_string_bigints():
+    gh_stats = {
+        "success": True,
+        "repo": "Antony-Gh/Universal-Donwloader",
+        "total_downloads": 10,
+        "windows_downloads": 5,
+        "android_downloads": 5,
+        "other_downloads": 0,
+        "releases": [],
+    }
+    neon_stats = {
+        "stats": {
+            "rows": [
+                {
+                    "total_unique_devices": "4",
+                    "desktop_pcs": "2",
+                    "laptops": "1",
+                    "android_devices": "1",
+                    "other_devices": "0",
+                    "active_last_30_days": "4",
+                    "active_last_7_days": "3",
+                    "avg_ram_gb": "16.0",
+                    "avg_cpu_cores": "8.0",
+                }
+            ]
+        }
+    }
+    report = format_analytics_dashboard(gh_stats, neon_stats)
+    assert "Total Unique Installations: 4" in report
+    assert "Desktop PC:             2 ( 50.0%)" in report
+    assert "Average Installed RAM:  16.0 GB" in report
+
+    zero_stats = {
+        "stats": {
+            "rows": [
+                {
+                    "total_unique_devices": "0",
+                    "desktop_pcs": "0",
+                    "laptops": "0",
+                    "android_devices": "0",
+                    "active_last_30_days": "0",
+                    "active_last_7_days": "0",
+                    "avg_ram_gb": None,
+                    "avg_cpu_cores": None,
+                }
+            ]
+        }
+    }
+    zero_report = format_analytics_dashboard(gh_stats, zero_stats)
+    assert "Total Unique Installations: 0" in zero_report
+
+
 def test_detect_friend_tag_sources(tmp_path: Path, monkeypatch):
     from universal_downloader.telemetry import detect_friend_tag
 

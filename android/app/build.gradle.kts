@@ -27,6 +27,7 @@ val cfgVersionName = (sharedAppConfig["version_name"] as? String) ?: "5.2.0"
 val cfgVersionCode = (sharedAppConfig["version_code"] as? Number)?.toInt() ?: 520
 val cfgGithubOwner = (sharedAppConfig["github_owner"] as? String) ?: "Antony-Gh"
 val cfgGithubRepo = (sharedAppConfig["github_repo"] as? String) ?: "Universal-Donwloader"
+val cfgTelemetryUrl = (sharedAppConfig["telemetry_url"] as? String)?.trim() ?: ""
 val cfgAppId = (androidCfg["application_id"] as? String) ?: "com.universaldownloader.app"
 val cfgMinSdk = (androidCfg["min_sdk"] as? Number)?.toInt() ?: 24
 val cfgTargetSdk = (androidCfg["target_sdk"] as? Number)?.toInt() ?: 35
@@ -48,6 +49,7 @@ android {
         buildConfigField("String", "SHORT_NAME", "\"$cfgShortName\"")
         buildConfigField("String", "GITHUB_OWNER", "\"$cfgGithubOwner\"")
         buildConfigField("String", "GITHUB_REPO", "\"$cfgGithubRepo\"")
+        buildConfigField("String", "TELEMETRY_URL", "\"$cfgTelemetryUrl\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

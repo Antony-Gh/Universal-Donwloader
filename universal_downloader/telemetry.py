@@ -233,6 +233,30 @@ def reset_install_id(data_dir: Optional[Path] = None) -> str:
     return new_id
 
 
+def get_configured_telemetry_endpoint(config: Optional[Any] = None) -> tuple[Optional[str], Optional[str]]:
+    """Resolve telemetry endpoint URL & optional key from config, env vars, or shared app_config.json."""
+    url = (
+        getattr(config, "telemetry_url", None)
+        or os.environ.get("NEON_DATABASE_URL")
+        or os.environ.get("UD_TELEMETRY_URL")
+    )
+    if not url:
+        try:
+            cfg_path = Path(__file__).resolve().parent.parent / "app_config.json"
+            if cfg_path.is_file():
+                shared = json.loads(cfg_path.read_text(encoding="utf-8"))
+                candidate = str(shared.get("telemetry_url") or "").strip()
+                if candidate:
+                    url = candidate
+        except Exception:
+            pass
+    token = (
+        getattr(config, "telemetry_key", None)
+        or os.environ.get("NEON_TELEMETRY_KEY")
+    )
+    return (url.strip() if url else None), (token.strip() if token else None)
+
+
 def resolve_neon_http_request(
     endpoint_url: str,
     auth_token: Optional[str] = None,
@@ -267,18 +291,9 @@ def request_gdpr_data_wipe(
     timeout: float = 4.0,
 ) -> bool:
     """Send an authenticated/authorized request to Neon to delete this installation's telemetry."""
-    url = (
-        getattr(config, "telemetry_url", None)
-        or os.environ.get("NEON_DATABASE_URL")
-        or os.environ.get("UD_TELEMETRY_URL")
-    )
+    url, token = get_configured_telemetry_endpoint(config)
     if not url:
         return False
-
-    token = (
-        getattr(config, "telemetry_key", None)
-        or os.environ.get("NEON_TELEMETRY_KEY")
-    )
 
     install_id = get_or_create_install_id(data_dir=data_dir)
     esc_id = _sql_escape(install_id)
@@ -643,20 +658,12 @@ def send_telemetry_heartbeat(
     if not is_telemetry_enabled(config):
         return False
 
-    url = (
-        endpoint_url
-        or getattr(config, "telemetry_url", None)
-        or os.environ.get("NEON_DATABASE_URL")
-        or os.environ.get("UD_TELEMETRY_URL")
-    )
+    resolved_url, resolved_token = get_configured_telemetry_endpoint(config)
+    url = endpoint_url or resolved_url
     if not url:
         return False
 
-    token = (
-        auth_token
-        or getattr(config, "telemetry_key", None)
-        or os.environ.get("NEON_TELEMETRY_KEY")
-    )
+    token = auth_token or resolved_token
 
     payload = build_heartbeat_payload(data_dir=data_dir, config=config)
 
@@ -735,18 +742,9 @@ def send_crash_report(
     if not is_telemetry_enabled(config):
         return False
 
-    url = (
-        getattr(config, "telemetry_url", None)
-        or os.environ.get("NEON_DATABASE_URL")
-        or os.environ.get("UD_TELEMETRY_URL")
-    )
+    url, token = get_configured_telemetry_endpoint(config)
     if not url:
         return False
-
-    token = (
-        getattr(config, "telemetry_key", None)
-        or os.environ.get("NEON_TELEMETRY_KEY")
-    )
 
     import traceback
     raw_trace = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
@@ -890,6 +888,20 @@ def fetch_neon_device_stats(
         return None
 
 
+def _safe_int(val: Any, default: int = 0) -> int:
+    try:
+        return int(float(val)) if val is not None and val != "" else default
+    except (TypeError, ValueError):
+        return default
+
+
+def _safe_float(val: Any, default: float = 0.0) -> float:
+    try:
+        return float(val) if val is not None and val != "" else default
+    except (TypeError, ValueError):
+        return default
+
+
 def format_analytics_dashboard(
     github_stats: dict[str, Any],
     neon_stats: Optional[dict[str, Any]] = None,
@@ -935,14 +947,14 @@ def format_analytics_dashboard(
         rows = neon_stats["stats"].get("rows", [])
         if rows:
             st = rows[0]
-            tot_dev = st.get("total_unique_devices", 0) if isinstance(st, dict) else st[0]
-            desktops = st.get("desktop_pcs", 0) if isinstance(st, dict) else st[1]
-            laptops = st.get("laptops", 0) if isinstance(st, dict) else st[2]
-            androids = st.get("android_devices", 0) if isinstance(st, dict) else st[3]
-            act_30 = st.get("active_last_30_days", 0) if isinstance(st, dict) else st[5]
-            act_7 = st.get("active_last_7_days", 0) if isinstance(st, dict) else st[6]
-            avg_ram = st.get("avg_ram_gb") if isinstance(st, dict) else (st[7] if len(st) > 7 else None)
-            avg_cores = st.get("avg_cpu_cores") if isinstance(st, dict) else (st[8] if len(st) > 8 else None)
+            tot_dev = _safe_int(st.get("total_unique_devices", 0) if isinstance(st, dict) else st[0])
+            desktops = _safe_int(st.get("desktop_pcs", 0) if isinstance(st, dict) else st[1])
+            laptops = _safe_int(st.get("laptops", 0) if isinstance(st, dict) else st[2])
+            androids = _safe_int(st.get("android_devices", 0) if isinstance(st, dict) else st[3])
+            act_30 = _safe_int(st.get("active_last_30_days", 0) if isinstance(st, dict) else (st[7] if len(st) > 7 else 0))
+            act_7 = _safe_int(st.get("active_last_7_days", 0) if isinstance(st, dict) else (st[6] if len(st) > 6 else 0))
+            avg_ram = st.get("avg_ram_gb") if isinstance(st, dict) else (st[8] if len(st) > 8 else None)
+            avg_cores = st.get("avg_cpu_cores") if isinstance(st, dict) else (st[9] if len(st) > 9 else None)
 
             lines.append(f"Total Unique Installations: {tot_dev:,}")
             if tot_dev > 0:
@@ -954,13 +966,13 @@ def format_analytics_dashboard(
                 lines.append(f"  • Laptop:                 {laptops:,} ({(laptops/tot_dev)*100:5.1f}%)")
                 lines.append(f"  • Android:                {androids:,} ({(androids/tot_dev)*100:5.1f}%)")
 
-                if avg_ram or avg_cores:
+                if avg_ram is not None or avg_cores is not None:
                     lines.append("")
                     lines.append("Hardware Capability Profile:")
-                    if avg_cores:
-                        lines.append(f"  • Average CPU Cores:      {float(avg_cores):.1f} cores")
-                    if avg_ram:
-                        lines.append(f"  • Average Installed RAM:  {float(avg_ram):.1f} GB")
+                    if avg_cores is not None:
+                        lines.append(f"  • Average CPU Cores:      {_safe_float(avg_cores):.1f} cores")
+                    if avg_ram is not None:
+                        lines.append(f"  • Average Installed RAM:  {_safe_float(avg_ram):.1f} GB")
 
             # Demographics breakdown
             geo_rows = neon_stats.get("geo", {}).get("rows", [])

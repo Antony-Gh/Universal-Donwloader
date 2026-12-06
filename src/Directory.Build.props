@@ -10,6 +10,7 @@
     <GitHubOwner Condition="'$(_AppConfigText)' != ''">$([System.Text.RegularExpressions.Regex]::Match('$(_AppConfigText)', '"github_owner"\s*:\s*"([^"]+)"').Groups[1].Value)</GitHubOwner>
     <GitHubRepo Condition="'$(_AppConfigText)' != ''">$([System.Text.RegularExpressions.Regex]::Match('$(_AppConfigText)', '"github_repo"\s*:\s*"([^"]+)"').Groups[1].Value)</GitHubRepo>
     <ShowTelemetryInfo Condition="'$(_AppConfigText)' != ''">$([System.Text.RegularExpressions.Regex]::Match('$(_AppConfigText)', '"show_telemetry_info"\s*:\s*(true|false)').Groups[1].Value)</ShowTelemetryInfo>
+    <TelemetryUrl Condition="'$(_AppConfigText)' != ''">$([System.Text.RegularExpressions.Regex]::Match('$(_AppConfigText)', '"telemetry_url"\s*:\s*"([^"]*)"').Groups[1].Value)</TelemetryUrl>
 
     <!-- Fallback defaults -->
     <Version Condition="'$(Version)' == ''">5.2.0</Version>
@@ -18,6 +19,7 @@
     <GitHubOwner Condition="'$(GitHubOwner)' == ''">Antony-Gh</GitHubOwner>
     <GitHubRepo Condition="'$(GitHubRepo)' == ''">Universal-Donwloader</GitHubRepo>
     <ShowTelemetryInfo Condition="'$(ShowTelemetryInfo)' == ''">false</ShowTelemetryInfo>
+    <TelemetryUrl Condition="'$(TelemetryUrl)' == ''"></TelemetryUrl>
   </PropertyGroup>
 
   <ItemGroup>
@@ -26,5 +28,6 @@
     <AssemblyMetadata Include="GitHubOwner" Value="$(GitHubOwner)" />
     <AssemblyMetadata Include="GitHubRepo" Value="$(GitHubRepo)" />
     <AssemblyMetadata Include="ShowTelemetryInfo" Value="$(ShowTelemetryInfo)" />
+    <AssemblyMetadata Include="TelemetryUrl" Value="$(TelemetryUrl)" />
   </ItemGroup>
 </Project>

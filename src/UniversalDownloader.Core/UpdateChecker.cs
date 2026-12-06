@@ -43,6 +43,7 @@ public static class UpdateChecker
     public static string AppDisplayName => GetAssemblyMetadata("AppDisplayName") ?? "Universal Media Downloader";
     public static int AppVersionCode => int.TryParse(GetAssemblyMetadata("AppVersionCode"), out var code) ? code : 520;
     public static bool ShowTelemetryInfo => bool.TryParse(GetAssemblyMetadata("ShowTelemetryInfo"), out var show) && show;
+    public static string? TelemetryUrl => string.IsNullOrWhiteSpace(GetAssemblyMetadata("TelemetryUrl")) ? null : GetAssemblyMetadata("TelemetryUrl");
     public static string LatestReleaseApiUrl => $"https://api.github.com/repos/{RepoOwner}/{RepoName}/releases/latest";
     public static string LatestReleaseWebUrl => $"https://github.com/{RepoOwner}/{RepoName}/releases/latest";
 
