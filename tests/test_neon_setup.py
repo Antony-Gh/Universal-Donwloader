@@ -41,8 +41,22 @@ def test_split_sql_statements_parses_full_neon_schema_without_breaking_dollar_qu
     joined = "\n---\n".join(statements)
     assert "CREATE TABLE IF NOT EXISTS device_installs" in joined
     assert "CREATE TABLE IF NOT EXISTS app_crash_reports" in joined
+    assert "CREATE TABLE IF NOT EXISTS version_policy_checks" in joined
+    assert "DROP FUNCTION IF EXISTS record_device_heartbeat" in joined
     assert "CREATE OR REPLACE FUNCTION record_device_heartbeat" in joined
+    assert "CREATE OR REPLACE FUNCTION record_extractor_stat" in joined
+    assert "CREATE OR REPLACE FUNCTION update_device_geo" in joined
+    assert "CREATE OR REPLACE FUNCTION record_policy_check" in joined
     assert "CREATE OR REPLACE FUNCTION delete_device_telemetry" in joined
+    for view_name in (
+        "v_retention_cohorts",
+        "v_crash_rate_by_version",
+        "v_extractor_health",
+        "v_feature_adoption",
+        "v_geo_country_stats",
+        "v_policy_traffic",
+    ):
+        assert f"CREATE OR REPLACE VIEW {view_name}" in joined
 
     func_stmts = [s for s in statements if "CREATE OR REPLACE FUNCTION record_device_heartbeat" in s]
     assert len(func_stmts) == 1
