@@ -439,3 +439,24 @@ def test_extended_heartbeat_payload_and_extractor_usage_stats(tmp_path: Path):
         assert "record_extractor_stat" in body["query"]
         assert "'youtube'" in body["query"]
         assert "never_sent" not in body["query"]
+
+
+def test_github_actions_telemetry_tagging(tmp_path: Path, monkeypatch):
+    from universal_downloader.telemetry import (
+        detect_client_surface,
+        detect_device_model,
+        detect_friend_tag,
+    )
+
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("ImageOS", "ubuntu24")
+    monkeypatch.delenv("UD_FRIEND_TAG", raising=False)
+    monkeypatch.delenv("UD_REF", raising=False)
+    monkeypatch.setattr(sys, "argv", ["downloader.py"])
+
+    assert detect_client_surface() == "GitHub Actions"
+    assert detect_device_model() == "GitHub Actions (ubuntu24)"
+    assert detect_friend_tag(data_dir=tmp_path) == "github-actions"
+
+    # Explicit friend tag overrides still take precedence cleanly
+    assert detect_friend_tag(custom_tag="ahmed", data_dir=tmp_path) == "ahmed"

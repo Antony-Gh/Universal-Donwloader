@@ -1222,6 +1222,25 @@ RunTest("PlatformUtils rich device probes, extractor slug normalization, and pro
     {
         try { if (File.Exists(tmpStateFile)) File.Delete(tmpStateFile); } catch { }
     }
+
+    var prevGa = Environment.GetEnvironmentVariable("GITHUB_ACTIONS");
+    var prevImg = Environment.GetEnvironmentVariable("ImageOS");
+    var prevTag = Environment.GetEnvironmentVariable("UD_FRIEND_TAG");
+    try
+    {
+        Environment.SetEnvironmentVariable("GITHUB_ACTIONS", "true");
+        Environment.SetEnvironmentVariable("ImageOS", "ubuntu24");
+        Environment.SetEnvironmentVariable("UD_FRIEND_TAG", null);
+        AssertEqual("GitHub Actions", PlatformUtils.DetectClientSurface());
+        AssertEqual("GitHub Actions (ubuntu24)", PlatformUtils.DetectDeviceModel());
+        AssertEqual("github-actions", PlatformUtils.DetectFriendTag());
+    }
+    finally
+    {
+        Environment.SetEnvironmentVariable("GITHUB_ACTIONS", prevGa);
+        Environment.SetEnvironmentVariable("ImageOS", prevImg);
+        Environment.SetEnvironmentVariable("UD_FRIEND_TAG", prevTag);
+    }
 });
 
 

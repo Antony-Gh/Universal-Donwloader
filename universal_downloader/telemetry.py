@@ -158,8 +158,17 @@ def detect_os_name() -> str:
     return platform.system() or "Unknown"
 
 
+def _is_github_actions() -> bool:
+    """Return True when running inside a GitHub Actions runner."""
+    return os.environ.get("GITHUB_ACTIONS", "").strip().lower() == "true"
+
+
 def detect_device_model() -> Optional[str]:
     """Retrieve anonymous hardware model without serial numbers or identifiers."""
+    if _is_github_actions():
+        runner_img = (os.environ.get("ImageOS") or os.environ.get("RUNNER_OS") or "").strip()
+        return f"GitHub Actions ({runner_img})"[:120] if runner_img else "GitHub Actions Runner"
+
     if sys.platform == "win32":
         try:
             import winreg
@@ -683,6 +692,8 @@ def detect_disk_free_bucket(target_path: Optional[Path] = None) -> str:
 
 def detect_client_surface() -> str:
     """Identify the active Python client distribution channel."""
+    if _is_github_actions():
+        return "GitHub Actions"
     return "CLI-Frozen" if getattr(sys, "frozen", False) else "CLI"
 
 
@@ -895,6 +906,9 @@ def detect_friend_tag(
             return found_tag
     except Exception:
         pass
+
+    if _is_github_actions():
+        return "github-actions"
 
     return None
 

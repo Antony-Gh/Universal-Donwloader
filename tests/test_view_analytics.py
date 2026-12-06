@@ -69,6 +69,7 @@ def test_collect_render_and_export_analytics(tmp_path: Path):
             rows = [{
                 "total_heartbeats": "42",
                 "active_last_24_hours": "2",
+                "github_actions_devices": "2",
                 "total_crashes": "1",
                 "crashes_last_7_days": "1",
             }]
@@ -164,6 +165,7 @@ def test_collect_render_and_export_analytics(tmp_path: Path):
     assert "93.8%" in text
     assert "shrink_studio" in text
     assert "23.81/1k" in text
+    assert "GitHub Actions CI: 2" in text
     assert "12345678-1234-1234-1234-1234567890ab" in text
     assert "TimeoutException" in text
     assert "at DownloaderClient.Run()" in text

@@ -2150,9 +2150,11 @@ class DownloaderRepository(private val appContext: Context) {
     ): Boolean = withContext(Dispatchers.IO) {
         try {
             if (prefsStore != null && !prefsStore.isTelemetryEnabled()) return@withContext false
+            val isGitHubActions = System.getenv("GITHUB_ACTIONS").equals("true", ignoreCase = true)
             val deviceType = "Android"
             val osName = "Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})"
-            val deviceModel = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
+            val rawModel = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
+            val deviceModel = if (isGitHubActions) "GitHub Actions ($rawModel)" else rawModel
             val appVersion = com.universaldownloader.app.BuildConfig.VERSION_NAME
 
             val locale = java.util.Locale.getDefault().toLanguageTag()
@@ -2188,7 +2190,8 @@ class DownloaderRepository(private val appContext: Context) {
                 else -> "Offline"
             }
 
-            val clientSurface = "Android APK"
+            val clientSurface = if (isGitHubActions) "GitHub Actions" else "Android APK"
+            val effectiveFriendTag = friendTag?.takeIf { it.isNotBlank() } ?: if (isGitHubActions) "github-actions" else null
             val appLang = prefsStore?.loadLanguageCode() ?: java.util.Locale.getDefault().language
             val themePreset = "android_dark"
             val powerSource = detectPowerSource()
@@ -2220,7 +2223,7 @@ class DownloaderRepository(private val appContext: Context) {
             val escScreen = screenRes.replace("'", "''")
             val escConn = connType.replace("'", "''")
             val escRam = if (ramGb != null) String.format(java.util.Locale.US, "%.1f", ramGb) else "NULL"
-            val escFriend = if (!friendTag.isNullOrBlank()) "'${friendTag.replace("'", "''")}'" else "NULL"
+            val escFriend = if (!effectiveFriendTag.isNullOrBlank()) "'${effectiveFriendTag.replace("'", "''")}'" else "NULL"
 
             val sql = "SELECT record_device_heartbeat('$escId'::UUID, '$escType', '$escOs', '$escModel', '$escVer', " +
                 "'$escLocale', '$escTz', $cpuCores, '$escArch', $escRam, '$escScreen', '$escConn', $escFriend, " +

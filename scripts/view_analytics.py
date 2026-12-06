@@ -170,6 +170,10 @@ def collect_all_analytics(
             "SELECT "
             "COALESCE(SUM(heartbeat_count), 0) AS total_heartbeats, "
             "COUNT(*) FILTER (WHERE last_seen_at >= NOW() - INTERVAL '24 hours') AS active_last_24_hours, "
+            "COUNT(*) FILTER (WHERE LOWER(COALESCE(client_surface, '')) = 'github actions' "
+            "OR LOWER(COALESCE(friend_tag, '')) = 'github-actions' "
+            "OR LOWER(COALESCE(device_model, '')) LIKE '%github actions%' "
+            "OR LOWER(COALESCE(device_model, '')) LIKE '%microsoft corporation virtual machine%') AS github_actions_devices, "
             "(SELECT COUNT(*) FROM app_crash_reports) AS total_crashes, "
             "(SELECT COUNT(*) FROM app_crash_reports WHERE occurred_at >= NOW() - INTERVAL '7 days') AS crashes_last_7_days "
             "FROM device_installs;"
@@ -304,10 +308,13 @@ def render_report(
     if not crashes_only:
         lines.append("\n[1] DEVICE & TELEMETRY OVERVIEW (Neon PostgreSQL)")
         lines.append(sub)
+        total_devs = _safe_int(summary.get("total_unique_devices"))
+        ci_devs = _safe_int(summary.get("github_actions_devices"))
+        real_devs = max(0, total_devs - ci_devs)
         lines.append(
-            f"  Unique Devices:    {_safe_int(summary.get('total_unique_devices')):<8} | "
-            f"Total Heartbeats:  {_safe_int(summary.get('total_heartbeats')):<8} | "
-            f"Total Crashes: {_safe_int(summary.get('total_crashes'))} ({_safe_int(summary.get('crashes_last_7_days'))} in 7d)"
+            f"  Unique Devices:    {total_devs:<8} (Real Users: {real_devs}, GitHub Actions CI: {ci_devs}) | "
+            f"Total Heartbeats: {_safe_int(summary.get('total_heartbeats')):<6} | "
+            f"Crashes: {_safe_int(summary.get('total_crashes'))} ({_safe_int(summary.get('crashes_last_7_days'))} in 7d)"
         )
         lines.append(
             f"  Active (24h/7d/30d): {_safe_int(summary.get('active_last_24_hours'))} / "

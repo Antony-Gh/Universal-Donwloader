@@ -830,10 +830,16 @@ public static class PlatformUtils
                     return match.Groups[1].Value.Trim().ToLowerInvariant();
                 }
             }
+
+            if (IsGitHubActions())
+                return "github-actions";
         }
         catch { }
         return null;
     }
+
+    internal static bool IsGitHubActions() =>
+        string.Equals(Environment.GetEnvironmentVariable("GITHUB_ACTIONS"), "true", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Builds an HTTP SQL request for either Neon's native /sql endpoint (Neon-Connection-String)
@@ -905,6 +911,16 @@ public static class PlatformUtils
     {
         try
         {
+            if (IsGitHubActions())
+            {
+                var imgOs = (Environment.GetEnvironmentVariable("ImageOS")
+                             ?? Environment.GetEnvironmentVariable("RUNNER_OS")
+                             ?? string.Empty).Trim();
+                return string.IsNullOrEmpty(imgOs)
+                    ? "GitHub Actions Runner"
+                    : $"GitHub Actions ({imgOs})";
+            }
+
             string[] ignored = ["System Product Name", "System manufacturer", "To be filled by O.E.M.", "Default string", "None", ""];
             if (OperatingSystem.IsWindows())
             {
@@ -1100,6 +1116,7 @@ public static class PlatformUtils
 
     public static string DetectClientSurface()
     {
+        if (IsGitHubActions()) return "GitHub Actions";
         if (IsWindows)
             return UpdateChecker.IsInstalledInProgramFiles() ? "Desktop MSI" : "Desktop Portable";
         if (IsMacOS) return "Desktop macOS";
