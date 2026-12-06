@@ -167,7 +167,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (store.isTelemetryEnabled()) {
                 val installId = store.getOrCreateInstallId()
                 val friendTag = store.getFriendTag()
-                repo.sendDeviceHeartbeat(installId, friendTag)
+                repo.sendDeviceHeartbeat(installId, friendTag, store)
             }
         }
     }
@@ -1070,6 +1070,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 onSuccess = { savedFile ->
                     val finalTitle = _uiState.value.metadata?.title ?: savedFile?.nameWithoutExtension ?: cleaned
                     val platform = _uiState.value.metadata?.platform ?: repo.detectPlatformLabel(cleaned)
+                    viewModelScope.launch(Dispatchers.IO) {
+                        val installId = prefsStore.getOrCreateInstallId()
+                        repo.reportDownloadOutcome(installId, platform, succeeded = true, prefsStore = prefsStore)
+                    }
                     if (savedFile != null) {
                         withContext(Dispatchers.IO) {
                             historyStore.record(cleaned, finalTitle, platform, savedFile.absolutePath)
@@ -1131,6 +1135,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
 
                     appendLog("[Error] $errMsg")
+                    viewModelScope.launch(Dispatchers.IO) {
+                        val installId = prefsStore.getOrCreateInstallId()
+                        repo.reportDownloadOutcome(installId, repo.detectPlatformLabel(cleaned), succeeded = false, prefsStore = prefsStore)
+                    }
                     DownloadForegroundService.stop(app, "Download failed")
                     _uiState.update {
                         it.copy(
@@ -1371,6 +1379,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         val trimmedName = name.trim()
         if (trimmedName.isBlank()) return
+        prefsStore.recordFeatureUsed("auto_rules")
         val plats = platformsCsv.split(',').map { it.trim() }.filter { it.isNotBlank() }
         val kws = keywordsCsv.split(',').map { it.trim() }.filter { it.isNotBlank() }
         val rule = SmartRoutingRule(
@@ -1456,6 +1465,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val st = _uiState.value
         val selected = st.playlistEntries.filter { it.isSelected }
         if (selected.isEmpty()) return
+        prefsStore.recordFeatureUsed("playlist_picker")
         val newItems = selected.map { entry ->
             QueueItem(
                 id = UUID.randomUUID().toString(),
@@ -1488,6 +1498,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun shrinkLocalVideo(uri: android.net.Uri, displayName: String, targetMb: Double) {
         if (_uiState.value.isRunningMediaTool) return
+        prefsStore.recordFeatureUsed("shrink_studio")
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
@@ -1526,6 +1537,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun trimLocalMedia(uri: android.net.Uri, displayName: String, startTime: String, endTime: String, lossless: Boolean) {
         if (_uiState.value.isRunningMediaTool) return
+        prefsStore.recordFeatureUsed("shrink_studio")
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
@@ -1573,6 +1585,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun separateKaraokeStems(uri: android.net.Uri, displayName: String, mode: String) {
         if (_uiState.value.isRunningMediaTool) return
+        prefsStore.recordFeatureUsed("karaoke")
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
@@ -1614,6 +1627,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun receiveFromPcLan(rawUrl: String) {
         if (rawUrl.isBlank() || _uiState.value.isReceivingFromPc) return
+        prefsStore.recordFeatureUsed("wifi_qr")
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
@@ -1763,6 +1777,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
                 res.fold(
                     onSuccess = { savedFile ->
+                        viewModelScope.launch(Dispatchers.IO) {
+                            val installId = prefsStore.getOrCreateInstallId()
+                            repo.reportDownloadOutcome(installId, item.url, succeeded = true, prefsStore = prefsStore)
+                        }
                         if (savedFile != null) {
                             withContext(Dispatchers.IO) {
                                 historyStore.record(item.url, item.title, repo.detectPlatformLabel(item.url), savedFile.absolutePath)
@@ -1774,6 +1792,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     },
                     onFailure = { err ->
+                        viewModelScope.launch(Dispatchers.IO) {
+                            val installId = prefsStore.getOrCreateInstallId()
+                            repo.reportDownloadOutcome(installId, item.url, succeeded = false, prefsStore = prefsStore)
+                        }
                         updateQueueItem(itemId) {
                             it.copy(status = QueueItemStatus.FAILED, detail = err.message ?: "Failed")
                         }

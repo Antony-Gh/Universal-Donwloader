@@ -90,4 +90,27 @@ class ModelsUnitTest {
         assertTrue(en.subscriptionsTitle.isNotBlank())
         assertTrue(ar.subscriptionsTitle.isNotBlank())
     }
+
+    @Test
+    fun telemetryHelpers_normalizeExtractorsAndDeriveProxyPolicyUrl() {
+        assertEquals(
+            "youtube",
+            com.universaldownloader.app.engine.DownloaderRepository.normalizeExtractorName("https://youtu.be/SECRET123")
+        )
+        assertEquals(
+            "tiktok",
+            com.universaldownloader.app.engine.DownloaderRepository.normalizeExtractorName("https://www.tiktok.com/@u/video/1")
+        )
+        assertEquals(
+            "generic",
+            com.universaldownloader.app.engine.DownloaderRepository.normalizeExtractorName("https://example.com/private/file.mp4")
+        )
+        assertEquals(
+            "https://telemetry.anthony-gaius.me:8443/version-policy?ver=5.2.1&surface=Android+APK",
+            com.universaldownloader.app.engine.AppUpdateChecker.deriveProxyPolicyUrl(
+                "https://telemetry.anthony-gaius.me:8443/sql",
+                "v5.2.1",
+            )
+        )
+    }
 }

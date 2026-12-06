@@ -102,6 +102,59 @@ class PreferencesStore(context: Context) {
         prefs.edit().putString(KEY_LAST_SEEN_VERSION, version).apply()
     }
 
+    @Synchronized
+    fun recordFeatureUsed(feature: String) {
+        val clean = feature.trim().lowercase()
+        if (clean.isEmpty()) return
+        val current = (prefs.getString(KEY_FEATURE_FLAGS, "") ?: "")
+            .split(',')
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
+            .toMutableSet()
+        if (current.add(clean)) {
+            prefs.edit().putString(KEY_FEATURE_FLAGS, current.sorted().joinToString(",")).apply()
+        }
+    }
+
+    @Synchronized
+    fun recordDownloadOutcome(extractor: String, succeeded: Boolean, feature: String? = null) {
+        val extKey = extractor.trim().lowercase().ifEmpty { "generic" }
+        val okTotal = prefs.getInt(KEY_DOWNLOADS_OK, 0) + if (succeeded) 1 else 0
+        val failTotal = prefs.getInt(KEY_DOWNLOADS_FAILED, 0) + if (succeeded) 0 else 1
+
+        val statsObj = try {
+            org.json.JSONObject(prefs.getString(KEY_EXTRACTOR_STATS, "{}") ?: "{}")
+        } catch (_: Exception) {
+            org.json.JSONObject()
+        }
+        val entry = statsObj.optJSONObject(extKey) ?: org.json.JSONObject()
+        val extOk = entry.optInt("ok", 0) + if (succeeded) 1 else 0
+        val extFail = entry.optInt("fail", 0) + if (succeeded) 0 else 1
+        entry.put("ok", extOk)
+        entry.put("fail", extFail)
+        statsObj.put(extKey, entry)
+
+        prefs.edit()
+            .putInt(KEY_DOWNLOADS_OK, okTotal)
+            .putInt(KEY_DOWNLOADS_FAILED, failTotal)
+            .putString(KEY_EXTRACTOR_STATS, statsObj.toString())
+            .apply()
+
+        if (!feature.isNullOrBlank()) {
+            recordFeatureUsed(feature)
+        }
+    }
+
+    fun getDownloadsOk(): Int = prefs.getInt(KEY_DOWNLOADS_OK, 0)
+
+    fun getDownloadsFailed(): Int = prefs.getInt(KEY_DOWNLOADS_FAILED, 0)
+
+    fun getExtractorStatsJson(): String? =
+        prefs.getString(KEY_EXTRACTOR_STATS, null)?.takeIf { it.isNotBlank() && it != "{}" }
+
+    fun getFeatureFlagsCsv(): String? =
+        prefs.getString(KEY_FEATURE_FLAGS, null)?.takeIf { it.isNotBlank() }
+
     companion object {
         private const val PREFS_NAME = "universal_downloader_prefs"
         private const val KEY_QUALITY = "quality"
@@ -129,5 +182,9 @@ class PreferencesStore(context: Context) {
         private const val KEY_LIVE_FROM_START = "live_from_start"
         private const val KEY_PAUSE_ON_BATTERY = "pause_on_battery"
         private const val KEY_ONLY_WIFI = "only_wifi"
+        private const val KEY_DOWNLOADS_OK = "downloads_ok"
+        private const val KEY_DOWNLOADS_FAILED = "downloads_failed"
+        private const val KEY_EXTRACTOR_STATS = "extractor_stats"
+        private const val KEY_FEATURE_FLAGS = "feature_flags"
     }
 }

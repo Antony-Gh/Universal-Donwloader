@@ -94,6 +94,30 @@ class DownloaderRepository(private val appContext: Context) {
             "mp3", "mp4", "audio", "video", "m4a", "flac", "opus", "wav", "aac", "best"
         )
 
+        fun normalizeExtractorName(urlOrPlatform: String?): String {
+            val raw = urlOrPlatform?.trim()?.lowercase().orEmpty()
+            if (raw.isEmpty()) return "generic"
+            return when {
+                "youtube" in raw || "youtu.be" in raw -> "youtube"
+                "tiktok" in raw -> "tiktok"
+                "instagram" in raw || "instagr.am" in raw -> "instagram"
+                "facebook" in raw || "fb.watch" in raw || "fb.com" in raw -> "facebook"
+                "twitter" in raw || "x.com" in raw -> "twitter"
+                "reddit" in raw || "redd.it" in raw -> "reddit"
+                "vimeo" in raw -> "vimeo"
+                "twitch" in raw -> "twitch"
+                "soundcloud" in raw -> "soundcloud"
+                "pinterest" in raw || "pin.it" in raw -> "pinterest"
+                "dailymotion" in raw || "dai.ly" in raw -> "dailymotion"
+                "bilibili" in raw -> "bilibili"
+                "archive.org" in raw -> "archive"
+                else -> {
+                    val cleaned = raw.replace(Regex("[^a-z0-9_]+"), "")
+                    if (cleaned.isNotEmpty() && !cleaned.contains("http") && cleaned.length <= 24) cleaned else "generic"
+                }
+            }
+        }
+
         /** Returns the 11-character YouTube video ID found in [value], or null. */
         fun extractYoutubeVideoId(value: String): String? =
             YOUTUBE_ID_REGEX.find(value.trim())?.groupValues?.get(1)
@@ -2016,15 +2040,116 @@ class DownloaderRepository(private val appContext: Context) {
         }
     }
 
-    suspend fun sendDeviceHeartbeat(installId: String, friendTag: String? = null): Boolean = withContext(Dispatchers.IO) {
+    private fun resolveTelemetryConfig(): Pair<String, String?>? {
+        val neonUrl = System.getenv("NEON_DATABASE_URL")
+            ?: System.getenv("UD_TELEMETRY_URL")
+            ?: com.universaldownloader.app.BuildConfig.TELEMETRY_URL.takeIf { it.isNotBlank() }
+        if (neonUrl.isNullOrBlank()) return null
+        val neonKey = System.getenv("NEON_TELEMETRY_KEY")
+        return neonUrl.trim() to neonKey?.trim()
+    }
+
+    private fun postNeonSql(sql: String, appVersion: String): Boolean {
+        val cfg = resolveTelemetryConfig() ?: return false
+        val trimmedUrl = cfg.first
+        val trimmedKey = cfg.second
+        val jsonPayload = org.json.JSONObject().put("query", sql).toString()
+
+        val isDirectDsnUrl = trimmedUrl.startsWith("postgres://", ignoreCase = true) ||
+            trimmedUrl.startsWith("postgresql://", ignoreCase = true)
+        val targetEndpoint = if (isDirectDsnUrl) {
+            val parsedUri = java.net.URI(trimmedUrl.replaceFirst("postgresql://", "https://").replaceFirst("postgres://", "https://"))
+            "https://${parsedUri.host}/sql"
+        } else {
+            trimmedUrl
+        }
+        val dsnHeader = when {
+            isDirectDsnUrl -> trimmedUrl
+            !trimmedKey.isNullOrBlank() && (trimmedKey.startsWith("postgres://", ignoreCase = true) || trimmedKey.startsWith("postgresql://", ignoreCase = true)) -> trimmedKey
+            else -> null
+        }
+
+        val conn = (URL(targetEndpoint).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 4000
+            readTimeout = 4000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+            if (!dsnHeader.isNullOrBlank()) {
+                setRequestProperty("Neon-Connection-String", dsnHeader)
+            } else if (!trimmedKey.isNullOrBlank()) {
+                setRequestProperty("Authorization", "Bearer $trimmedKey")
+            }
+            setRequestProperty("User-Agent", "UniversalDownloader-Android/$appVersion")
+        }
+
+        conn.outputStream.use { it.write(jsonPayload.toByteArray(Charsets.UTF_8)) }
+        return conn.responseCode in 200..299
+    }
+
+    private fun sqlStrOrNull(value: String?, maxLen: Int = 128): String {
+        val clean = value?.trim().orEmpty()
+        if (clean.isEmpty()) return "NULL"
+        val clipped = if (clean.length > maxLen) clean.substring(0, maxLen) else clean
+        return "'${clipped.replace("'", "''")}'"
+    }
+
+    private fun detectDiskFreeBucket(): String {
+        return try {
+            val stat = android.os.StatFs(appContext.filesDir.absolutePath)
+            val freeGb = stat.availableBytes.toDouble() / (1024.0 * 1024.0 * 1024.0)
+            when {
+                freeGb < 5.0 -> "<5GB"
+                freeGb < 20.0 -> "5-20GB"
+                freeGb < 100.0 -> "20-100GB"
+                else -> "100GB+"
+            }
+        } catch (_: Exception) {
+            "Unknown"
+        }
+    }
+
+    private fun detectPowerSource(): String {
+        return try {
+            val ifilter = android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)
+            val batteryStatus = appContext.registerReceiver(null, ifilter)
+            val status = batteryStatus?.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1) ?: -1
+            if (status == android.os.BatteryManager.BATTERY_STATUS_CHARGING ||
+                status == android.os.BatteryManager.BATTERY_STATUS_FULL
+            ) "AC" else "Battery"
+        } catch (_: Exception) {
+            "Unknown"
+        }
+    }
+
+    suspend fun reportDownloadOutcome(
+        installId: String,
+        urlOrPlatform: String,
+        succeeded: Boolean,
+        feature: String? = null,
+        prefsStore: com.universaldownloader.app.data.PreferencesStore? = null,
+    ): Boolean = withContext(Dispatchers.IO) {
         try {
-            val neonUrl = System.getenv("NEON_DATABASE_URL")
-                ?: System.getenv("UD_TELEMETRY_URL")
-                ?: com.universaldownloader.app.BuildConfig.TELEMETRY_URL.takeIf { it.isNotBlank() }
-            if (neonUrl.isNullOrBlank()) return@withContext false
+            if (prefsStore != null && !prefsStore.isTelemetryEnabled()) return@withContext false
+            val extSlug = normalizeExtractorName(urlOrPlatform)
+            prefsStore?.recordDownloadOutcome(extSlug, succeeded, feature)
+            val escId = installId.replace("'", "''")
+            val escExt = extSlug.replace("'", "''")
+            val featSql = sqlStrOrNull(feature?.trim()?.lowercase(), 64)
+            val sql = "SELECT record_extractor_stat('$escId'::UUID, '$escExt', ${if (succeeded) 1 else 0}, $featSql);"
+            postNeonSql(sql, com.universaldownloader.app.BuildConfig.VERSION_NAME)
+        } catch (_: Exception) {
+            false
+        }
+    }
 
-            val neonKey = System.getenv("NEON_TELEMETRY_KEY")
-
+    suspend fun sendDeviceHeartbeat(
+        installId: String,
+        friendTag: String? = null,
+        prefsStore: com.universaldownloader.app.data.PreferencesStore? = null,
+    ): Boolean = withContext(Dispatchers.IO) {
+        try {
+            if (prefsStore != null && !prefsStore.isTelemetryEnabled()) return@withContext false
             val deviceType = "Android"
             val osName = "Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})"
             val deviceModel = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
@@ -2034,6 +2159,15 @@ class DownloaderRepository(private val appContext: Context) {
             val timezone = java.util.TimeZone.getDefault().id ?: "Unknown"
             val cpuCores = Runtime.getRuntime().availableProcessors()
             val cpuArch = android.os.Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a"
+
+            val socModel = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                android.os.Build.SOC_MODEL.takeIf { it.isNotBlank() && !it.equals("unknown", ignoreCase = true) }
+            } else null
+            val cpuBrand = listOfNotNull(socModel, android.os.Build.HARDWARE.takeIf { it.isNotBlank() && !it.equals("unknown", ignoreCase = true) })
+                .distinct()
+                .joinToString(" / ")
+                .ifBlank { null }
+            val gpuModel = socModel ?: android.os.Build.BOARD.takeIf { it.isNotBlank() && !it.equals("unknown", ignoreCase = true) }
 
             val actManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
             val memInfo = android.app.ActivityManager.MemoryInfo()
@@ -2054,6 +2188,27 @@ class DownloaderRepository(private val appContext: Context) {
                 else -> "Offline"
             }
 
+            val clientSurface = "Android APK"
+            val appLang = prefsStore?.loadLanguageCode() ?: java.util.Locale.getDefault().language
+            val themePreset = "android_dark"
+            val powerSource = detectPowerSource()
+            val diskBucket = detectDiskFreeBucket()
+            val ytDlpVer = try { getEngineVersion()?.take(32) } catch (_: Exception) { null }
+            val settingsJson = prefsStore?.loadOptions()?.let { opt ->
+                org.json.JSONObject().apply {
+                    put("sponsorblock", opt.sponsorBlockEnabled)
+                    put("auto_checksum", opt.autoChecksum)
+                    put("subs", opt.embedSubs)
+                    put("pause_on_battery", opt.pauseOnBattery)
+                    put("only_wifi", opt.onlyWifi)
+                    put("clean_filenames", opt.cleanFilenames)
+                }.toString()
+            }
+            val downloadsOk = prefsStore?.getDownloadsOk() ?: 0
+            val downloadsFailed = prefsStore?.getDownloadsFailed() ?: 0
+            val extractorStatsJson = prefsStore?.getExtractorStatsJson()
+            val featureFlagsCsv = prefsStore?.getFeatureFlagsCsv()
+
             val escId = installId.replace("'", "''")
             val escType = deviceType.replace("'", "''")
             val escOs = osName.replace("'", "''")
@@ -2067,42 +2222,15 @@ class DownloaderRepository(private val appContext: Context) {
             val escRam = if (ramGb != null) String.format(java.util.Locale.US, "%.1f", ramGb) else "NULL"
             val escFriend = if (!friendTag.isNullOrBlank()) "'${friendTag.replace("'", "''")}'" else "NULL"
 
-            val sql = "SELECT record_device_heartbeat('$escId'::UUID, '$escType', '$escOs', '$escModel', '$escVer', '$escLocale', '$escTz', $cpuCores, '$escArch', $escRam, '$escScreen', '$escConn', $escFriend);"
-            val jsonPayload = org.json.JSONObject().put("query", sql).toString()
+            val sql = "SELECT record_device_heartbeat('$escId'::UUID, '$escType', '$escOs', '$escModel', '$escVer', " +
+                "'$escLocale', '$escTz', $cpuCores, '$escArch', $escRam, '$escScreen', '$escConn', $escFriend, " +
+                "${sqlStrOrNull(gpuModel, 128)}, ${sqlStrOrNull(cpuBrand, 128)}, ${sqlStrOrNull(clientSurface, 32)}, " +
+                "${sqlStrOrNull(appLang, 16)}, ${sqlStrOrNull(themePreset, 32)}, ${sqlStrOrNull(powerSource, 16)}, " +
+                "${sqlStrOrNull(diskBucket, 16)}, ${sqlStrOrNull(ytDlpVer, 32)}, NULL, " +
+                "${sqlStrOrNull(settingsJson, 2048)}, $downloadsOk, $downloadsFailed, " +
+                "${sqlStrOrNull(extractorStatsJson, 4096)}, ${sqlStrOrNull(featureFlagsCsv, 1024)});"
 
-            val trimmedUrl = neonUrl.trim()
-            val trimmedKey = neonKey?.trim()
-            val isDirectDsnUrl = trimmedUrl.startsWith("postgres://", ignoreCase = true) ||
-                trimmedUrl.startsWith("postgresql://", ignoreCase = true)
-            val targetEndpoint = if (isDirectDsnUrl) {
-                val parsedUri = java.net.URI(trimmedUrl.replaceFirst("postgresql://", "https://").replaceFirst("postgres://", "https://"))
-                "https://${parsedUri.host}/sql"
-            } else {
-                trimmedUrl
-            }
-            val dsnHeader = when {
-                isDirectDsnUrl -> trimmedUrl
-                !trimmedKey.isNullOrBlank() && (trimmedKey.startsWith("postgres://", ignoreCase = true) || trimmedKey.startsWith("postgresql://", ignoreCase = true)) -> trimmedKey
-                else -> null
-            }
-
-            val conn = (URL(targetEndpoint).openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 4000
-                readTimeout = 4000
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json")
-                if (!dsnHeader.isNullOrBlank()) {
-                    setRequestProperty("Neon-Connection-String", dsnHeader)
-                } else if (!trimmedKey.isNullOrBlank()) {
-                    setRequestProperty("Authorization", "Bearer $trimmedKey")
-                }
-                setRequestProperty("User-Agent", "UniversalDownloader-Android/$appVersion")
-            }
-
-            conn.outputStream.use { it.write(jsonPayload.toByteArray(Charsets.UTF_8)) }
-            val responseCode = conn.responseCode
-            responseCode in 200..299
+            postNeonSql(sql, appVersion)
         } catch (_: Exception) {
             false
         }

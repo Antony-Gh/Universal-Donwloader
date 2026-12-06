@@ -39,6 +39,30 @@ class AppUpdateChecker {
         val REPO_NAME: String = BuildConfig.GITHUB_REPO
         val LATEST_RELEASE_API: String = "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/latest"
         val LATEST_RELEASE_WEB: String = "https://github.com/$REPO_OWNER/$REPO_NAME/releases/latest"
+
+        fun normalizeVersion(raw: String): String {
+            val cleaned = raw.trim().trimStart('v', 'V')
+            val dashIdx = cleaned.indexOf('-')
+            return if (dashIdx > 0) cleaned.substring(0, dashIdx) else cleaned
+        }
+
+        fun deriveProxyPolicyUrl(
+            telemetryUrl: String?,
+            currentVersion: String,
+            surface: String = "Android APK",
+        ): String? {
+            val clean = telemetryUrl?.trim().orEmpty()
+            if (clean.isEmpty()) return null
+            if (!clean.startsWith("http://", ignoreCase = true) && !clean.startsWith("https://", ignoreCase = true)) {
+                return null
+            }
+            val trimmed = clean.trimEnd('/')
+            if (!trimmed.endsWith("/sql", ignoreCase = true)) return null
+            val base = trimmed.substring(0, trimmed.length - 4)
+            val ver = java.net.URLEncoder.encode(normalizeVersion(currentVersion), "UTF-8")
+            val surf = java.net.URLEncoder.encode(surface, "UTF-8")
+            return "$base/version-policy?ver=$ver&surface=$surf"
+        }
     }
 
     suspend fun checkVersionPolicy(): VersionPolicyResult = withContext(Dispatchers.IO) {
@@ -52,17 +76,41 @@ class AppUpdateChecker {
 
         try {
             val envUrl = System.getenv("UD_VERSION_POLICY_URL")
-            val rawUrl = if (!envUrl.isNullOrBlank()) envUrl else "https://raw.githubusercontent.com/$REPO_OWNER/$REPO_NAME/master/version_policy.json"
-            val conn = (URL(rawUrl).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 5000
-                readTimeout = 5000
-                setRequestProperty("Accept", "application/json")
-                setRequestProperty("User-Agent", "UniversalDownloader-Android/$currentVersion")
+            var jsonPayload: String? = null
+            if (envUrl.isNullOrBlank()) {
+                val proxyPolicyUrl = deriveProxyPolicyUrl(BuildConfig.TELEMETRY_URL, currentVersion)
+                if (!proxyPolicyUrl.isNullOrBlank()) {
+                    try {
+                        val proxyConn = (URL(proxyPolicyUrl).openConnection() as HttpURLConnection).apply {
+                            requestMethod = "GET"
+                            connectTimeout = 3000
+                            readTimeout = 3000
+                            setRequestProperty("Accept", "application/json")
+                            setRequestProperty("User-Agent", "UniversalDownloader-Android/$currentVersion")
+                        }
+                        if (proxyConn.responseCode in 200..299) {
+                            jsonPayload = proxyConn.inputStream.bufferedReader().use { it.readText() }
+                        }
+                    } catch (_: Exception) {}
+                }
             }
-            if (conn.responseCode in 200..299) {
-                val json = conn.inputStream.bufferedReader().use { it.readText() }
-                val root = JSONObject(json)
+
+            if (jsonPayload.isNullOrBlank()) {
+                val rawUrl = if (!envUrl.isNullOrBlank()) envUrl else "https://raw.githubusercontent.com/$REPO_OWNER/$REPO_NAME/master/version_policy.json"
+                val conn = (URL(rawUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 5000
+                    readTimeout = 5000
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("User-Agent", "UniversalDownloader-Android/$currentVersion")
+                }
+                if (conn.responseCode in 200..299) {
+                    jsonPayload = conn.inputStream.bufferedReader().use { it.readText() }
+                }
+            }
+
+            if (!jsonPayload.isNullOrBlank()) {
+                val root = JSONObject(jsonPayload)
                 minSupported = root.optString("min_supported_version", minSupported)
                 latestVersion = root.optString("latest_version", latestVersion)
                 sunsetMsg = root.optString("sunset_message", sunsetMsg)
@@ -225,12 +273,6 @@ class AppUpdateChecker {
         } finally {
             conn.disconnect()
         }
-    }
-
-    private fun normalizeVersion(raw: String): String {
-        val cleaned = raw.trim().trimStart('v', 'V')
-        val dashIdx = cleaned.indexOf('-')
-        return if (dashIdx > 0) cleaned.substring(0, dashIdx) else cleaned
     }
 
     private fun compareVersions(a: String, b: String): Int {
