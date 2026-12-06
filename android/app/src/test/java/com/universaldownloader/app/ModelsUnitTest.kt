@@ -164,4 +164,15 @@ class ModelsUnitTest {
         // 10s * 2,500,000 B/s = 25,000,000 B = 23.8 MB
         assertEquals("~ 23.8 MB", hlsMeta.estimateSize(com.universaldownloader.app.model.QualityOption.BEST))
     }
+
+    @Test
+    fun clipClockHelpers_formatAndParseTimestampsCleanly() {
+        val vm = com.universaldownloader.app.viewmodel.MainViewModel
+        assertEquals("01:25", vm.formatClipClock(85L))
+        assertEquals("01:02:03", vm.formatClipClock(3723L))
+        assertEquals(85L, vm.parseClipClockSeconds("01:25"))
+        assertEquals(3723L, vm.parseClipClockSeconds("01:02:03"))
+        assertEquals(45L, vm.parseClipClockSeconds("45"))
+        assertEquals(null, vm.parseClipClockSeconds("invalid"))
+    }
 }

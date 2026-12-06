@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.webkit.MimeTypeMap
 import android.widget.Toast
+import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import com.universaldownloader.app.BuildConfig
@@ -54,12 +55,14 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Visibility
@@ -85,6 +88,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -97,6 +101,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -116,7 +121,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.delay
 import coil.compose.SubcomposeAsyncImage
 import com.universaldownloader.app.model.CodecOption
 import com.universaldownloader.app.model.EngineStatus
@@ -2481,6 +2488,261 @@ private fun DownloadTab(
                     checked = state.options.normalizeAudio,
                     onCheckedChange = viewModel::updateNormalizeAudio,
                 )
+
+                OptionSwitchRow(
+                    title = "Download Specific Clip (Player Slider)",
+                    explanation = "Enable Clip Mode to preview the video inline and drag Start & End handles on a player timeline slider instead of downloading the full video.",
+                    checked = state.isClipMode,
+                    onCheckedChange = viewModel::setClipMode,
+                )
+
+                if (state.isClipMode) {
+                    val totalDurSec = (state.metadata?.durationSeconds ?: 0L).coerceAtLeast(1L)
+                    val totalDurF = totalDurSec.toFloat()
+                    val parsedStart = MainViewModel.parseClipClockSeconds(state.options.startTime) ?: 0L
+                    val parsedEnd = MainViewModel.parseClipClockSeconds(state.options.endTime) ?: totalDurSec
+                    val safeStartSec = parsedStart.coerceIn(0L, totalDurSec)
+                    val safeEndSec = parsedEnd.coerceIn(safeStartSec, totalDurSec)
+
+                    val previewUrl = remember(state.metadata, state.streams) {
+                        viewModel.getBestClipPreviewStreamUrl()
+                    }
+                    var isClipPlaying by remember { mutableStateOf(false) }
+                    var playheadSec by remember(safeStartSec) { mutableStateOf(safeStartSec) }
+                    var videoViewRef by remember { mutableStateOf<VideoView?>(null) }
+
+                    DisposableEffect(Unit) {
+                        onDispose {
+                            try {
+                                videoViewRef?.stopPlayback()
+                            } catch (_: Exception) {
+                            }
+                        }
+                    }
+
+                    LaunchedEffect(isClipPlaying, safeEndSec) {
+                        while (isClipPlaying) {
+                            val vv = videoViewRef
+                            if (vv != null && vv.isPlaying) {
+                                val curSec = (vv.currentPosition / 1000L).coerceIn(0L, totalDurSec)
+                                playheadSec = curSec
+                                if (curSec >= safeEndSec && safeEndSec > safeStartSec) {
+                                    vv.pause()
+                                    vv.seekTo((safeStartSec * 1000L).toInt())
+                                    isClipPlaying = false
+                                    playheadSec = safeStartSec
+                                }
+                            }
+                            delay(250L)
+                        }
+                    }
+
+                    Surface(
+                        color = SurfaceCardAlt,
+                        border = BorderStroke(1.5.dp, AccentIndigo),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                InfoLabel(
+                                    title = "CLIP PLAYER (${MainViewModel.formatClipClock(safeStartSec)} → ${MainViewModel.formatClipClock(safeEndSec)})",
+                                    explanation = "Preview the video stream and drag the Start and End slider thumbs to trim the exact clip segment before downloading.",
+                                )
+                                TextButton(
+                                    onClick = {
+                                        isClipPlaying = false
+                                        try { videoViewRef?.stopPlayback() } catch (_: Exception) {}
+                                        viewModel.resetClipRange()
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                ) {
+                                    Text("Whole Video", color = AccentSky, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+
+                            if (!previewUrl.isNullOrBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(170.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color.Black),
+                                ) {
+                                    AndroidView(
+                                        factory = { ctx ->
+                                            VideoView(ctx).apply {
+                                                setOnPreparedListener { mp ->
+                                                    mp.seekTo((safeStartSec * 1000L).toInt())
+                                                    if (isClipPlaying) start()
+                                                }
+                                                setOnCompletionListener {
+                                                    isClipPlaying = false
+                                                    playheadSec = safeStartSec
+                                                }
+                                                setOnErrorListener { _, _, _ ->
+                                                    isClipPlaying = false
+                                                    true
+                                                }
+                                                setVideoURI(Uri.parse(previewUrl))
+                                                videoViewRef = this
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                    Text(
+                                        text = "${MainViewModel.formatClipClock(playheadSec)} / ${MainViewModel.formatClipClock(totalDurSec)}",
+                                        color = Color.White,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .padding(6.dp)
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(Color(0xAA000000))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Button(
+                                    onClick = {
+                                        val vv = videoViewRef
+                                        if (vv != null && !previewUrl.isNullOrBlank()) {
+                                            if (isClipPlaying) {
+                                                vv.pause()
+                                                isClipPlaying = false
+                                            } else {
+                                                if (playheadSec < safeStartSec || playheadSec >= safeEndSec) {
+                                                    vv.seekTo((safeStartSec * 1000L).toInt())
+                                                    playheadSec = safeStartSec
+                                                }
+                                                vv.start()
+                                                isClipPlaying = true
+                                            }
+                                        }
+                                    },
+                                    enabled = !previewUrl.isNullOrBlank(),
+                                    colors = ButtonDefaults.buttonColors(containerColor = AccentIndigo),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = if (isClipPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                        contentDescription = if (isClipPlaying) "Pause" else "Play Clip",
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(if (isClipPlaying) "Pause" else "Play Clip", fontSize = 11.sp)
+                                }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        viewModel.updateClipRange(playheadSec.coerceAtMost(safeEndSec), safeEndSec)
+                                    },
+                                    border = BorderStroke(1.dp, BorderSubtle),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                ) {
+                                    Text("Set In", fontSize = 11.sp, color = AccentSky)
+                                }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        viewModel.updateClipRange(safeStartSec, playheadSec.coerceAtLeast(safeStartSec))
+                                    },
+                                    border = BorderStroke(1.dp, BorderSubtle),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                ) {
+                                    Text("Set Out", fontSize = 11.sp, color = AccentSky)
+                                }
+
+                                IconButton(
+                                    onClick = {
+                                        isClipPlaying = false
+                                        videoViewRef?.let { vv ->
+                                            vv.pause()
+                                            vv.seekTo((safeStartSec * 1000L).toInt())
+                                        }
+                                        playheadSec = safeStartSec
+                                    },
+                                    modifier = Modifier.size(32.dp),
+                                ) {
+                                    Icon(Icons.Default.Stop, contentDescription = "Stop", tint = TextSecondary, modifier = Modifier.size(16.dp))
+                                }
+                            }
+
+                            if ((state.metadata?.durationSeconds ?: 0L) > 0L) {
+                                Text(
+                                    text = "Clip Range Slider (${(safeEndSec - safeStartSec).coerceAtLeast(0L)}s selected)",
+                                    color = AccentSky,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                RangeSlider(
+                                    value = safeStartSec.toFloat()..safeEndSec.toFloat(),
+                                    onValueChange = { range ->
+                                        val s = range.start.toLong()
+                                        val e = range.endInclusive.toLong().coerceAtLeast(s)
+                                        viewModel.updateClipRange(s, e)
+                                    },
+                                    valueRange = 0f..totalDurF,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = AccentSky,
+                                        activeTrackColor = AccentIndigo,
+                                        inactiveTrackColor = BorderSubtle,
+                                    ),
+                                )
+
+                                if (!previewUrl.isNullOrBlank()) {
+                                    Text(
+                                        text = "Player Seek: ${MainViewModel.formatClipClock(playheadSec)} / ${MainViewModel.formatClipClock(totalDurSec)}",
+                                        color = TextSecondary,
+                                        fontSize = 10.sp,
+                                    )
+                                    Slider(
+                                        value = playheadSec.toFloat().coerceIn(0f, totalDurF),
+                                        onValueChange = { posF ->
+                                            val target = posF.toLong()
+                                            playheadSec = target
+                                            videoViewRef?.seekTo((target * 1000L).toInt())
+                                        },
+                                        valueRange = 0f..totalDurF,
+                                        colors = SliderDefaults.colors(
+                                            thumbColor = Color(0xFFFACC15),
+                                            activeTrackColor = Color(0xFFFACC15),
+                                            inactiveTrackColor = BorderSubtle,
+                                        ),
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text("Start: ${MainViewModel.formatClipClock(safeStartSec)}", color = TextSecondary, fontSize = 11.sp)
+                                    Text("End: ${MainViewModel.formatClipClock(safeEndSec)}", color = TextSecondary, fontSize = 11.sp)
+                                }
+                            } else {
+                                Text(
+                                    text = "Fetch a video URL to unlock timeline range sliders, or type Start/End times below.",
+                                    color = TextMuted,
+                                    fontSize = 11.sp,
+                                )
+                            }
+                        }
+                    }
+                }
 
                 // Collapsible Clip Trimmer, Playlist Picker & SponsorBlock Section
                 var showAdvanced by remember { mutableStateOf(false) }

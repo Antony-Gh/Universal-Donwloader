@@ -104,6 +104,7 @@ data class MainUiState(
     val isKaraokeDialogOpen: Boolean = false,
     val isRunningMediaTool: Boolean = false,
     val mediaToolStatusMessage: String? = null,
+    val isClipMode: Boolean = false,
 ) {
     val isAnyTaskRunning: Boolean
         get() = engineStatus == EngineStatus.INITIALIZING ||
@@ -851,11 +852,106 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateStartTime(value: String) {
-        _uiState.update { it.copy(options = it.options.copy(startTime = value)) }
+        _uiState.update { cur ->
+            val hasClip = value.isNotBlank() || cur.options.endTime.isNotBlank()
+            cur.copy(
+                options = cur.options.copy(startTime = value),
+                isClipMode = hasClip || cur.isClipMode,
+            )
+        }
     }
 
     fun updateEndTime(value: String) {
-        _uiState.update { it.copy(options = it.options.copy(endTime = value)) }
+        _uiState.update { cur ->
+            val hasClip = cur.options.startTime.isNotBlank() || value.isNotBlank()
+            cur.copy(
+                options = cur.options.copy(endTime = value),
+                isClipMode = hasClip || cur.isClipMode,
+            )
+        }
+    }
+
+    fun setClipMode(enabled: Boolean) {
+        _uiState.update { cur ->
+            if (!enabled) {
+                cur.copy(
+                    isClipMode = false,
+                    options = cur.options.copy(startTime = "", endTime = ""),
+                )
+            } else {
+                val dur = cur.metadata?.durationSeconds ?: 0L
+                val initStart = cur.options.startTime.ifBlank { "00:00" }
+                val initEnd = cur.options.endTime.ifBlank {
+                    if (dur > 0L) formatClipClock(dur) else ""
+                }
+                cur.copy(
+                    isClipMode = true,
+                    options = cur.options.copy(startTime = initStart, endTime = initEnd),
+                )
+            }
+        }
+    }
+
+    fun updateClipRange(startSeconds: Long, endSeconds: Long) {
+        val totalDur = _uiState.value.metadata?.durationSeconds ?: 0L
+        val safeStart = if (totalDur > 0L) startSeconds.coerceIn(0L, totalDur) else startSeconds.coerceAtLeast(0L)
+        val safeEnd = if (totalDur > 0L) endSeconds.coerceIn(safeStart, totalDur) else endSeconds.coerceAtLeast(safeStart)
+        _uiState.update { cur ->
+            cur.copy(
+                isClipMode = true,
+                options = cur.options.copy(
+                    startTime = formatClipClock(safeStart),
+                    endTime = formatClipClock(safeEnd),
+                ),
+            )
+        }
+    }
+
+    fun resetClipRange() {
+        setClipMode(false)
+    }
+
+    fun getBestClipPreviewStreamUrl(): String? {
+        val fmts = _uiState.value.metadata?.formats.orEmpty() + _uiState.value.streams
+        val playable = fmts.filter { !it.isImage && !it.directUrl.isNullOrBlank() }
+        val muxed = playable
+            .filter { it.isVideo && !it.acodec.isNullOrBlank() && !it.acodec.equals("none", ignoreCase = true) }
+            .sortedWith(
+                compareByDescending<com.universaldownloader.app.model.StreamFormat> { if ((it.height ?: 0) <= 720) 1 else 0 }
+                    .thenByDescending { it.height ?: 0 }
+            )
+            .firstOrNull()
+        return (muxed ?: playable.firstOrNull { it.isVideo } ?: playable.firstOrNull())?.directUrl
+    }
+
+    companion object {
+        fun formatClipClock(totalSeconds: Long): String {
+            val clamped = totalSeconds.coerceAtLeast(0L)
+            val h = clamped / 3600L
+            val m = (clamped % 3600L) / 60L
+            val s = clamped % 60L
+            return if (h > 0L) {
+                String.format(java.util.Locale.US, "%02d:%02d:%02d", h, m, s)
+            } else {
+                String.format(java.util.Locale.US, "%02d:%02d", m, s)
+            }
+        }
+
+        fun parseClipClockSeconds(raw: String?): Long? {
+            val clean = raw?.trim().orEmpty()
+            if (clean.isEmpty()) return null
+            val parts = clean.split(':')
+            return try {
+                when (parts.size) {
+                    1 -> clean.toDouble().toLong().coerceAtLeast(0L)
+                    2 -> (parts[0].toLong() * 60L + parts[1].toDouble().toLong()).coerceAtLeast(0L)
+                    3 -> (parts[0].toLong() * 3600L + parts[1].toLong() * 60L + parts[2].toDouble().toLong()).coerceAtLeast(0L)
+                    else -> null
+                }
+            } catch (_: NumberFormatException) {
+                null
+            }
+        }
     }
 
     fun updatePlaylistItems(value: String) {

@@ -9,6 +9,36 @@ namespace UniversalDownloader.Core;
 public record VideoSection(double Start, double? End = null)
 {
     /// <summary>
+    /// Non-throwing timestamp parser accepting '83', '1:23', or '01:02:03'.
+    /// </summary>
+    public static bool TryParseTime(string? timeStr, out double seconds)
+    {
+        seconds = 0.0;
+        if (string.IsNullOrWhiteSpace(timeStr)) return false;
+        try
+        {
+            seconds = ParseTime(timeStr);
+            return !double.IsNaN(seconds) && !double.IsInfinity(seconds) && seconds >= 0.0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Formats seconds as 'MM:SS' or 'HH:MM:SS' clock notation for clip sliders and players.
+    /// </summary>
+    public static string FormatClock(double secs)
+    {
+        var t = (long)Math.Round(Math.Max(0.0, secs));
+        var h = t / 3600;
+        var m = (t % 3600) / 60;
+        var s = t % 60;
+        return h > 0 ? $"{h:D2}:{m:D2}:{s:D2}" : $"{m:D2}:{s:D2}";
+    }
+
+    /// <summary>
     /// Parses timestamp strings such as '83', '1:23', or '01:02:03' into seconds.
     /// </summary>
     public static double ParseTime(string timeStr)

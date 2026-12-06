@@ -385,6 +385,7 @@ class DownloaderRepository(private val appContext: Context) {
                     val filesize = fmt.optLong("filesize", 0L).takeIf { it > 0L }
                         ?: fmt.optLong("filesize_approx", 0L).takeIf { it > 0L }
                     val tbrKbps = fmt.optDouble("tbr", 0.0).takeIf { !it.isNaN() && it > 0.0 }
+                    val directUrl = fmt.optString("url", "").takeIf { it.isNotBlank() && it != "null" }
                     val note = fmt.optString("format_note", "").takeIf { it.isNotBlank() && it != "null" }
 
                     parsedFormats.add(
@@ -398,6 +399,7 @@ class DownloaderRepository(private val appContext: Context) {
                             acodec = acodec,
                             formatNote = note,
                             filesizeBytes = filesize,
+                            directUrl = directUrl,
                             tbrKbps = tbrKbps,
                         )
                     )

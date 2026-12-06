@@ -1285,6 +1285,12 @@ RunTest("MediaMetadataModel: Best Available (Max) size uses highest video + audi
     };
     var (hlsBestBytes, _) = MediaMetadataModel.EstimateSingleItemBytes(hlsMeta, null, "Best Available (Max)", "Default (Auto)");
     AssertEqual(60L * 2_500_000L, hlsBestBytes);
+
+    AssertTrue(VideoSection.TryParseTime("01:25", out var t1) && Math.Abs(t1 - 85.0) < 0.01, "TryParseTime parses MM:SS");
+    AssertTrue(VideoSection.TryParseTime("01:02:03", out var t2) && Math.Abs(t2 - 3723.0) < 0.01, "TryParseTime parses HH:MM:SS");
+    AssertTrue(!VideoSection.TryParseTime("bad-time", out _), "TryParseTime rejects invalid clock");
+    AssertEqual("01:25", VideoSection.FormatClock(85));
+    AssertEqual("01:02:03", VideoSection.FormatClock(3723));
 });
 
 

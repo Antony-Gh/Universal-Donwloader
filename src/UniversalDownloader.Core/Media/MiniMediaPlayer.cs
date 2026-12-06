@@ -25,6 +25,7 @@ public sealed class MiniMediaPlayer : IDisposable
     private Process? _playerProcess;
     private Stopwatch? _processStopwatch;
     private double _processElapsedOffsetSeconds;
+    private double? _processEndLimitSeconds;
     private double _durationSeconds;
     private string? _currentFilePath;
     private int _currentVolume = 85;
@@ -184,9 +185,16 @@ public sealed class MiniMediaPlayer : IDisposable
         return true;
     }
 
-    public bool Play()
+    public bool Play() => Play(0.0, null);
+
+    public bool Play(double startSeconds, double? endSeconds = null)
     {
         if (!_isLoaded || string.IsNullOrWhiteSpace(_currentFilePath)) return false;
+
+        double clampedStart = Math.Max(0.0, _durationSeconds > 0 ? Math.Min(startSeconds, _durationSeconds) : startSeconds);
+        double? clampedEnd = endSeconds.HasValue && endSeconds.Value > clampedStart
+            ? (_durationSeconds > 0 ? Math.Min(endSeconds.Value, _durationSeconds) : endSeconds.Value)
+            : null;
 
         if (_isProcessPlayback)
         {
@@ -219,6 +227,22 @@ public sealed class MiniMediaPlayer : IDisposable
                     psi.ArgumentList.Add("5");
                     psi.ArgumentList.Add("-user_agent");
                     psi.ArgumentList.Add("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36");
+                }
+
+                if (clampedStart > 0.05)
+                {
+                    psi.ArgumentList.Add("-ss");
+                    psi.ArgumentList.Add(clampedStart.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
+                }
+
+                if (clampedEnd.HasValue)
+                {
+                    double clipLen = clampedEnd.Value - clampedStart;
+                    if (clipLen > 0.1)
+                    {
+                        psi.ArgumentList.Add("-t");
+                        psi.ArgumentList.Add(clipLen.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
+                    }
                 }
 
                 psi.ArgumentList.Add("-autoexit");
@@ -254,7 +278,8 @@ public sealed class MiniMediaPlayer : IDisposable
                     return false;
                 }
 
-                _processElapsedOffsetSeconds = 0.0;
+                _processElapsedOffsetSeconds = clampedStart;
+                _processEndLimitSeconds = clampedEnd;
                 _processStopwatch = Stopwatch.StartNew();
                 _isPlaying = !_playerProcess.HasExited;
                 return _isPlaying;
@@ -268,6 +293,11 @@ public sealed class MiniMediaPlayer : IDisposable
 
         if (_isWindows)
         {
+            if (clampedStart > 0.0)
+            {
+                long ms = (long)(clampedStart * 1000.0);
+                MciSendString($"seek {Alias} to {ms}", null, 0, IntPtr.Zero);
+            }
             int res = MciSendString($"play {Alias}", null, 0, IntPtr.Zero);
             _isPlaying = (res == 0);
             return _isPlaying;
@@ -283,7 +313,8 @@ public sealed class MiniMediaPlayer : IDisposable
 
         if (_isProcessPlayback)
         {
-            StopProcess();
+            _processElapsedOffsetSeconds = GetCurrentPositionSeconds();
+            StopProcess(resetOffset: false);
             _isPlaying = false;
             return true;
         }
@@ -305,7 +336,7 @@ public sealed class MiniMediaPlayer : IDisposable
 
         if (_isProcessPlayback)
         {
-            return Play();
+            return Play(_processElapsedOffsetSeconds, _processEndLimitSeconds);
         }
 
         if (_isWindows)
@@ -325,7 +356,8 @@ public sealed class MiniMediaPlayer : IDisposable
 
         if (_isProcessPlayback)
         {
-            StopProcess();
+            _processElapsedOffsetSeconds = GetCurrentPositionSeconds();
+            StopProcess(resetOffset: false);
             _isPlaying = false;
             return true;
         }
@@ -344,9 +376,21 @@ public sealed class MiniMediaPlayer : IDisposable
 
     public bool Seek(double seconds)
     {
-        if (!_isLoaded || _isProcessPlayback) return false;
+        if (!_isLoaded) return false;
 
-        double clamped = Math.Max(0, Math.Min(seconds, _durationSeconds));
+        double clamped = Math.Max(0, _durationSeconds > 0 ? Math.Min(seconds, _durationSeconds) : seconds);
+
+        if (_isProcessPlayback)
+        {
+            bool wasPlaying = _isPlaying;
+            _processElapsedOffsetSeconds = clamped;
+            if (wasPlaying)
+            {
+                return Play(clamped, _processEndLimitSeconds);
+            }
+            return true;
+        }
+
         long ms = (long)(clamped * 1000.0);
 
         if (_isWindows)
@@ -412,10 +456,14 @@ public sealed class MiniMediaPlayer : IDisposable
         return 0;
     }
 
-    private void StopProcess()
+    private void StopProcess(bool resetOffset = true)
     {
         _processStopwatch?.Stop();
-        _processElapsedOffsetSeconds = 0.0;
+        if (resetOffset)
+        {
+            _processElapsedOffsetSeconds = 0.0;
+            _processEndLimitSeconds = null;
+        }
         if (_playerProcess != null)
         {
             try

@@ -680,6 +680,58 @@
                                     </StackPanel>
                                 </WrapPanel>
 
+                                <!-- Clip Mode Toggle + Interactive Player Range Slider -->
+                                <StackPanel Spacing="8" Margin="0,2,0,0">
+                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <CheckBox x:Name="ClipModeCheck" Content="Download Specific Clip (Instead of Full Video)" IsChecked="False"/>
+                                        <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                                                  ToolTip.Tip="Enable Clip Mode to drag Start and End handles directly on an interactive player timeline slider instead of downloading the entire video."/>
+                                    </StackPanel>
+
+                                    <Border x:Name="ClipPlayerCard" IsVisible="False" Background="#14141E" BorderBrush="#4F46E5" BorderThickness="1.5" CornerRadius="8" Padding="12">
+                                        <StackPanel Spacing="8">
+                                            <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                                                <Border Grid.Column="0" Background="#312E81" CornerRadius="4" Padding="6,2" Margin="0,0,8,0" VerticalAlignment="Center">
+                                                    <TextBlock x:Name="ClipPlayerBadge" Text="CLIP PLAYER" Foreground="#C7D2FE" FontSize="10" FontWeight="Bold"/>
+                                                </Border>
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                    <TextBlock x:Name="ClipRangeSummaryText" Text="00:00 → Full Video" Foreground="#E2E8F0" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                    <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                                                              ToolTip.Tip="Drag the Indigo Start handle and Cyan End handle to choose your clip bounds. Click between handles to scrub the yellow playback needle."/>
+                                                </StackPanel>
+                                                <TextBlock x:Name="ClipPlayerTimeText" Grid.Column="2" Text="00:00 / --:--" Foreground="#94A3B8" FontSize="11" VerticalAlignment="Center" Margin="10,0"/>
+                                                <Button x:Name="ClipResetButton" Grid.Column="3" Padding="8,4" Background="#27272A" Foreground="#E2E8F0" FontSize="11" Click="ClipResetButton_Click" ToolTip.Tip="Clear custom Start and End clip bounds and revert to downloading the whole video.">
+                                                    <TextBlock x:Name="ClipResetText" Text="Whole Video" VerticalAlignment="Center"/>
+                                                </Button>
+                                            </Grid>
+
+                                            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
+                                                <Button x:Name="ClipPlayPauseButton" Grid.Column="0" Padding="10,5" Background="#4F46E5" Foreground="White" FontWeight="SemiBold" FontSize="11" Click="ClipPlayPauseButton_Click" ToolTip.Tip="Stream-preview your selected clip in the player starting from Start Time and stopping at End Time.">
+                                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                                        <PathIcon x:Name="ClipPlayIcon" Data="{StaticResource PlayIcon}" Width="11" Height="11" Foreground="White"/>
+                                                        <PathIcon x:Name="ClipPauseIcon" Data="{StaticResource PauseIcon}" Width="11" Height="11" Foreground="White" IsVisible="False"/>
+                                                        <TextBlock x:Name="ClipPlayPauseText" Text="Preview Clip" VerticalAlignment="Center"/>
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button x:Name="ClipStopButton" Grid.Column="1" Margin="6,0,0,0" Padding="8,5" Background="#27272A" Foreground="#E2E8F0" Click="ClipStopButton_Click" ToolTip.Tip="Stop clip preview playback and reset the playhead to Start Time.">
+                                                    <PathIcon Data="{StaticResource StopIcon}" Width="11" Height="11" Foreground="#E2E8F0"/>
+                                                </Button>
+                                                <TextBlock x:Name="ClipPlayerStatusHint" Grid.Column="2" Text="Drag handles to select clip Start &amp; End" Foreground="#94A3B8" FontSize="11" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0"/>
+                                                <Button x:Name="ClipSetStartNowButton" Grid.Column="3" Margin="0,0,6,0" Padding="8,4" Background="#1E293B" Foreground="#A5B4FC" FontSize="11" Content="Set Start = Now" Click="ClipSetStartNowButton_Click" ToolTip.Tip="Set Start Time to the current player playhead timestamp."/>
+                                                <Button x:Name="ClipSetEndNowButton" Grid.Column="4" Padding="8,4" Background="#1E293B" Foreground="#7DD3FC" FontSize="11" Content="Set End = Now" Click="ClipSetEndNowButton_Click" ToolTip.Tip="Set End Time to the current player playhead timestamp."/>
+                                            </Grid>
+
+                                            <local:ClipRangeSlider x:Name="ClipRangeSliderControl"/>
+
+                                            <Grid ColumnDefinitions="Auto,*,Auto">
+                                                <TextBlock x:Name="ClipSliderMinLabel" Grid.Column="0" Text="00:00" Foreground="#94A3B8" FontSize="11"/>
+                                                <TextBlock x:Name="ClipSliderDurationBadge" Grid.Column="1" Text="Full length" Foreground="#38BDF8" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                                <TextBlock x:Name="ClipSliderMaxLabel" Grid.Column="2" Text="--:--" Foreground="#94A3B8" FontSize="11"/>
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+
                                 <!-- Collapsible Clip Trimmer, Playlist Picker & SponsorBlock -->
                                 <Expander HorizontalAlignment="Stretch" Background="#16161C" BorderBrush="#27272A" BorderThickness="1" CornerRadius="6" Margin="0,6,0,0">
                                     <Expander.Header>

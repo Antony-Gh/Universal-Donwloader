@@ -94,6 +94,21 @@ internal static class Program
                 AssertEqual(global::Avalonia.Media.TextWrapping.Wrap, win.UpdateBannerMessage.TextWrapping);
                 AssertEqual(global::Avalonia.Media.TextTrimming.None, win.UpdateBannerMessage.TextTrimming);
                 AssertTrue(win.UpdateBannerMessage.Text!.Contains("available", StringComparison.OrdinalIgnoreCase), "Update banner default text shows full word 'available'");
+
+                AssertTrue(!win.ClipPlayerCard.IsVisible, "ClipPlayerCard hidden when Whole Video mode active");
+                win.ClipModeCheck.IsChecked = true;
+                Dispatcher.UIThread.RunJobs();
+                AssertTrue(win.ClipPlayerCard.IsVisible, "ClipPlayerCard opens when ClipModeCheck enabled");
+                win.ClipRangeSliderControl.SetBoundsAndRange(300, 30, 120);
+                win.StartTimeBox.Text = "00:30";
+                win.EndTimeBox.Text = "02:00";
+                Dispatcher.UIThread.RunJobs();
+                AssertTrue(win.ClipModeCheck.IsChecked == true, "Typing clip times keeps ClipMode active");
+                win.ClipModeCheck.IsChecked = false;
+                Dispatcher.UIThread.RunJobs();
+                AssertTrue(!win.ClipPlayerCard.IsVisible, "Unchecking ClipModeCheck hides ClipPlayerCard");
+                AssertEqual(string.Empty, win.StartTimeBox.Text ?? string.Empty);
+                AssertEqual(string.Empty, win.EndTimeBox.Text ?? string.Empty);
             }
             finally
             {
