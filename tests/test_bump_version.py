@@ -33,8 +33,10 @@ def test_update_all_versions_in_isolated_copy():
     repo_root = Path(__file__).resolve().parent.parent
     rel_files = [
         "app_config.json",
+        "version_policy.json",
         "pyproject.toml",
         "universal_downloader/__init__.py",
+        "universal_downloader/version_policy.py",
         "build_and_publish.py",
         "installer/windows/build_msi.py",
         "src/Directory.Build.props",
@@ -42,11 +44,13 @@ def test_update_all_versions_in_isolated_copy():
         "src/UniversalDownloader.Avalonia/MainWindow.axaml",
         "src/UniversalDownloader.Avalonia/ChangeLogWindow.axaml",
         "src/UniversalDownloader.Avalonia/ChangeLogWindow.axaml.cs",
+        "android/app/src/main/java/com/universaldownloader/app/engine/AppUpdateChecker.kt",
         "android/app/src/main/java/com/universaldownloader/app/ui/i18n/AppStrings.kt",
         "android/app/build.gradle.kts",
         "android/README.md",
         "browser/extension/manifest.json",
         ".github/workflows/release.yml",
+        "scripts/neon_schema.sql",
     ]
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -64,6 +68,10 @@ def test_update_all_versions_in_isolated_copy():
         cfg = json.loads((tmp_root / "app_config.json").read_text(encoding="utf-8"))
         assert cfg["version_name"] == "9.8.7"
         assert cfg["version_code"] == 987
+
+        policy = json.loads((tmp_root / "version_policy.json").read_text(encoding="utf-8"))
+        assert policy["latest_version"] == "9.8.7"
+        assert "v9.8.7" in policy["sunset_message"]
 
         for rel in rel_files:
             content = (tmp_root / rel).read_text(encoding="utf-8")

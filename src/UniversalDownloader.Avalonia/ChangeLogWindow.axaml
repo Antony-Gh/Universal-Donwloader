@@ -24,7 +24,7 @@
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <TextBlock x:Name="WhatsNewTitleText" Text="What's New" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF"/>
                         <Border Background="#4F46E5" CornerRadius="12" Padding="8,2" VerticalAlignment="Center">
-                            <TextBlock x:Name="VersionBadgeText" Text="v5.3.0" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF"/>
+                            <TextBlock x:Name="VersionBadgeText" Text="v5.4.0" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF"/>
                         </Border>
                     </StackPanel>
                     <TextBlock x:Name="WhatsNewSubtitleText" Text="Universal Media Downloader has been updated. Here are the latest improvements and features." FontSize="12" Foreground="#94A3B8" TextWrapping="Wrap"/>
@@ -46,10 +46,10 @@
                         <StackPanel Spacing="4">
                             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                             <PathIcon Data="M11,21H10L11,14H7.5C6.92,14 6.93,13.68 7.12,13.34C7.31,13 7.17,13.25 7.19,13.22C8.48,10.94 10.42,7.54 13,3H14L13,10H16.5C17,10 17.06,10.33 16.9,10.66L16.83,10.81C12.94,17.6 11,21 11,21Z" Width="15" Height="15" Foreground="#A5B4FC" VerticalAlignment="Center"/>
-                            <TextBlock x:Name="ReleaseSummaryTitle" Text="Rich Device Diagnostics, Extractor Health &amp; GeoIP Analytics" FontSize="14" FontWeight="Bold" Foreground="#A5B4FC" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="ReleaseSummaryTitle" Text="Interactive Clip Player Slider, Accurate Sizing &amp; Smart UI" FontSize="14" FontWeight="Bold" Foreground="#A5B4FC" TextWrapping="Wrap" VerticalAlignment="Center"/>
                         </StackPanel>
                             <TextBlock x:Name="ReleaseSummaryDesc" FontSize="12" Foreground="#CBD5E1" TextWrapping="Wrap"
-                                       Text="Version 5.3.0 delivers richer OEM/GPU/Wi-Fi telemetry across Desktop, Android &amp; CLI, anonymous extractor reliability metrics, coarse VPS GeoIP &amp; version-policy tracking, and a full maintainer analytics inspector alongside Visual Playlist Picker, Shrink &amp; Clip Studio, and Cloud Sync."/>
+                                       Text="Version 5.4.0 introduces an interactive Clip Player with a dual-thumb timeline slider on Desktop &amp; Android, accurate Best Available video+audio size estimates, social profile button gating, full non-truncating update banners, and rich (i) info icons across every control."/>
                         </StackPanel>
                     </Border>
 
@@ -57,35 +57,35 @@
                     <StackPanel Spacing="10">
                         <TextBlock x:Name="HighlightsHeader" Text="Key Highlights &amp; Improvements" FontSize="13" FontWeight="SemiBold" Foreground="#E2E8F0"/>
 
-                        <!-- Highlight Item 1: Smaller Builds & Stability -->
+                        <!-- Highlight Item 1: Interactive Clip Player Slider -->
                         <Border Background="#161620" CornerRadius="6" Padding="12,10" BorderBrush="#262636" BorderThickness="1">
                             <Grid ColumnDefinitions="Auto,12,*">
                                 <PathIcon Grid.Column="0" Data="M11,21H10L11,14H7.5C6.92,14 6.93,13.68 7.12,13.34C7.31,13 7.17,13.25 7.19,13.22C8.48,10.94 10.42,7.54 13,3H14L13,10H16.5C17,10 17.06,10.33 16.9,10.66L16.83,10.81C12.94,17.6 11,21 11,21Z" Width="18" Height="18" Foreground="#FBBF24" VerticalAlignment="Top"/>
                                 <StackPanel Grid.Column="2" Spacing="2">
-                                    <TextBlock x:Name="Feature1Title" Text="Rich Hardware Diagnostics, Extractor Health &amp; VPS GeoIP" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
-                                    <TextBlock x:Name="Feature1Desc" Text="Real OEM model, GPU, CPU, disk &amp; Wi-Fi/Ethernet probes, zero-URL extractor reliability &amp; feature adoption counters, transient VPS GeoIP, and scripts/view_analytics.py dashboard." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="Feature1Title" Text="Interactive Clip Player &amp; Dual-Thumb Range Slider" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                    <TextBlock x:Name="Feature1Desc" Text="Preview streams inline and drag Start &amp; End handles right on the player timeline slider (with Set In / Set Out &amp; Whole Video reset) instead of downloading the entire video." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
 
-                        <!-- Highlight Item 2: Visual Playlist Picker -->
+                        <!-- Highlight Item 2: Accurate Max Quality Size & Banners -->
                         <Border Background="#161620" CornerRadius="6" Padding="12,10" BorderBrush="#262636" BorderThickness="1">
                             <Grid ColumnDefinitions="Auto,12,*">
                                 <PathIcon Grid.Column="0" Data="M19,9H2V11H19V9M19,5H2V7H19V5M2,15H15V13H2V15M17,13V19L22,16L17,13Z" Width="18" Height="18" Foreground="#38BDF8" VerticalAlignment="Top"/>
                                 <StackPanel Grid.Column="2" Spacing="2">
-                                    <TextBlock x:Name="Feature2Title" Text="Visual Playlist &amp; Channel Video Picker" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
-                                    <TextBlock x:Name="Feature2Desc" Text="Preview playlist and channel entries with thumbnails, durations, and per-item estimated sizes, then check only the videos you want to queue." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="Feature2Title" Text="Accurate Best Quality Sizing &amp; Smart Profile Actions" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                    <TextBlock x:Name="Feature2Desc" Text="Best Available (Max) now calculates highest video + audio size cleanly, update banners wrap full 'available' text without clipping, and Profile/Cover buttons appear only for social profiles." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
 
-                        <!-- Highlight Item 3: Shrink & Clip Studio -->
+                        <!-- Highlight Item 3: Rich (i) Tooltips Everywhere -->
                         <Border Background="#161620" CornerRadius="6" Padding="12,10" BorderBrush="#262636" BorderThickness="1">
                             <Grid ColumnDefinitions="Auto,12,*">
                                 <PathIcon Grid.Column="0" Data="M19,3L13,9L15,11L22,4V3M12,12.5A0.5,0.5 0 0,1 11.5,12A0.5,0.5 0 0,1 12,11.5A0.5,0.5 0 0,1 12.5,12A0.5,0.5 0 0,1 12,12.5M6,20A2,2 0 0,1 4,18C4,16.89 4.9,16 6,16A2,2 0 0,1 8,18C8,19.1 7.1,20 6,20M6,8A2,2 0 0,1 4,6C4,4.89 4.9,4 6,4A2,2 0 0,1 8,6C8,7.1 7.1,8 6,8M9.64,7.64C9.87,7.14 10,6.59 10,6A4,4 0 0,0 6,2A4,4 0 0,0 2,6A4,4 0 0,0 6,10C6.59,10 7.14,9.87 7.64,9.64L10,12L7.64,14.36C7.14,14.13 6.59,14 6,14A4,4 0 0,0 2,18A4,4 0 0,0 6,22A4,4 0 0,0 10,18C10,17.41 9.87,16.86 9.64,16.36L12,14L19,21H22V20L9.64,7.64Z" Width="18" Height="18" Foreground="#F472B6" VerticalAlignment="Top"/>
                                 <StackPanel Grid.Column="2" Spacing="2">
-                                    <TextBlock x:Name="Feature3Title" Text="Media Shrink &amp; Clip Studio (Discord / WhatsApp Presets)" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
-                                    <TextBlock x:Name="Feature3Desc" Text="Shrink local videos for Discord (&lt; 10 MB) or WhatsApp with 1 click, or trim video/audio clips losslessly inside AI Studio." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="Feature3Title" Text="Rich (i) Info Icons &amp; Documentation Across Every Control" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                    <TextBlock x:Name="Feature3Desc" Text="Interactive (i) info icons across Download, Queue, Streams, History, Subscriptions, AI Studio (Whisper/Karaoke/Shrink/Trim), Logs &amp; Privacy explain every option." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Grid>
                         </Border>

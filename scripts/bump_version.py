@@ -67,9 +67,11 @@ def update_all_versions(
     new_code: int,
     root: Path = ROOT_DIR,
     dry_run: bool = False,
+    latest_version: Optional[str] = None,
 ) -> list[Tuple[str, bool]]:
-    """Update version_name and version_code across every project file. Returns (rel_path, changed)."""
+    """Update version_name, version_code, and latest_version across every project file. Returns (rel_path, changed)."""
     v = new_version.lstrip("v")
+    lv = (latest_version or new_version).lstrip("v")
     c = str(new_code)
 
     # 1. app_config.json (structured JSON update)
@@ -79,8 +81,18 @@ def update_all_versions(
         data["version_code"] = new_code
         return json.dumps(data, indent=2) + "\n"
 
+    # 2. version_policy.json (update latest_version & sunset_message version hint)
+    def update_version_policy_json(text: str) -> str:
+        data = json.loads(text)
+        data["latest_version"] = lv
+        sunset = data.get("sunset_message")
+        if isinstance(sunset, str) and sunset:
+            data["sunset_message"] = re.sub(r"v\d+\.\d+\.\d+", f"v{lv}", sunset)
+        return json.dumps(data, indent=2) + "\n"
+
     targets: list[Tuple[str, Callable[[str], str]]] = [
         ("app_config.json", update_app_config),
+        ("version_policy.json", update_version_policy_json),
         (
             "pyproject.toml",
             lambda t: _apply_regex_replacements(
@@ -95,6 +107,17 @@ def update_all_versions(
                 [
                     (r'(__version__\s*:\s*str\s*=\s*str\(APP_CONFIG\.get\("version_name"\)\s*or\s*")[^"]+("\))', rf'\g<1>{v}\g<2>'),
                     (r'(__version_code__\s*:\s*int\s*=\s*int\(APP_CONFIG\.get\("version_code"\)\s*or\s*)\d+(\))', rf'\g<1>{c}\g<2>'),
+                ],
+            ),
+        ),
+        (
+            "universal_downloader/version_policy.py",
+            lambda t: _apply_regex_replacements(
+                t,
+                [
+                    (r'("latest_version"\s*:\s*")[^"]+(")', rf'\g<1>{lv}\g<2>'),
+                    (r'(active_policy\.get\("latest_version",\s*")[^"]+("\))', rf'\g<1>{lv}\g<2>'),
+                    (r'(policy\.get\("latest_version",\s*")[^"]+("\))', rf'\g<1>{lv}\g<2>'),
                 ],
             ),
         ),
@@ -128,7 +151,7 @@ def update_all_versions(
                 t,
                 [
                     (r'(public string CurrentVersion \{ get; init; \} = ")[^"]+(";)', rf'\g<1>{v}\g<2>'),
-                    (r'(public string LatestVersion \{ get; init; \} = ")[^"]+(";)', rf'\g<1>{v}\g<2>'),
+                    (r'(public string LatestVersion \{ get; init; \} = ")[^"]+(";)', rf'\g<1>{lv}\g<2>'),
                     (r'(public static int AppVersionCode => .*?\? code : )\d+(;)', rf'\g<1>{c}\g<2>'),
                     (r'(if \(ver == null\) return ")[^"]+(";)', rf'\g<1>{v}\g<2>'),
                 ],
@@ -159,6 +182,13 @@ def update_all_versions(
                     (r'(public ChangeLogWindow\(\) : this\(")[^"]+(")', rf'\g<1>{v}\g<2>'),
                     (r'(يقدم الإصدار )\d+\.\d+\.\d+( )', rf'\g<1>{v}\g<2>'),
                 ],
+            ),
+        ),
+        (
+            "android/app/src/main/java/com/universaldownloader/app/engine/AppUpdateChecker.kt",
+            lambda t: _apply_regex_replacements(
+                t,
+                [(r'(val latestVersion:\s*String\s*=\s*")[^"]+(")', rf'\g<1>{lv}\g<2>')],
             ),
         ),
         (
@@ -205,6 +235,17 @@ def update_all_versions(
                 ],
             ),
         ),
+        (
+            "scripts/neon_schema.sql",
+            lambda t: _apply_regex_replacements(
+                t,
+                [
+                    (r"(latest_version VARCHAR\(32\) NOT NULL DEFAULT ')[^']+(')", rf"\g<1>{lv}\g<2>"),
+                    (r"(VALUES\s*\(\s*1,\s*'[^']+',\s*')[^']+(')", rf"\g<1>{lv}\g<2>"),
+                    (r"('latest_version',\s*')[^']+(')", rf"\g<1>{lv}\g<2>"),
+                ],
+            ),
+        ),
     ]
 
     results: list[Tuple[str, bool]] = []
@@ -243,6 +284,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     bump_group.add_argument("--patch", action="store_true", help="Bump patch version (X.Y.Z+1)")
     bump_group.add_argument("--sync", action="store_true", help="Sync all files to current app_config.json version")
     parser.add_argument("--code", type=int, default=None, help="Explicit integer version_code (Android & Desktop)")
+    parser.add_argument("--latest-version", dest="latest_version", default=None, help="Override latest_version in version_policy.json & fallbacks (defaults to target version)")
     parser.add_argument("--dry-run", action="store_true", help="Preview files that would change without editing them")
     args = parser.parse_args(argv)
 
@@ -293,11 +335,29 @@ def main(argv: Optional[list[str]] = None) -> int:
         suggested_code = compute_version_code(maj, min_, pat, current_code)
         raw_code = input(f"Enter version_code [{suggested_code}]: ").strip()
         target_code = int(raw_code) if raw_code.isdigit() else suggested_code
+        raw_latest = input(f"Enter latest_version [{target_version}]: ").strip()
+        if raw_latest:
+            try:
+                l_maj, l_min, l_pat = parse_semver(raw_latest)
+                args.latest_version = f"{l_maj}.{l_min}.{l_pat}"
+            except ValueError as exc:
+                print(f"[ERROR] {exc}", file=sys.stderr)
+                return 1
+
+    target_latest = target_version
+    if args.latest_version:
+        l_maj, l_min, l_pat = parse_semver(args.latest_version)
+        target_latest = f"{l_maj}.{l_min}.{l_pat}"
 
     mode = "DRY RUN" if args.dry_run else "UPDATING"
-    print(f"\n[{mode}] v{current_version} ({current_code}) -> v{target_version} ({target_code})\n")
+    print(f"\n[{mode}] v{current_version} ({current_code}) -> v{target_version} ({target_code}) | latest_version: v{target_latest}\n")
 
-    results = update_all_versions(target_version, target_code, dry_run=args.dry_run)
+    results = update_all_versions(
+        target_version,
+        target_code,
+        dry_run=args.dry_run,
+        latest_version=target_latest,
+    )
     changed_count = sum(1 for _, changed in results if changed)
 
     for rel_path, changed in results:

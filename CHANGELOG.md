@@ -2,6 +2,36 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [5.4.0] - 2026-12-06
+
+### Interactive Clip Player Slider, Accurate Quality Sizing, Profile Action Gating & Rich Tooltips
+
+Universal Media Downloader v5.4.0 upgrades Desktop (Avalonia), Android (Jetpack Compose), Python CLI, and maintainer tooling with a visual timeline Clip Player & dual-thumb Range Slider, accurate `Best Available (Max)` combined video+audio file size calculation, smart social profile button visibility, non-truncating update banners, comprehensive inline `(i)` documentation tooltips, and an interactive Maintainer Analytics GUI.
+
+### Added & Improved
+
+- **Interactive Player Range Slider for Clip Downloads (Desktop & Android)**:
+  - **Desktop (`ClipRangeSlider`, `MiniMediaPlayer`)**: Added a dedicated `"Download Specific Clip (Instead of Full Video)"` toggle and `ClipPlayerCard` with a custom dual-handle timeline range slider, live yellow playback scrub needle, `Preview Clip` / `Pause` / `Stop`, `Set Start = Now` / `Set End = Now`, `Whole Video` reset, proportional clip download size estimation, and two-way sync with `Start Time` / `End Time`.
+  - **Android (`MainScreen.kt`, `MainViewModel.kt`)**: Added an inline `VideoView` stream preview player paired with a Material 3 dual-thumb `RangeSlider`, playhead seek `Slider`, `Play Clip`, `Set In`, `Set Out`, and `Whole Video` controls.
+
+- **Comprehensive `(i)` Info Icons & Rich Explanations (Desktop & Android)**:
+  - **Desktop (`MainWindow.axaml`)**: Added inline `InfoCircleIcon` (`i`) icons with detailed tooltips across Top Header & Toolbar, URL actions (`Paste`, `Search`, `Sniff Page`, `Inspect Streams`), Playlist toolbar, Download Options & Save/Cookie controls, Advanced options (Organization, Live Cap, Clean Filenames, Aria2c, Peak/Off-Peak schedule, utilities), Action Bar & Progress card, Queue, History, Subscriptions, all 4 AI Studio cards (Whisper, Stems/Karaoke, Shrink Studio, Lossless Clip Trimmer), Console Logs, and Privacy controls.
+  - **Android (`InfoLabel.kt`, `MainScreen.kt`)**: Extracted reusable clickable `InfoIconButton` dialogs and added touch-friendly info buttons beside URL Paste/Search/Inspect, Sniff Page, Local Converters, and Download/Queue/Stop action buttons.
+
+- **Maintainer Analytics GUI & Unified Version Bumper (`scripts/view_analytics.py`, `scripts/bump_version.py`)**:
+  - Added an interactive Tkinter analytics viewer UI in `scripts/view_analytics.py` with centered cell text, column grid borders, and explicit `GitHub Actions` CI surface/device/friend-tag identification.
+  - Extended `scripts/bump_version.py` so bumping updates `version_policy.json`, `universal_downloader/version_policy.py`, `AppUpdateChecker.kt`, and `scripts/neon_schema.sql` `latest_version` fields alongside all Desktop, Android, Python, and Browser Extension version numbers.
+
+### Fixed
+
+- **`Best Available (Max)` Estimated Size Showing Audio-Only Size (CLI, Desktop, Android)**:
+  - Fixed `cli.py` (`_estimate_best_video_filesize`), `FormatInfoModel` / `MediaMetadataModel.EstimateSingleItemBytes`, and Android `MediaMetadata.estimateSize(QualityOption.BEST)` to compute the highest-resolution video stream + best audio stream (`filesize`, `filesize_approx`, and `duration * tbr` fallback) and never report audio-only stream sizes when video formats exist.
+- **Update Banner `"available"` Truncation & Social Profile Button Visibility**:
+  - Replaced Desktop `UpdateBanner`'s unbounded horizontal `StackPanel` with a constrained two-column `Grid` and `TextWrapping="Wrap"` (and allowed 2-line wrapping on Android) so `"available"` never clips mid-word to `"avail"`.
+  - Restricted `Profile Pic` and `Cover Image` action buttons across Desktop and Android to social media profile/page URLs (`facebook.com/profile.php`, `/people/`, `/pages/`, `fb.com`, Instagram, X, Threads, TikTok, Bluesky, Reddit, Snapchat) so video/reel URLs keep a clean action bar.
+
+---
+
 ## [5.3.0] - 2026-12-06
 
 ### Rich Device Diagnostics, Extractor Health Telemetry, GeoIP Analytics & Maintainer Dashboard
