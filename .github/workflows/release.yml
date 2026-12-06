@@ -332,6 +332,7 @@ jobs:
           if [ -d browser/extension ]; then
             (cd browser/extension && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "../../release_assets/UniversalDownloader-v${VER}-browser-extension.7z" .)
           fi
+          python3 scripts/generate_release_notes.py "$VER" --tag "${{ steps.tag_info.outputs.tag }}" --out release_assets/RELEASE_NOTES.md
           cd release_assets
           for f in *.7z; do
             echo "Verifying $f..."
@@ -348,7 +349,8 @@ jobs:
           name: "Universal Media Downloader ${{ steps.tag_info.outputs.tag }}"
           draft: false
           prerelease: false
-          generate_release_notes: true
+          generate_release_notes: false
+          body_path: release_assets/RELEASE_NOTES.md
           files: |
             release_assets/UniversalDownloader-v*.7z
             release_assets/SHA256SUMS.txt
