@@ -100,6 +100,12 @@ internal static class Program
                 Dispatcher.UIThread.RunJobs();
                 AssertTrue(win.ClipPlayerCard.IsVisible, "ClipPlayerCard opens when ClipModeCheck enabled");
                 win.ClipRangeSliderControl.SetBoundsAndRange(300, 30, 120);
+                var cardStack = (StackPanel)win.ClipPlayerCard.Child!;
+                int viewportIdx = cardStack.Children.IndexOf(win.ClipPreviewViewport);
+                int sliderIdx = cardStack.Children.IndexOf(win.ClipRangeSliderControl);
+                AssertTrue(viewportIdx >= 0 && sliderIdx > viewportIdx, $"ClipPreviewViewport (idx={viewportIdx}) must appear directly above ClipRangeSliderControl (idx={sliderIdx}) inside ClipPlayerCard");
+                AssertTrue(win.ClipPreviewFrameImage != null && win.ClipPlayerHudTimeBadge != null && win.ClipOverlayPlayButton != null, "Inline clip player HUD and image controls must exist");
+
                 win.StartTimeBox.Text = "00:30";
                 win.EndTimeBox.Text = "02:00";
                 Dispatcher.UIThread.RunJobs();

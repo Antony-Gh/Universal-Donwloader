@@ -1293,6 +1293,38 @@ RunTest("MediaMetadataModel: Best Available (Max) size uses highest video + audi
     AssertEqual("01:02:03", VideoSection.FormatClock(3723));
 });
 
+RunTest("EmbeddedClipPlayer: ExtractCompleteJpegFrames splits MJPEG SOI..EOI frames cleanly", () =>
+{
+    var buffer = new List<byte>
+    {
+        0x00, 0x11, // noise before SOI
+        0xFF, 0xD8, 0xAA, 0xBB, 0xFF, 0xD9, // frame 1 (6 bytes)
+        0xFF, 0xD8, 0xCC, 0xDD, 0xEE, 0xFF, 0xD9, // frame 2 (7 bytes)
+        0xFF, 0xD8, 0x12, 0x34 // partial trailing frame 3
+    };
+
+    var frames = UniversalDownloader.Core.Media.EmbeddedClipPlayer.ExtractCompleteJpegFrames(buffer);
+    AssertEqual(2, frames.Count);
+    AssertEqual(6, frames[0].Length);
+    AssertEqual((byte)0xFF, frames[0][0]);
+    AssertEqual((byte)0xD8, frames[0][1]);
+    AssertEqual((byte)0xD9, frames[0][^1]);
+
+    AssertEqual(7, frames[1].Length);
+    AssertEqual((byte)0xCC, frames[1][2]);
+    AssertEqual((byte)0xD9, frames[1][^1]);
+
+    // Trailing partial frame stays buffered for next pipe read
+    AssertEqual(4, buffer.Count);
+    AssertEqual((byte)0xFF, buffer[0]);
+    AssertEqual((byte)0xD8, buffer[1]);
+
+    // MiniMediaPlayer safely handles empty paths and exposes ffmpeg lookup helper
+    using var mp = new UniversalDownloader.Core.Media.MiniMediaPlayer();
+    AssertTrue(!mp.Load("", isVideoHint: false), "Empty media path returns false cleanly");
+    _ = UniversalDownloader.Core.Media.MiniMediaPlayer.FindFfmpeg();
+});
+
 
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;

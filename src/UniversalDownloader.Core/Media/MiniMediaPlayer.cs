@@ -54,9 +54,16 @@ public sealed class MiniMediaPlayer : IDisposable
     /// <summary>
     /// Find runnable ffplay binary on the system or in the application bin directory.
     /// </summary>
-    public static string? FindFfplay()
+    public static string? FindFfplay() => FindMediaBinary("ffplay");
+
+    /// <summary>
+    /// Find runnable ffmpeg binary on the system or in the application bin directory.
+    /// </summary>
+    public static string? FindFfmpeg() => FindMediaBinary("ffmpeg");
+
+    private static string? FindMediaBinary(string stem)
     {
-        var exeName = OperatingSystem.IsWindows() ? "ffplay.exe" : "ffplay";
+        var exeName = OperatingSystem.IsWindows() ? $"{stem}.exe" : stem;
         var candidates = new System.Collections.Generic.List<string>
         {
             Path.Combine(AppDomain.CurrentDomain.BaseDirectory, exeName),
@@ -71,9 +78,9 @@ public sealed class MiniMediaPlayer : IDisposable
 
         if (OperatingSystem.IsWindows())
         {
-            candidates.Add(@"C:\ffmpeg\bin\ffplay.exe");
-            candidates.Add(@"C:\Program Files\ffmpeg\bin\ffplay.exe");
-            candidates.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "scoop", "shims", "ffplay.exe"));
+            candidates.Add($@"C:\ffmpeg\bin\{exeName}");
+            candidates.Add($@"C:\Program Files\ffmpeg\bin\{exeName}");
+            candidates.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "scoop", "shims", exeName));
         }
 
         var pathEnv = Environment.GetEnvironmentVariable("PATH") ?? "";
@@ -142,8 +149,10 @@ public sealed class MiniMediaPlayer : IDisposable
         if (_isWindows)
         {
             string ext = Path.GetExtension(_currentFilePath).ToLowerInvariant();
-            // Native MCI supports mp3, mp4, wav, wma, avi
-            bool isMciCandidate = ext is ".mp3" or ".wav" or ".wma" or ".mp4" or ".avi";
+            bool suppressVideoWindow = isVideoHint == false;
+            // Native MCI supports mp3, mp4, wav, wma, avi; skip MCI for video files when audio-only windowless mode is requested
+            bool isAudioOnlyMci = ext is ".mp3" or ".wav" or ".wma";
+            bool isMciCandidate = suppressVideoWindow ? isAudioOnlyMci : (isAudioOnlyMci || ext is ".mp4" or ".avi");
 
             if (isMciCandidate)
             {

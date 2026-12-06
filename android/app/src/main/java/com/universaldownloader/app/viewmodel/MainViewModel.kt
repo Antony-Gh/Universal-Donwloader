@@ -105,6 +105,7 @@ data class MainUiState(
     val isRunningMediaTool: Boolean = false,
     val mediaToolStatusMessage: String? = null,
     val isClipMode: Boolean = false,
+    val isLoadingClipPreview: Boolean = false,
 ) {
     val isAnyTaskRunning: Boolean
         get() = engineStatus == EngineStatus.INITIALIZING ||
@@ -876,6 +877,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (!enabled) {
                 cur.copy(
                     isClipMode = false,
+                    isLoadingClipPreview = false,
                     options = cur.options.copy(startTime = "", endTime = ""),
                 )
             } else {
@@ -889,6 +891,46 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     options = cur.options.copy(startTime = initStart, endTime = initEnd),
                 )
             }
+        }
+        if (enabled && getBestClipPreviewStreamUrl().isNullOrBlank()) {
+            ensureClipPreviewReady()
+        }
+    }
+
+    fun ensureClipPreviewReady() {
+        val cleaned = repo.normalizeUrl(_uiState.value.urlInput)
+        if (cleaned.isBlank() || _uiState.value.engineStatus != EngineStatus.READY || _uiState.value.isLoadingClipPreview) {
+            return
+        }
+        if (!getBestClipPreviewStreamUrl().isNullOrBlank()) return
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingClipPreview = true) }
+            val result = repo.fetchMetadataAndFormats(cleaned, _uiState.value.options.cookiesFilePath)
+            result.fold(
+                onSuccess = { meta ->
+                    _uiState.update { cur ->
+                        val dur = meta.durationSeconds ?: cur.metadata?.durationSeconds ?: 0L
+                        val updatedEnd = if (cur.isClipMode && cur.options.endTime.isBlank() && dur > 0L) {
+                            formatClipClock(dur)
+                        } else {
+                            cur.options.endTime
+                        }
+                        cur.copy(
+                            isLoadingClipPreview = false,
+                            metadata = meta,
+                            streams = meta.formats,
+                            options = cur.options.copy(
+                                startTime = if (cur.isClipMode && cur.options.startTime.isBlank()) "00:00" else cur.options.startTime,
+                                endTime = updatedEnd,
+                            ),
+                        )
+                    }
+                },
+                onFailure = {
+                    _uiState.update { it.copy(isLoadingClipPreview = false) }
+                },
+            )
         }
     }
 

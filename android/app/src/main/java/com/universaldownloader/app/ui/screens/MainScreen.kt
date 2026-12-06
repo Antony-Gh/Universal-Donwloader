@@ -2523,7 +2523,7 @@ private fun DownloadTab(
                         viewModel.getBestClipPreviewStreamUrl()
                     }
                     var isClipPlaying by remember { mutableStateOf(false) }
-                    var playheadSec by remember(safeStartSec) { mutableStateOf(safeStartSec) }
+                    var playheadSec by remember(state.urlInput, state.metadata?.title) { mutableStateOf(safeStartSec) }
                     var videoViewRef by remember { mutableStateOf<VideoView?>(null) }
 
                     DisposableEffect(Unit) {
@@ -2552,6 +2552,25 @@ private fun DownloadTab(
                         }
                     }
 
+                    val toggleClipPlayback: () -> Unit = {
+                        val vv = videoViewRef
+                        if (vv != null && !previewUrl.isNullOrBlank()) {
+                            if (isClipPlaying) {
+                                vv.pause()
+                                isClipPlaying = false
+                            } else {
+                                if (playheadSec < safeStartSec || playheadSec >= safeEndSec) {
+                                    vv.seekTo((safeStartSec * 1000L).toInt())
+                                    playheadSec = safeStartSec
+                                }
+                                vv.start()
+                                isClipPlaying = true
+                            }
+                        } else if (previewUrl.isNullOrBlank() && !state.isLoadingClipPreview) {
+                            viewModel.ensureClipPreviewReady()
+                        }
+                    }
+
                     Surface(
                         color = SurfaceCardAlt,
                         border = BorderStroke(1.5.dp, AccentIndigo),
@@ -2569,7 +2588,7 @@ private fun DownloadTab(
                             ) {
                                 InfoLabel(
                                     title = "CLIP PLAYER (${MainViewModel.formatClipClock(safeStartSec)} → ${MainViewModel.formatClipClock(safeEndSec)})",
-                                    explanation = "Preview the video stream and drag the Start and End slider thumbs to trim the exact clip segment before downloading.",
+                                    explanation = "Dedicated inline clip player right above the slider. Drag Start/End thumbs or scrub the timeline to update the preview frame live.",
                                 )
                                 TextButton(
                                     onClick = {
@@ -2583,19 +2602,22 @@ private fun DownloadTab(
                                 }
                             }
 
-                            if (!previewUrl.isNullOrBlank()) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(170.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(Color.Black),
-                                ) {
+                            // Dedicated Inline Player Viewport Directly Above the Slider (YouTube-style, no separate window)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(205.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0xFF090A0F))
+                                    .clickable { toggleClipPlayback() },
+                            ) {
+                                if (!previewUrl.isNullOrBlank()) {
                                     AndroidView(
                                         factory = { ctx ->
                                             VideoView(ctx).apply {
+                                                tag = previewUrl
                                                 setOnPreparedListener { mp ->
-                                                    mp.seekTo((safeStartSec * 1000L).toInt())
+                                                    mp.seekTo((playheadSec * 1000L).toInt())
                                                     if (isClipPlaying) start()
                                                 }
                                                 setOnCompletionListener {
@@ -2610,21 +2632,144 @@ private fun DownloadTab(
                                                 videoViewRef = this
                                             }
                                         },
+                                        update = { vv ->
+                                            if (vv.tag != previewUrl) {
+                                                vv.tag = previewUrl
+                                                vv.setVideoURI(Uri.parse(previewUrl))
+                                            }
+                                        },
                                         modifier = Modifier.fillMaxSize(),
                                     )
+                                } else {
+                                    val thumb = state.metadata?.thumbnailUrl
+                                    if (!thumb.isNullOrBlank()) {
+                                        SubcomposeAsyncImage(
+                                            model = thumb,
+                                            contentDescription = "Clip preview thumbnail",
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    }
+                                }
+
+                                // Live Top-Left Slider Time HUD Badge
+                                Surface(
+                                    color = Color(0xCC0F172A),
+                                    border = BorderStroke(1.dp, AccentIndigo),
+                                    shape = RoundedCornerShape(6.dp),
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .padding(8.dp),
+                                ) {
                                     Text(
                                         text = "${MainViewModel.formatClipClock(playheadSec)} / ${MainViewModel.formatClipClock(totalDurSec)}",
                                         color = Color.White,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier
-                                            .align(Alignment.BottomEnd)
-                                            .padding(6.dp)
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(Color(0xAA000000))
-                                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                     )
                                 }
+
+                                if (state.isLoadingClipPreview) {
+                                    Surface(
+                                        color = Color(0xCC18181B),
+                                        shape = RoundedCornerShape(6.dp),
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(8.dp),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(12.dp),
+                                                strokeWidth = 2.dp,
+                                                color = AccentSky,
+                                            )
+                                            Text("Loading stream...", color = AccentSky, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
+                                }
+
+                                if (!isClipPlaying && !previewUrl.isNullOrBlank()) {
+                                    Surface(
+                                        color = Color(0xCC4F46E5),
+                                        shape = CircleShape,
+                                        border = BorderStroke(1.5.dp, Color(0xFFC7D2FE)),
+                                        modifier = Modifier
+                                            .align(Alignment.Center)
+                                            .size(48.dp)
+                                            .clickable { toggleClipPlayback() },
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Default.PlayArrow,
+                                                contentDescription = "Play Clip",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(24.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            if ((state.metadata?.durationSeconds ?: 0L) > 0L) {
+                                if (!previewUrl.isNullOrBlank()) {
+                                    Slider(
+                                        value = playheadSec.toFloat().coerceIn(0f, totalDurF),
+                                        onValueChange = { posF ->
+                                            val target = posF.toLong()
+                                            playheadSec = target
+                                            videoViewRef?.seekTo((target * 1000L).toInt())
+                                        },
+                                        valueRange = 0f..totalDurF,
+                                        colors = SliderDefaults.colors(
+                                            thumbColor = Color(0xFFFACC15),
+                                            activeTrackColor = Color(0xFFFACC15),
+                                            inactiveTrackColor = BorderSubtle,
+                                        ),
+                                    )
+                                }
+
+                                RangeSlider(
+                                    value = safeStartSec.toFloat()..safeEndSec.toFloat(),
+                                    onValueChange = { range ->
+                                        val s = range.start.toLong()
+                                        val e = range.endInclusive.toLong().coerceAtLeast(s)
+                                        val movedSec = if (kotlin.math.abs(s - safeStartSec) >= kotlin.math.abs(e - safeEndSec)) s else e
+                                        playheadSec = movedSec
+                                        videoViewRef?.seekTo((movedSec * 1000L).toInt())
+                                        viewModel.updateClipRange(s, e)
+                                    },
+                                    valueRange = 0f..totalDurF,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = AccentSky,
+                                        activeTrackColor = AccentIndigo,
+                                        inactiveTrackColor = BorderSubtle,
+                                    ),
+                                )
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text("Start: ${MainViewModel.formatClipClock(safeStartSec)}", color = TextSecondary, fontSize = 11.sp)
+                                    Text(
+                                        text = "Clip: ${(safeEndSec - safeStartSec).coerceAtLeast(0L)}s",
+                                        color = AccentSky,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text("End: ${MainViewModel.formatClipClock(safeEndSec)}", color = TextSecondary, fontSize = 11.sp)
+                                }
+                            } else {
+                                Text(
+                                    text = "Fetch a video URL to unlock timeline range sliders, or type Start/End times below.",
+                                    color = TextMuted,
+                                    fontSize = 11.sp,
+                                )
                             }
 
                             Row(
@@ -2633,22 +2778,7 @@ private fun DownloadTab(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Button(
-                                    onClick = {
-                                        val vv = videoViewRef
-                                        if (vv != null && !previewUrl.isNullOrBlank()) {
-                                            if (isClipPlaying) {
-                                                vv.pause()
-                                                isClipPlaying = false
-                                            } else {
-                                                if (playheadSec < safeStartSec || playheadSec >= safeEndSec) {
-                                                    vv.seekTo((safeStartSec * 1000L).toInt())
-                                                    playheadSec = safeStartSec
-                                                }
-                                                vv.start()
-                                                isClipPlaying = true
-                                            }
-                                        }
-                                    },
+                                    onClick = toggleClipPlayback,
                                     enabled = !previewUrl.isNullOrBlank(),
                                     colors = ButtonDefaults.buttonColors(containerColor = AccentIndigo),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
@@ -2695,65 +2825,6 @@ private fun DownloadTab(
                                 ) {
                                     Icon(Icons.Default.Stop, contentDescription = "Stop", tint = TextSecondary, modifier = Modifier.size(16.dp))
                                 }
-                            }
-
-                            if ((state.metadata?.durationSeconds ?: 0L) > 0L) {
-                                Text(
-                                    text = "Clip Range Slider (${(safeEndSec - safeStartSec).coerceAtLeast(0L)}s selected)",
-                                    color = AccentSky,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                RangeSlider(
-                                    value = safeStartSec.toFloat()..safeEndSec.toFloat(),
-                                    onValueChange = { range ->
-                                        val s = range.start.toLong()
-                                        val e = range.endInclusive.toLong().coerceAtLeast(s)
-                                        viewModel.updateClipRange(s, e)
-                                    },
-                                    valueRange = 0f..totalDurF,
-                                    colors = SliderDefaults.colors(
-                                        thumbColor = AccentSky,
-                                        activeTrackColor = AccentIndigo,
-                                        inactiveTrackColor = BorderSubtle,
-                                    ),
-                                )
-
-                                if (!previewUrl.isNullOrBlank()) {
-                                    Text(
-                                        text = "Player Seek: ${MainViewModel.formatClipClock(playheadSec)} / ${MainViewModel.formatClipClock(totalDurSec)}",
-                                        color = TextSecondary,
-                                        fontSize = 10.sp,
-                                    )
-                                    Slider(
-                                        value = playheadSec.toFloat().coerceIn(0f, totalDurF),
-                                        onValueChange = { posF ->
-                                            val target = posF.toLong()
-                                            playheadSec = target
-                                            videoViewRef?.seekTo((target * 1000L).toInt())
-                                        },
-                                        valueRange = 0f..totalDurF,
-                                        colors = SliderDefaults.colors(
-                                            thumbColor = Color(0xFFFACC15),
-                                            activeTrackColor = Color(0xFFFACC15),
-                                            inactiveTrackColor = BorderSubtle,
-                                        ),
-                                    )
-                                }
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Text("Start: ${MainViewModel.formatClipClock(safeStartSec)}", color = TextSecondary, fontSize = 11.sp)
-                                    Text("End: ${MainViewModel.formatClipClock(safeEndSec)}", color = TextSecondary, fontSize = 11.sp)
-                                }
-                            } else {
-                                Text(
-                                    text = "Fetch a video URL to unlock timeline range sliders, or type Start/End times below.",
-                                    color = TextMuted,
-                                    fontSize = 11.sp,
-                                )
                             }
                         }
                     }

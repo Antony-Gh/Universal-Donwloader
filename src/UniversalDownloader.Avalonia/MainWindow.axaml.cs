@@ -40,10 +40,17 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _logBatchTimer;
     private readonly DispatcherTimer _clipboardTimer;
     private readonly UniversalDownloader.Core.Media.MiniMediaPlayer _miniPlayer = new();
+    private readonly UniversalDownloader.Core.Media.EmbeddedClipPlayer _embeddedClipPlayer = new();
     private readonly DispatcherTimer _miniPlayerTimer;
+    private CancellationTokenSource? _clipFrameCts;
+    private readonly object _clipFrameLock = new();
+    private string? _resolvedClipVideoUrl;
+    private string? _resolvedClipAudioUrl;
+    private bool _clipUrlLookupAttempted = false;
     private bool _isMiniPlayerSeeking = false;
     private bool _isSyncingClipUi = false;
     private bool _isClipPlayerSession = false;
+    private bool _isClipPaused = false;
     private bool _isRefreshingThemeCombo = false;
     private bool _isExiting = false;
     internal bool SuppressSaveOnCloseForTest { get; set; }
@@ -178,6 +185,11 @@ public partial class MainWindow : Window
             if (enabled)
             {
                 ConfigureClipTimelineForCurrentMetadata(populateBoxesIfEmpty: true);
+                if (ClipPreviewFrameImage.Source == null && ThumbnailImage.Source != null)
+                {
+                    ClipPreviewFrameImage.Source = ThumbnailImage.Source;
+                }
+                _ = ScheduleClipFramePreviewAsync(ClipRangeSliderControl.StartValue, immediate: true);
             }
             else
             {
@@ -198,6 +210,7 @@ public partial class MainWindow : Window
 
         ClipRangeSliderControl.RangeChanged += (_, _) => OnClipSliderRangeChanged();
         ClipRangeSliderControl.ScrubRequested += (_, targetSec) => OnClipPlayerScrubRequested(targetSec);
+        ClipRangeSliderControl.ActivePositionScrubbed += (_, targetSec) => OnClipActivePositionScrubbed(targetSec);
         StartTimeBox.TextChanged += (_, _) => SyncClipSliderFromTextBoxes();
         EndTimeBox.TextChanged += (_, _) => SyncClipSliderFromTextBoxes();
 
@@ -324,10 +337,12 @@ public partial class MainWindow : Window
             _metadataCts?.Cancel();
             _streamPreviewCts?.Cancel();
             _playlistQualityCts?.Cancel();
+            _clipFrameCts?.Cancel();
             _client.Cancel();
             _clipboardTimer.Stop();
             _logBatchTimer.Stop();
             _miniPlayerTimer.Stop();
+            _embeddedClipPlayer.Dispose();
             _miniPlayer.Dispose();
             if (!SuppressSaveOnCloseForTest) SaveUserSettings();
         };
@@ -2797,6 +2812,11 @@ public partial class MainWindow : Window
         };
 
         _currentFormats = null;
+        _resolvedClipVideoUrl = null;
+        _resolvedClipAudioUrl = null;
+        _clipUrlLookupAttempted = false;
+        StopClipPreviewPlayback();
+        ClearClipPreviewBitmap();
         ClearPlaylistCards();
         SingleVideoQualitiesPanel.IsVisible = false;
         SingleVideoQualitiesItems.ItemsSource = null;
@@ -3170,7 +3190,13 @@ public partial class MainWindow : Window
                         try
                         {
                             using var ms = new MemoryStream(bytes);
-                            ThumbnailImage.Source = new Bitmap(ms);
+                            var bmp = new Bitmap(ms);
+                            ThumbnailImage.Source = bmp;
+                            if (ClipPreviewFrameImage.Source == null || (!_isClipPlayerSession && !_embeddedClipPlayer.IsStreaming))
+                            {
+                                ClearClipPreviewBitmap();
+                                ClipPreviewFrameImage.Source = bmp;
+                            }
                             ThumbnailSpinner.IsVisible = false;
                             loaded = true;
                         }
@@ -3199,7 +3225,13 @@ public partial class MainWindow : Window
                         try
                         {
                             using var ms = new MemoryStream(fallbackBytes);
-                            ThumbnailImage.Source = new Bitmap(ms);
+                            var bmp = new Bitmap(ms);
+                            ThumbnailImage.Source = bmp;
+                            if (ClipPreviewFrameImage.Source == null || (!_isClipPlayerSession && !_embeddedClipPlayer.IsStreaming))
+                            {
+                                ClearClipPreviewBitmap();
+                                ClipPreviewFrameImage.Source = bmp;
+                            }
                             ThumbnailSpinner.IsVisible = false;
                             loaded = true;
                         }
@@ -3961,6 +3993,11 @@ public partial class MainWindow : Window
             }
             if (_isClipPlayerSession)
             {
+                if (_embeddedClipPlayer.IsStreaming)
+                {
+                    return;
+                }
+                ClipOverlayPlayButton.IsVisible = true;
                 ClipPlayIcon.IsVisible = true;
                 ClipPauseIcon.IsVisible = false;
                 ClipPlayPauseText.Text = "Preview Clip";
@@ -3987,13 +4024,15 @@ public partial class MainWindow : Window
                 if (dur > 0) StreamsMiniPlayerSeekBar.Value = pct;
                 StreamsMiniPlayerTimeText.Text = timeStr;
             }
-            if (_isClipPlayerSession && ClipPlayerCard.IsVisible)
+            if (_isClipPlayerSession && !_embeddedClipPlayer.IsStreaming && ClipPlayerCard.IsVisible)
             {
                 double totalClipTimeline = _currentMetadata?.Duration is double md && md > 0 ? md : dur;
                 ClipRangeSliderControl.PlaybackPosition = pos;
-                ClipPlayerTimeText.Text = totalClipTimeline > 0
+                string clipTimeText = totalClipTimeline > 0
                     ? $"{VideoSection.FormatClock(pos)} / {VideoSection.FormatClock(totalClipTimeline)}"
                     : $"{VideoSection.FormatClock(pos)} / --:--";
+                ClipPlayerTimeText.Text = clipTimeText;
+                ClipPlayerHudTimeBadge.Text = clipTimeText;
                 if (ClipRangeSliderControl.EndValue > ClipRangeSliderControl.StartValue &&
                     pos >= ClipRangeSliderControl.EndValue)
                 {
@@ -4111,6 +4150,7 @@ public partial class MainWindow : Window
                 : $"{StartTimeBox.Text?.Trim() ?? "00:00"} → {EndTimeBox.Text?.Trim() ?? "End"}";
             ClipSliderDurationBadge.Text = "Clip range";
             ClipPlayerTimeText.Text = "00:00 / --:--";
+            ClipPlayerHudTimeBadge.Text = "00:00 / --:--";
             return;
         }
 
@@ -4121,27 +4161,187 @@ public partial class MainWindow : Window
         ClipSliderMaxLabel.Text = VideoSection.FormatClock(totalDur);
 
         double playPos = ClipRangeSliderControl.PlaybackPosition ?? startSec;
-        ClipPlayerTimeText.Text = $"{VideoSection.FormatClock(playPos)} / {VideoSection.FormatClock(totalDur)}";
+        string clockText = $"{VideoSection.FormatClock(playPos)} / {VideoSection.FormatClock(totalDur)}";
+        ClipPlayerTimeText.Text = clockText;
+        ClipPlayerHudTimeBadge.Text = clockText;
+    }
+
+    private void SetClipPreviewBitmap(byte[] jpegBytes)
+    {
+        if (jpegBytes == null || jpegBytes.Length == 0) return;
+        try
+        {
+            using var ms = new MemoryStream(jpegBytes);
+            var nextBmp = new Bitmap(ms);
+            var previous = ClipPreviewFrameImage.Source as Bitmap;
+            ClipPreviewFrameImage.Source = nextBmp;
+            if (previous != null && !ReferenceEquals(previous, ThumbnailImage.Source))
+            {
+                previous.Dispose();
+            }
+        }
+        catch { }
+    }
+
+    private void ClearClipPreviewBitmap()
+    {
+        var previous = ClipPreviewFrameImage.Source as Bitmap;
+        ClipPreviewFrameImage.Source = null;
+        if (previous != null && !ReferenceEquals(previous, ThumbnailImage.Source))
+        {
+            previous.Dispose();
+        }
+    }
+
+    private async Task<(string? VideoUrl, string? AudioUrl)> EnsureClipPlayableUrlsAsync(CancellationToken ct = default)
+    {
+        if (!string.IsNullOrWhiteSpace(_resolvedClipVideoUrl) || !string.IsNullOrWhiteSpace(_resolvedClipAudioUrl))
+        {
+            return (_resolvedClipVideoUrl, _resolvedClipAudioUrl);
+        }
+
+        var url = UrlTextBox.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(url)) return (null, null);
+
+        var playableFormats = _currentFormats?
+            .Where(f => !f.IsImage && !string.IsNullOrWhiteSpace(f.DirectUrl))
+            .ToList();
+
+        if ((playableFormats == null || playableFormats.Count == 0) && !_clipUrlLookupAttempted)
+        {
+            _clipUrlLookupAttempted = true;
+            var cookiesFile = GetSelectedCookiesFile();
+            var cookiesBrowser = string.IsNullOrWhiteSpace(cookiesFile) ? GetSelectedCookiesBrowser() : null;
+            var inspection = await _client.InspectFormatsDetailedAsync(
+                url,
+                cancellationToken: ct,
+                cookiesFromBrowser: cookiesBrowser,
+                cookiesFile: cookiesFile);
+            if (inspection.Formats.Count > 0)
+            {
+                _currentFormats = inspection.Formats;
+                await Dispatcher.UIThread.InvokeAsync(UpdateEstimatedDownloadSize);
+                playableFormats = inspection.Formats
+                    .Where(f => !f.IsImage && !string.IsNullOrWhiteSpace(f.DirectUrl))
+                    .ToList();
+            }
+        }
+
+        var chosenVideo = playableFormats?
+            .Where(f => f.HasVideo && f.HasAudio)
+            .OrderByDescending(f => (f.Height ?? 0) <= 1080 ? 1 : 0)
+            .ThenByDescending(f => f.Height ?? 0)
+            .FirstOrDefault()
+            ?? playableFormats?
+                .Where(f => f.HasVideo)
+                .OrderByDescending(f => (f.Height ?? 0) <= 1080 ? 1 : 0)
+                .ThenByDescending(f => f.Height ?? 0)
+                .FirstOrDefault();
+
+        var chosenAudio = (chosenVideo != null && chosenVideo.HasAudio)
+            ? chosenVideo
+            : playableFormats?
+                .Where(f => f.HasAudio && !f.HasVideo)
+                .OrderByDescending(f => f.Tbr ?? 0)
+                .ThenByDescending(f => f.Filesize ?? f.FilesizeApprox ?? 0)
+                .FirstOrDefault()
+                ?? playableFormats?.FirstOrDefault(f => f.HasAudio);
+
+        _resolvedClipVideoUrl = chosenVideo?.DirectUrl;
+        _resolvedClipAudioUrl = chosenAudio?.DirectUrl;
+        return (_resolvedClipVideoUrl, _resolvedClipAudioUrl);
+    }
+
+    private void OnClipActivePositionScrubbed(double targetSec)
+    {
+        if (_isSyncingClipUi) return;
+        ClipRangeSliderControl.PlaybackPosition = targetSec;
+        RefreshClipReadoutLabels();
+
+        if (!_isClipPlayerSession || _isClipPaused)
+        {
+            _ = ScheduleClipFramePreviewAsync(targetSec);
+        }
+    }
+
+    private async Task ScheduleClipFramePreviewAsync(double targetSec, bool immediate = false)
+    {
+        CancellationTokenSource cts;
+        lock (_clipFrameLock)
+        {
+            _clipFrameCts?.Cancel();
+            _clipFrameCts?.Dispose();
+            _clipFrameCts = new CancellationTokenSource();
+            cts = _clipFrameCts;
+        }
+        var token = cts.Token;
+
+        try
+        {
+            if (!immediate)
+            {
+                await Task.Delay(110, token);
+            }
+            if (token.IsCancellationRequested || ClipPlayerCard.IsVisible != true) return;
+
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                ClipFrameBusyText.Text = "Loading frame...";
+                ClipFrameBusyBadge.IsVisible = true;
+            });
+
+            var (videoUrl, _) = await EnsureClipPlayableUrlsAsync(token);
+            if (token.IsCancellationRequested) return;
+
+            if (string.IsNullOrWhiteSpace(videoUrl))
+            {
+                return;
+            }
+
+            var frameBytes = await _embeddedClipPlayer.GrabFrameAsync(videoUrl, targetSec, token);
+            if (!token.IsCancellationRequested && frameBytes != null && frameBytes.Length > 0)
+            {
+                await Dispatcher.UIThread.InvokeAsync(() => SetClipPreviewBitmap(frameBytes));
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by newer slider scrub event
+        }
+        catch
+        {
+            // Keep existing preview thumbnail cleanly
+        }
+        finally
+        {
+            if (!token.IsCancellationRequested)
+            {
+                await Dispatcher.UIThread.InvokeAsync(() => { ClipFrameBusyBadge.IsVisible = false; });
+            }
+        }
+    }
+
+    private void ClipPreviewViewport_PointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        e.Handled = true;
+        ClipPlayPauseButton_Click(sender, e);
     }
 
     private async void ClipPlayPauseButton_Click(object? sender, RoutedEventArgs e)
     {
-        if (_isClipPlayerSession && _miniPlayer.IsLoaded)
+        if (_isClipPlayerSession && !_isClipPaused)
         {
-            if (_miniPlayer.IsPlaying)
-            {
-                _miniPlayer.Pause();
-                ClipPlayIcon.IsVisible = true;
-                ClipPauseIcon.IsVisible = false;
-                ClipPlayPauseText.Text = "Resume Clip";
-            }
-            else
-            {
-                _miniPlayer.Resume();
-                ClipPlayIcon.IsVisible = false;
-                ClipPauseIcon.IsVisible = true;
-                ClipPlayPauseText.Text = "Pause";
-            }
+            _isClipPaused = true;
+            _embeddedClipPlayer.Stop();
+            _miniPlayer.Stop();
+            _miniPlayer.Close();
+            _miniPlayerTimer.Stop();
+            ClipOverlayPlayButton.IsVisible = true;
+            ClipPlayIcon.IsVisible = true;
+            ClipPauseIcon.IsVisible = false;
+            ClipPlayPauseText.Text = "Resume Clip";
+            ClipPlayerStatusHint.Text = $"Paused at {VideoSection.FormatClock(ClipRangeSliderControl.PlaybackPosition ?? ClipRangeSliderControl.StartValue)}";
             return;
         }
 
@@ -4153,69 +4353,36 @@ public partial class MainWindow : Window
         }
 
         ClipPlayPauseButton.IsEnabled = false;
-        ClipPlayerStatusHint.Text = "Resolving direct stream for clip player...";
+        ClipFrameBusyText.Text = "Buffering clip...";
+        ClipFrameBusyBadge.IsVisible = true;
+        ClipPlayerStatusHint.Text = "Starting inline clip playback...";
         try
         {
-            var playableFormats = _currentFormats?.Where(f => !f.IsImage && !string.IsNullOrWhiteSpace(f.DirectUrl)).ToList();
-            if (playableFormats == null || playableFormats.Count == 0)
-            {
-                var cookiesFile = GetSelectedCookiesFile();
-                var cookiesBrowser = string.IsNullOrWhiteSpace(cookiesFile) ? GetSelectedCookiesBrowser() : null;
-                var inspection = await _client.InspectFormatsDetailedAsync(url, cookiesFromBrowser: cookiesBrowser, cookiesFile: cookiesFile);
-                if (inspection.Formats.Count > 0)
-                {
-                    _currentFormats = inspection.Formats;
-                    UpdateEstimatedDownloadSize();
-                    playableFormats = inspection.Formats.Where(f => !f.IsImage && !string.IsNullOrWhiteSpace(f.DirectUrl)).ToList();
-                }
-            }
-
-            var chosen = playableFormats?
-                .Where(f => f.HasVideo && f.HasAudio)
-                .OrderByDescending(f => (f.Height ?? 0) <= 1080 ? 1 : 0)
-                .ThenByDescending(f => f.Height ?? 0)
-                .FirstOrDefault()
-                ?? playableFormats?
-                    .Where(f => f.HasVideo)
-                    .OrderByDescending(f => (f.Height ?? 0) <= 1080 ? 1 : 0)
-                    .ThenByDescending(f => f.Height ?? 0)
-                    .FirstOrDefault()
-                ?? playableFormats?.FirstOrDefault();
-
-            var target = chosen?.DirectUrl;
-            if (string.IsNullOrWhiteSpace(target))
+            var (videoUrl, audioUrl) = await EnsureClipPlayableUrlsAsync();
+            if (string.IsNullOrWhiteSpace(videoUrl) && string.IsNullOrWhiteSpace(audioUrl))
             {
                 ClipPlayerStatusHint.Text = "Direct preview stream unavailable (drag slider handles to set clip timestamps).";
+                ClipFrameBusyBadge.IsVisible = false;
                 return;
             }
 
             double totalDur = _currentMetadata?.Duration is double md && md > 0 ? md : 0.0;
-            double startSec = ClipRangeSliderControl.StartValue;
-            double? endSec = totalDur > 0 && ClipRangeSliderControl.EndValue < totalDur - 0.5
-                ? ClipRangeSliderControl.EndValue
+            double startBound = ClipRangeSliderControl.StartValue;
+            double endBound = totalDur > 0 ? ClipRangeSliderControl.EndValue : ClipRangeSliderControl.EndValue;
+            double? endSec = totalDur > 0 && endBound < totalDur - 0.5
+                ? endBound
                 : (totalDur > 0 ? totalDur : null);
 
-            bool isVideo = chosen?.HasVideo ?? true;
-            if (_miniPlayer.Load(target, isVideoHint: isVideo, durationSeconds: totalDur) &&
-                _miniPlayer.Play(startSec, endSec))
-            {
-                _isClipPlayerSession = true;
-                ClipRangeSliderControl.PlaybackPosition = startSec;
-                ClipPlayIcon.IsVisible = false;
-                ClipPauseIcon.IsVisible = true;
-                ClipPlayPauseText.Text = "Pause";
-                ClipPlayerStatusHint.Text = $"Playing clip {VideoSection.FormatClock(startSec)} → {VideoSection.FormatClock(endSec ?? startSec)}";
-                _miniPlayerTimer.Start();
-            }
-            else
-            {
-                _miniPlayer.Close();
-                _isClipPlayerSession = false;
-                ClipPlayerStatusHint.Text = "Preview requires ffplay; opening external player or set handles manually.";
-            }
+            double currentPos = ClipRangeSliderControl.PlaybackPosition ?? startBound;
+            double playFrom = (_isClipPaused || (currentPos > startBound + 0.25 && (!endSec.HasValue || currentPos < endSec.Value - 0.5)))
+                ? Math.Clamp(currentPos, startBound, endSec ?? currentPos)
+                : startBound;
+
+            StartInlineClipStream(videoUrl, audioUrl, playFrom, endSec, totalDur);
         }
         catch (Exception ex)
         {
+            ClipFrameBusyBadge.IsVisible = false;
             ClipPlayerStatusHint.Text = $"Clip preview unavailable: {ex.Message}";
         }
         finally
@@ -4224,24 +4391,112 @@ public partial class MainWindow : Window
         }
     }
 
+    private void StartInlineClipStream(string? videoUrl, string? audioUrl, double playFrom, double? endSec, double totalDur)
+    {
+        lock (_clipFrameLock)
+        {
+            _clipFrameCts?.Cancel();
+        }
+        _embeddedClipPlayer.Stop();
+        _miniPlayer.Stop();
+        _miniPlayer.Close();
+
+        bool videoStarted = false;
+        if (!string.IsNullOrWhiteSpace(videoUrl))
+        {
+            videoStarted = _embeddedClipPlayer.StartFrameStream(
+                videoUrl,
+                playFrom,
+                endSec,
+                onFrame: bytes => Dispatcher.UIThread.Post(() =>
+                {
+                    if (!_isClipPlayerSession || _isClipPaused) return;
+                    ClipFrameBusyBadge.IsVisible = false;
+                    SetClipPreviewBitmap(bytes);
+                }),
+                onPositionChanged: pos => Dispatcher.UIThread.Post(() =>
+                {
+                    if (!_isClipPlayerSession || _isClipPaused) return;
+                    double totalTimeline = totalDur > 0 ? totalDur : ClipRangeSliderControl.Maximum;
+                    ClipRangeSliderControl.PlaybackPosition = pos;
+                    string clock = totalTimeline > 0
+                        ? $"{VideoSection.FormatClock(pos)} / {VideoSection.FormatClock(totalTimeline)}"
+                        : $"{VideoSection.FormatClock(pos)} / --:--";
+                    ClipPlayerTimeText.Text = clock;
+                    ClipPlayerHudTimeBadge.Text = clock;
+                }),
+                onCompleted: () => Dispatcher.UIThread.Post(() =>
+                {
+                    if (_isClipPlayerSession && !_isClipPaused)
+                    {
+                        StopClipPreviewPlayback();
+                    }
+                }));
+        }
+
+        // Windowless companion audio ONLY (never pass isVideoHint: true so no popup window opens)
+        bool audioStarted = false;
+        if (!string.IsNullOrWhiteSpace(audioUrl))
+        {
+            audioStarted = _miniPlayer.Load(audioUrl, isVideoHint: false, durationSeconds: totalDur)
+                && _miniPlayer.Play(playFrom, endSec);
+        }
+
+        if (videoStarted || audioStarted)
+        {
+            _isClipPlayerSession = true;
+            _isClipPaused = false;
+            ClipRangeSliderControl.PlaybackPosition = playFrom;
+            ClipOverlayPlayButton.IsVisible = false;
+            ClipPlayIcon.IsVisible = false;
+            ClipPauseIcon.IsVisible = true;
+            ClipPlayPauseText.Text = "Pause";
+            ClipPlayerStatusHint.Text = $"Playing inline {VideoSection.FormatClock(playFrom)} → {VideoSection.FormatClock(endSec ?? playFrom)}";
+            if (!videoStarted)
+            {
+                ClipFrameBusyBadge.IsVisible = false;
+                _miniPlayerTimer.Start();
+            }
+            RefreshClipReadoutLabels();
+        }
+        else
+        {
+            _miniPlayer.Close();
+            _isClipPlayerSession = false;
+            _isClipPaused = false;
+            ClipFrameBusyBadge.IsVisible = false;
+            ClipPlayerStatusHint.Text = "Inline video preview requires ffmpeg; drag slider handles to set clip bounds.";
+        }
+    }
+
     private void ClipStopButton_Click(object? sender, RoutedEventArgs e)
     {
         StopClipPreviewPlayback();
+        _ = ScheduleClipFramePreviewAsync(ClipRangeSliderControl.StartValue, immediate: true);
     }
 
     private void StopClipPreviewPlayback()
     {
+        lock (_clipFrameLock)
+        {
+            _clipFrameCts?.Cancel();
+        }
+        _embeddedClipPlayer.Stop();
         if (_isClipPlayerSession)
         {
             _miniPlayer.Stop();
             _miniPlayer.Close();
-            _isClipPlayerSession = false;
         }
+        _miniPlayerTimer.Stop();
+        _isClipPlayerSession = false;
+        _isClipPaused = false;
+        ClipFrameBusyBadge.IsVisible = false;
+        ClipOverlayPlayButton.IsVisible = true;
         ClipPlayIcon.IsVisible = true;
         ClipPauseIcon.IsVisible = false;
         ClipPlayPauseText.Text = "Preview Clip";
         ClipRangeSliderControl.PlaybackPosition = ClipRangeSliderControl.StartValue;
-        ClipPlayerStatusHint.Text = "Drag handles to select clip Start & End";
+        ClipPlayerStatusHint.Text = "Drag handles or click slider to scrub frame";
         RefreshClipReadoutLabels();
     }
 
@@ -4250,9 +4505,17 @@ public partial class MainWindow : Window
         double clamped = Math.Clamp(targetSec, ClipRangeSliderControl.StartValue, ClipRangeSliderControl.EndValue);
         ClipRangeSliderControl.PlaybackPosition = clamped;
         RefreshClipReadoutLabels();
-        if (_isClipPlayerSession && _miniPlayer.IsLoaded)
+        if (_isClipPlayerSession && !_isClipPaused)
         {
-            _miniPlayer.Seek(clamped);
+            double totalDur = _currentMetadata?.Duration is double md && md > 0 ? md : 0.0;
+            double? endSec = totalDur > 0 && ClipRangeSliderControl.EndValue < totalDur - 0.5
+                ? ClipRangeSliderControl.EndValue
+                : (totalDur > 0 ? totalDur : null);
+            StartInlineClipStream(_resolvedClipVideoUrl, _resolvedClipAudioUrl, clamped, endSec, totalDur);
+        }
+        else
+        {
+            _ = ScheduleClipFramePreviewAsync(clamped);
         }
     }
 

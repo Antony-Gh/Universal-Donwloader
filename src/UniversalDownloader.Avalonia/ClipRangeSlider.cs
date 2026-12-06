@@ -100,6 +100,7 @@ public sealed class ClipRangeSlider : Control
 
     public event EventHandler? RangeChanged;
     public event EventHandler<double>? ScrubRequested;
+    public event EventHandler<double>? ActivePositionScrubbed;
 
     public ClipRangeSlider()
     {
@@ -230,12 +231,13 @@ public sealed class ClipRangeSlider : Control
         {
             _activeDrag = DragTarget.End;
         }
-        else if (pos.X > startX && pos.X < endX && PlaybackPosition.HasValue)
+        else if (pos.X > startX + hitTolerance * 0.5 && pos.X < endX - hitTolerance * 0.5)
         {
             _activeDrag = DragTarget.Playhead;
             double seekVal = XToValue(pos.X);
             PlaybackPosition = seekVal;
             ScrubRequested?.Invoke(this, seekVal);
+            ActivePositionScrubbed?.Invoke(this, seekVal);
         }
         else
         {
@@ -281,7 +283,9 @@ public sealed class ClipRangeSlider : Control
                 if (Math.Abs(StartValue - clamped) > 0.01)
                 {
                     StartValue = clamped;
+                    PlaybackPosition = clamped;
                     RangeChanged?.Invoke(this, EventArgs.Empty);
+                    ActivePositionScrubbed?.Invoke(this, clamped);
                 }
                 break;
             }
@@ -291,7 +295,9 @@ public sealed class ClipRangeSlider : Control
                 if (Math.Abs(EndValue - clamped) > 0.01)
                 {
                     EndValue = clamped;
+                    PlaybackPosition = clamped;
                     RangeChanged?.Invoke(this, EventArgs.Empty);
+                    ActivePositionScrubbed?.Invoke(this, clamped);
                 }
                 break;
             }
@@ -300,6 +306,7 @@ public sealed class ClipRangeSlider : Control
                 double clamped = Math.Clamp(raw, Minimum, Maximum);
                 PlaybackPosition = clamped;
                 ScrubRequested?.Invoke(this, clamped);
+                ActivePositionScrubbed?.Invoke(this, clamped);
                 break;
             }
         }
