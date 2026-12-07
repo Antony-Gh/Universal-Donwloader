@@ -9,6 +9,7 @@
 .vs/
 **/build_temp/**
 **/dist_single*/**
+scripts/spinner.html
 
 
 # IDEs
