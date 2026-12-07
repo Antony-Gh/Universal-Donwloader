@@ -49,7 +49,9 @@ public partial class MainWindow : Window
     private readonly object _clipBgraLock = new();
     private readonly byte[] _clipLatestBgraBuffer = new byte[UniversalDownloader.Core.Media.EmbeddedClipPlayer.RawFrameBytes];
     private int _clipFramePostPending = 0;
-    private WriteableBitmap? _clipWriteableBitmap;
+    private WriteableBitmap? _clipWriteableBitmapA;
+    private WriteableBitmap? _clipWriteableBitmapB;
+    private bool _useSecondaryWriteableBitmap = false;
     private string? _resolvedClipSourceUrl;
     private string? _resolvedClipVideoUrl;
     private string? _resolvedClipAudioUrl;
@@ -4306,7 +4308,14 @@ public partial class MainWindow : Window
 
         try
         {
-            _clipWriteableBitmap ??= new WriteableBitmap(
+            _clipWriteableBitmapA ??= new WriteableBitmap(
+                new PixelSize(
+                    UniversalDownloader.Core.Media.EmbeddedClipPlayer.FrameWidth,
+                    UniversalDownloader.Core.Media.EmbeddedClipPlayer.FrameHeight),
+                new Vector(96, 96),
+                PixelFormat.Bgra8888,
+                AlphaFormat.Premul);
+            _clipWriteableBitmapB ??= new WriteableBitmap(
                 new PixelSize(
                     UniversalDownloader.Core.Media.EmbeddedClipPlayer.FrameWidth,
                     UniversalDownloader.Core.Media.EmbeddedClipPlayer.FrameHeight),
@@ -4314,7 +4323,10 @@ public partial class MainWindow : Window
                 PixelFormat.Bgra8888,
                 AlphaFormat.Premul);
 
-            using (var fb = _clipWriteableBitmap.Lock())
+            var targetBitmap = _useSecondaryWriteableBitmap ? _clipWriteableBitmapB : _clipWriteableBitmapA;
+            _useSecondaryWriteableBitmap = !_useSecondaryWriteableBitmap;
+
+            using (var fb = targetBitmap.Lock())
             {
                 lock (_clipBgraLock)
                 {
@@ -4324,25 +4336,23 @@ public partial class MainWindow : Window
 
             if (_fullscreenSourceMode is "mini" or "streams")
             {
-                FullscreenVideoImage.Source = _clipWriteableBitmap;
-                FullscreenVideoImage.InvalidateVisual();
+                FullscreenVideoImage.Source = targetBitmap;
                 return;
             }
 
-            if (!ReferenceEquals(ClipPreviewFrameImage.Source, _clipWriteableBitmap))
+            var previous = ClipPreviewFrameImage.Source as Bitmap;
+            ClipPreviewFrameImage.Source = targetBitmap;
+            if (previous != null &&
+                !ReferenceEquals(previous, ThumbnailImage.Source) &&
+                !ReferenceEquals(previous, _clipWriteableBitmapA) &&
+                !ReferenceEquals(previous, _clipWriteableBitmapB))
             {
-                var previous = ClipPreviewFrameImage.Source as Bitmap;
-                ClipPreviewFrameImage.Source = _clipWriteableBitmap;
-                if (previous != null && !ReferenceEquals(previous, ThumbnailImage.Source))
-                {
-                    previous.Dispose();
-                }
+                previous.Dispose();
             }
-            ClipPreviewFrameImage.InvalidateVisual();
+
             if (ClipFullscreenOverlay.IsVisible && _fullscreenSourceMode == "clip")
             {
-                FullscreenVideoImage.Source = _clipWriteableBitmap;
-                FullscreenVideoImage.InvalidateVisual();
+                FullscreenVideoImage.Source = targetBitmap;
             }
         }
         catch { }
@@ -4353,12 +4363,22 @@ public partial class MainWindow : Window
         Interlocked.Exchange(ref _clipFramePostPending, 0);
         var previous = ClipPreviewFrameImage.Source as Bitmap;
         ClipPreviewFrameImage.Source = null;
-        if (previous != null && !ReferenceEquals(previous, ThumbnailImage.Source))
+        if (ReferenceEquals(FullscreenVideoImage.Source, _clipWriteableBitmapA) ||
+            ReferenceEquals(FullscreenVideoImage.Source, _clipWriteableBitmapB))
+        {
+            FullscreenVideoImage.Source = null;
+        }
+        if (previous != null &&
+            !ReferenceEquals(previous, ThumbnailImage.Source) &&
+            !ReferenceEquals(previous, _clipWriteableBitmapA) &&
+            !ReferenceEquals(previous, _clipWriteableBitmapB))
         {
             previous.Dispose();
         }
-        _clipWriteableBitmap?.Dispose();
-        _clipWriteableBitmap = null;
+        _clipWriteableBitmapA?.Dispose();
+        _clipWriteableBitmapA = null;
+        _clipWriteableBitmapB?.Dispose();
+        _clipWriteableBitmapB = null;
     }
 
     private async Task<(string? VideoUrl, string? AudioUrl)> EnsureClipPlayableUrlsAsync(CancellationToken ct = default)
@@ -4602,6 +4622,7 @@ public partial class MainWindow : Window
         _embeddedClipPlayer.Stop();
         _miniPlayer.Stop();
         _miniPlayer.Close();
+        Interlocked.Exchange(ref _clipFramePostPending, 0);
 
         _embeddedClipPlayer.SetVolume((int)ClipVolumeSlider.Value);
         _isClipPlayerSession = true;
@@ -4627,11 +4648,18 @@ public partial class MainWindow : Window
                     {
                         Dispatcher.UIThread.Post(() =>
                         {
-                            if (_isClipPlayerSession && !_isClipPaused)
+                            try
                             {
-                                SetClipFrameLoading(false);
+                                if (_isClipPlayerSession && !_isClipPaused)
+                                {
+                                    SetClipFrameLoading(false);
+                                }
+                                RenderPendingClipBgraFrame();
                             }
-                            RenderPendingClipBgraFrame();
+                            finally
+                            {
+                                Interlocked.Exchange(ref _clipFramePostPending, 0);
+                            }
                         }, DispatcherPriority.Render);
                     }
                 },
@@ -5107,6 +5135,7 @@ public partial class MainWindow : Window
         if (string.IsNullOrWhiteSpace(_fullscreenMediaPath)) return;
         _embeddedClipPlayer.Stop();
         _embeddedClipPlayer.SetVolume((int)FullscreenVolumeSlider.Value);
+        Interlocked.Exchange(ref _clipFramePostPending, 0);
         _fullscreenStandalonePaused = false;
         FullscreenBusyText.Text = "Loading media...";
         FullscreenBusyBadge.IsVisible = true;
@@ -5134,9 +5163,16 @@ public partial class MainWindow : Window
                 {
                     Dispatcher.UIThread.Post(() =>
                     {
-                        FullscreenBusyBadge.IsVisible = false;
-                        FullscreenCenterSpinnerBadge.IsVisible = false;
-                        RenderPendingClipBgraFrame();
+                        try
+                        {
+                            FullscreenBusyBadge.IsVisible = false;
+                            FullscreenCenterSpinnerBadge.IsVisible = false;
+                            RenderPendingClipBgraFrame();
+                        }
+                        finally
+                        {
+                            Interlocked.Exchange(ref _clipFramePostPending, 0);
+                        }
                     }, DispatcherPriority.Render);
                 }
             },

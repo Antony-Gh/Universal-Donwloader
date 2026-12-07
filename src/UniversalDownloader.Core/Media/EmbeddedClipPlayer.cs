@@ -472,59 +472,120 @@ public sealed class EmbeddedClipPlayer : IDisposable
 
         _ = Task.Run(async () =>
         {
-            var frameBuf = new byte[RawFrameBytes];
+            const int MaxBufferedFrames = 8;
+            var freeSlots = new SemaphoreSlim(MaxBufferedFrames, MaxBufferedFrames);
+            var bufferPool = new System.Collections.Concurrent.ConcurrentStack<byte[]>();
+            for (int i = 0; i < MaxBufferedFrames; i++)
+            {
+                bufferPool.Push(new byte[RawFrameBytes]);
+            }
+            var frameQueue = new System.Collections.Concurrent.ConcurrentQueue<(long Index, byte[] Buffer)>();
+            bool readerDone = false;
+            var frameArrived = new AutoResetEvent(false);
+
             var stream = proc.StandardOutput.BaseStream;
             var fallbackStopwatch = new Stopwatch();
-            long frameIndex = 0;
+
+            var readerTask = Task.Run(() =>
+            {
+                long idx = 0;
+                try
+                {
+                    while (!cts.Token.IsCancellationRequested)
+                    {
+                        freeSlots.Wait(cts.Token);
+                        if (!bufferPool.TryPop(out var buf))
+                        {
+                            buf = new byte[RawFrameBytes];
+                        }
+                        int read = ReadExact(stream, buf, 0, RawFrameBytes, cts.Token);
+                        if (read < RawFrameBytes)
+                        {
+                            bufferPool.Push(buf);
+                            freeSlots.Release();
+                            break;
+                        }
+
+                        frameQueue.Enqueue((idx, buf));
+                        if (idx == 0)
+                        {
+                            firstVideoDecoded.Set();
+                        }
+                        idx++;
+                        frameArrived.Set();
+                    }
+                }
+                catch { }
+                finally
+                {
+                    Volatile.Write(ref readerDone, true);
+                    firstVideoDecoded.Set();
+                    frameArrived.Set();
+                }
+            }, cts.Token);
+
+            bool startedClock = false;
 
             try
             {
                 while (!cts.Token.IsCancellationRequested)
                 {
-                    int read = ReadExact(stream, frameBuf, 0, RawFrameBytes, cts.Token);
-                    if (read < RawFrameBytes) break;
-
-                    if (frameIndex == 0)
+                    if (!frameQueue.TryDequeue(out var item))
                     {
-                        firstVideoDecoded.Set();
+                        if (Volatile.Read(ref readerDone)) break;
+                        frameArrived.WaitOne(25);
+                        continue;
+                    }
+
+                    if (!startedClock)
+                    {
                         // Align start of video frame #0 with first audio sample reaching speaker
                         audioReadyOrSkipped.Wait(TimeSpan.FromMilliseconds(2000), cts.Token);
                         fallbackStopwatch.Restart();
-                        onRawBgraFrame(frameBuf, FrameWidth, FrameHeight);
+                        startedClock = true;
+                        onRawBgraFrame(item.Buffer, FrameWidth, FrameHeight);
+                        bufferPool.Push(item.Buffer);
+                        freeSlots.Release();
                         double clock0 = (audioPlayer != null && !noAudioTrack && audioPlayer.HasHardwareStarted)
                             ? audioPlayer.GetPlayedSeconds()
                             : 0.0;
                         onPositionChanged?.Invoke(safeStart + clock0);
-                        frameIndex++;
                         continue;
                     }
 
-                    double pts = frameIndex / (double)TargetFps;
                     double masterClock = (audioPlayer != null && !noAudioTrack && audioPlayer.HasHardwareStarted)
                         ? audioPlayer.GetPlayedSeconds()
                         : fallbackStopwatch.Elapsed.TotalSeconds;
 
+                    // If video fell >65ms behind audio AND newer decoded frames are already waiting,
+                    // drain stale frames immediately to catch right back up without ever freezing.
+                    while (!frameQueue.IsEmpty &&
+                           ((item.Index / (double)TargetFps) - masterClock) < -0.065 &&
+                           frameQueue.TryDequeue(out var newer))
+                    {
+                        bufferPool.Push(item.Buffer);
+                        freeSlots.Release();
+                        item = newer;
+                    }
+
+                    double pts = item.Index / (double)TargetFps;
                     double lead = pts - masterClock;
                     if (lead > 0.010)
                     {
-                        int waitMs = Math.Clamp((int)Math.Round(lead * 1000.0), 1, 250);
+                        int waitMs = Math.Clamp((int)Math.Round(lead * 1000.0), 1, 150);
                         await Task.Delay(waitMs, cts.Token).ConfigureAwait(false);
                         masterClock = (audioPlayer != null && !noAudioTrack && audioPlayer.HasHardwareStarted)
                             ? audioPlayer.GetPlayedSeconds()
                             : fallbackStopwatch.Elapsed.TotalSeconds;
                     }
-                    else if (lead < -0.065)
-                    {
-                        // Video fell behind audio due to network/UI jitter: skip rendering this late frame to re-sync immediately
-                        frameIndex++;
-                        continue;
-                    }
 
-                    onRawBgraFrame(frameBuf, FrameWidth, FrameHeight);
+                    onRawBgraFrame(item.Buffer, FrameWidth, FrameHeight);
+                    bufferPool.Push(item.Buffer);
+                    freeSlots.Release();
                     onPositionChanged?.Invoke(safeStart + masterClock);
-                    frameIndex++;
                 }
 
+                await readerTask.ConfigureAwait(false);
                 if (audioTask != null)
                 {
                     await audioTask.WaitAsync(TimeSpan.FromSeconds(2), cts.Token).ConfigureAwait(false);
@@ -545,6 +606,9 @@ public sealed class EmbeddedClipPlayer : IDisposable
                     if (!proc.HasExited) proc.Kill(entireProcessTree: true);
                 }
                 catch { }
+                try { await readerTask.ConfigureAwait(false); } catch { }
+                try { frameArrived.Dispose(); } catch { }
+                try { freeSlots.Dispose(); } catch { }
                 proc.Dispose();
 
                 lock (_procLock)

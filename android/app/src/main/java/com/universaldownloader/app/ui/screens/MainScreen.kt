@@ -2579,6 +2579,7 @@ private fun DownloadTab(
                         while (isClipPlaying && !isClipFullscreen) {
                             val vv = videoViewRef
                             if (vv != null && vv.isPlaying) {
+                                if (isClipFrameBusy) isClipFrameBusy = false
                                 val curSec = (vv.currentPosition / 1000L).coerceIn(0L, totalDurSec)
                                 playheadSec = curSec
                                 if (curSec >= safeEndSec && safeEndSec > safeStartSec) {
