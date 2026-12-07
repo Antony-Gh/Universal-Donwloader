@@ -17,7 +17,13 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -2530,9 +2536,14 @@ private fun DownloadTab(
                     val safeStartSec = parsedStart.coerceIn(0L, totalDurSec)
                     val safeEndSec = parsedEnd.coerceIn(safeStartSec, totalDurSec)
 
-                    val previewUrl = remember(state.metadata, state.streams) {
+                    val previewUrl = remember(state.metadata, state.streams, state.selectedClipPreviewQuality) {
                         viewModel.getBestClipPreviewStreamUrl()
                     }
+                    val qualityOptions = remember(state.metadata, state.streams) {
+                        viewModel.getAvailableClipPreviewQualities()
+                    }
+                    var qualityMenuOpen by remember { mutableStateOf(false) }
+                    var fsQualityMenuOpen by remember { mutableStateOf(false) }
                     var isClipPlaying by remember { mutableStateOf(false) }
                     var isClipFrameBusy by remember { mutableStateOf(false) }
                     var isClipMuted by remember { mutableStateOf(false) }
@@ -2621,7 +2632,60 @@ private fun DownloadTab(
                         color = SurfaceCardAlt,
                         border = BorderStroke(1.5.dp, AccentIndigo),
                         shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusable()
+                            .onPreviewKeyEvent { ev ->
+                                if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                when (ev.key) {
+                                    Key.DirectionLeft -> {
+                                        val target = (playheadSec - 5L).coerceIn(safeStartSec, safeEndSec)
+                                        playheadSec = target
+                                        seekPreviewTo(target)
+                                        true
+                                    }
+                                    Key.DirectionRight -> {
+                                        val target = (playheadSec + 5L).coerceIn(safeStartSec, safeEndSec)
+                                        playheadSec = target
+                                        seekPreviewTo(target)
+                                        true
+                                    }
+                                    Key.J -> {
+                                        val target = (playheadSec - 10L).coerceIn(safeStartSec, safeEndSec)
+                                        playheadSec = target
+                                        seekPreviewTo(target)
+                                        true
+                                    }
+                                    Key.L -> {
+                                        val target = (playheadSec + 10L).coerceIn(safeStartSec, safeEndSec)
+                                        playheadSec = target
+                                        seekPreviewTo(target)
+                                        true
+                                    }
+                                    Key.Spacebar, Key.K -> {
+                                        toggleClipPlayback()
+                                        true
+                                    }
+                                    Key.M -> {
+                                        applyClipMute(!isClipMuted)
+                                        true
+                                    }
+                                    Key.R -> {
+                                        isClipLoop = !isClipLoop
+                                        true
+                                    }
+                                    Key.F -> {
+                                        if (!previewUrl.isNullOrBlank()) {
+                                            videoViewRef?.pause()
+                                            isClipFullscreen = true
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    }
+                                    else -> false
+                                }
+                            },
                     ) {
                         Column(
                             modifier = Modifier.padding(12.dp),
@@ -2634,17 +2698,57 @@ private fun DownloadTab(
                             ) {
                                 InfoLabel(
                                     title = "CLIP PLAYER (${MainViewModel.formatClipClock(safeStartSec)} → ${MainViewModel.formatClipClock(safeEndSec)})",
-                                    explanation = "Dedicated inline clip player right above the slider. Drag Start/End thumbs or scrub the timeline to update the preview frame live.",
+                                    explanation = "Dedicated inline clip player right above the slider. Drag Start/End thumbs or scrub the timeline, or use hardware keyboard shortcuts (←/→ ±5s, J/L ±10s, Space/K Play, M Mute, F Fullscreen, R Loop).",
                                 )
-                                TextButton(
-                                    onClick = {
-                                        isClipPlaying = false
-                                        try { videoViewRef?.stopPlayback() } catch (_: Exception) {}
-                                        viewModel.resetClipRange()
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
-                                    Text("Whole Video", color = AccentSky, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                    Box {
+                                        OutlinedButton(
+                                            onClick = { qualityMenuOpen = true },
+                                            border = BorderStroke(1.dp, BorderSubtle),
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                            modifier = Modifier.height(28.dp),
+                                        ) {
+                                            Text(
+                                                text = state.selectedClipPreviewQuality,
+                                                color = AccentSky,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                            Icon(
+                                                imageVector = Icons.Default.KeyboardArrowDown,
+                                                contentDescription = "Preview Quality",
+                                                tint = AccentSky,
+                                                modifier = Modifier.size(14.dp),
+                                            )
+                                        }
+                                        DropdownMenu(
+                                            expanded = qualityMenuOpen,
+                                            onDismissRequest = { qualityMenuOpen = false },
+                                        ) {
+                                            qualityOptions.forEach { q ->
+                                                DropdownMenuItem(
+                                                    text = { Text(q, fontSize = 12.sp) },
+                                                    onClick = {
+                                                        qualityMenuOpen = false
+                                                        viewModel.setClipPreviewQuality(q)
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            isClipPlaying = false
+                                            try { videoViewRef?.stopPlayback() } catch (_: Exception) {}
+                                            viewModel.resetClipRange()
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    ) {
+                                        Text("Whole Video", color = AccentSky, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                    }
                                 }
                             }
 
@@ -3067,13 +3171,80 @@ private fun DownloadTab(
                             }
 
                             Surface(
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .focusable()
+                                    .onPreviewKeyEvent { ev ->
+                                        if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                        when (ev.key) {
+                                            Key.Escape, Key.F -> {
+                                                fsPlaying = false
+                                                isClipPlaying = false
+                                                try { fsVideoView?.stopPlayback() } catch (_: Exception) {}
+                                                isClipFullscreen = false
+                                                seekPreviewTo(playheadSec)
+                                                true
+                                            }
+                                            Key.Spacebar, Key.K -> {
+                                                val vv = fsVideoView
+                                                if (vv != null) {
+                                                    if (fsPlaying) {
+                                                        vv.pause()
+                                                        fsPlaying = false
+                                                        isClipPlaying = false
+                                                    } else {
+                                                        vv.start()
+                                                        fsPlaying = true
+                                                        isClipPlaying = true
+                                                    }
+                                                }
+                                                true
+                                            }
+                                            Key.DirectionLeft -> {
+                                                val target = (playheadSec - 5L).coerceIn(safeStartSec, safeEndSec)
+                                                playheadSec = target
+                                                fsSeekTo(target)
+                                                true
+                                            }
+                                            Key.DirectionRight -> {
+                                                val target = (playheadSec + 5L).coerceIn(safeStartSec, safeEndSec)
+                                                playheadSec = target
+                                                fsSeekTo(target)
+                                                true
+                                            }
+                                            Key.J -> {
+                                                val target = (playheadSec - 10L).coerceIn(safeStartSec, safeEndSec)
+                                                playheadSec = target
+                                                fsSeekTo(target)
+                                                true
+                                            }
+                                            Key.L -> {
+                                                val target = (playheadSec + 10L).coerceIn(safeStartSec, safeEndSec)
+                                                playheadSec = target
+                                                fsSeekTo(target)
+                                                true
+                                            }
+                                            Key.M -> {
+                                                val nextMuted = !isClipMuted
+                                                applyClipMute(nextMuted)
+                                                val v = if (nextMuted) 0f else 1f
+                                                try { fsMediaPlayer?.setVolume(v, v) } catch (_: Exception) {}
+                                                true
+                                            }
+                                            Key.R -> {
+                                                isClipLoop = !isClipLoop
+                                                true
+                                            }
+                                            else -> false
+                                        }
+                                    },
                                 color = Color.Black,
                             ) {
                                 Box(modifier = Modifier.fillMaxSize()) {
                                     AndroidView(
                                         factory = { ctx ->
                                             VideoView(ctx).apply {
+                                                tag = previewUrl
                                                 setOnPreparedListener { mp ->
                                                     fsMediaPlayer = mp
                                                     val vol = if (isClipMuted) 0f else 1f
@@ -3087,6 +3258,12 @@ private fun DownloadTab(
                                                 }
                                                 setVideoURI(Uri.parse(previewUrl))
                                                 fsVideoView = this
+                                            }
+                                        },
+                                        update = { vv ->
+                                            if (vv.tag != previewUrl) {
+                                                vv.tag = previewUrl
+                                                vv.setVideoURI(Uri.parse(previewUrl))
                                             }
                                         },
                                         modifier = Modifier
@@ -3123,14 +3300,54 @@ private fun DownloadTab(
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 13.sp,
                                         )
-                                        IconButton(onClick = {
-                                            fsPlaying = false
-                                            isClipPlaying = false
-                                            try { fsVideoView?.stopPlayback() } catch (_: Exception) {}
-                                            isClipFullscreen = false
-                                            seekPreviewTo(playheadSec)
-                                        }) {
-                                            Icon(Icons.Default.FullscreenExit, contentDescription = "Exit Fullscreen", tint = Color.White)
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Box {
+                                                OutlinedButton(
+                                                    onClick = { fsQualityMenuOpen = true },
+                                                    border = BorderStroke(1.dp, AccentSky),
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                                    modifier = Modifier.height(30.dp),
+                                                ) {
+                                                    Text(
+                                                        text = state.selectedClipPreviewQuality,
+                                                        color = Color.White,
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                    )
+                                                    Icon(
+                                                        imageVector = Icons.Default.KeyboardArrowDown,
+                                                        contentDescription = "Quality",
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(14.dp),
+                                                    )
+                                                }
+                                                DropdownMenu(
+                                                    expanded = fsQualityMenuOpen,
+                                                    onDismissRequest = { fsQualityMenuOpen = false },
+                                                ) {
+                                                    qualityOptions.forEach { q ->
+                                                        DropdownMenuItem(
+                                                            text = { Text(q, fontSize = 12.sp) },
+                                                            onClick = {
+                                                                fsQualityMenuOpen = false
+                                                                viewModel.setClipPreviewQuality(q)
+                                                            },
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            IconButton(onClick = {
+                                                fsPlaying = false
+                                                isClipPlaying = false
+                                                try { fsVideoView?.stopPlayback() } catch (_: Exception) {}
+                                                isClipFullscreen = false
+                                                seekPreviewTo(playheadSec)
+                                            }) {
+                                                Icon(Icons.Default.FullscreenExit, contentDescription = "Exit Fullscreen", tint = Color.White)
+                                            }
                                         }
                                     }
 

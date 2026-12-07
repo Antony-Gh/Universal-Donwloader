@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -117,6 +118,45 @@ internal static class Program
                 Dispatcher.UIThread.RunJobs();
                 AssertTrue(!win.ClipFullscreenOverlay.IsVisible, "ExitFullscreenPlayer closes ClipFullscreenOverlay");
                 AssertTrue(win.ClipCenterSpinnerBadge != null && win.FullscreenCenterSpinnerBadge != null, "Clip player frame loading spinners must exist in inline and fullscreen viewports");
+                AssertTrue(win.ClipPreviewViewport.Focusable, "ClipPreviewViewport must be Focusable for keyboard player shortcuts");
+                AssertTrue(win.ClipPreviewQualityCombo != null && win.FullscreenQualityCombo != null, "Inline and Fullscreen quality selectors must exist");
+
+                // Exercise keyboard shortcuts while ClipPlayerCard is active
+                win.ClipRangeSliderControl.SetBoundsAndRange(300, 10, 200);
+                win.ClipRangeSliderControl.PlaybackPosition = 30.0;
+                AssertTrue(!win.HandlePlayerKeyShortcut(Key.Right, KeyModifiers.None, win.UrlTextBox), "Typing in a TextBox must never trigger player Right Arrow seek shortcut");
+                AssertTrue(win.HandlePlayerKeyShortcut(Key.Right, KeyModifiers.None, win.ClipPreviewViewport), "Right Arrow seeks +5s on ClipPlayer");
+                AssertTrue(Math.Abs((win.ClipRangeSliderControl.PlaybackPosition ?? 0) - 35.0) < 0.1, "Right Arrow advances position from 30s to 35s");
+                AssertTrue(win.HandlePlayerKeyShortcut(Key.Left, KeyModifiers.None, win.ClipPreviewViewport), "Left Arrow seeks -5s on ClipPlayer");
+                AssertTrue(Math.Abs((win.ClipRangeSliderControl.PlaybackPosition ?? 0) - 30.0) < 0.1, "Left Arrow rewinds position from 35s back to 30s");
+                AssertTrue(win.HandlePlayerKeyShortcut(Key.L, KeyModifiers.None, win.ClipPreviewViewport), "L key seeks +10s on ClipPlayer");
+                AssertTrue(Math.Abs((win.ClipRangeSliderControl.PlaybackPosition ?? 0) - 40.0) < 0.1, "L key advances position from 30s to 40s");
+                AssertTrue(win.HandlePlayerKeyShortcut(Key.J, KeyModifiers.None, win.ClipPreviewViewport), "J key seeks -10s on ClipPlayer");
+                AssertTrue(Math.Abs((win.ClipRangeSliderControl.PlaybackPosition ?? 0) - 30.0) < 0.1, "J key rewinds position from 40s to 30s");
+
+                AssertTrue(win.HandlePlayerKeyShortcut(Key.M, KeyModifiers.None, win.ClipPreviewViewport), "M key toggles mute");
+                AssertTrue(Math.Abs(win.ClipVolumeSlider.Value - 0.0) < 0.1, "M key sets ClipVolumeSlider to 0");
+                AssertTrue(win.HandlePlayerKeyShortcut(Key.M, KeyModifiers.None, win.ClipPreviewViewport), "Second M key restores volume");
+                AssertTrue(Math.Abs(win.ClipVolumeSlider.Value - 85.0) < 0.1, "Second M key restores saved volume 85%");
+                AssertTrue(win.HandlePlayerKeyShortcut(Key.Up, KeyModifiers.None, win.ClipPreviewViewport), "Up Arrow steps volume +5%");
+                AssertTrue(Math.Abs(win.ClipVolumeSlider.Value - 90.0) < 0.1, "Up Arrow updates ClipVolumeSlider from 85 to 90");
+                AssertTrue(win.HandlePlayerKeyShortcut(Key.Down, KeyModifiers.None, win.ClipPreviewViewport), "Down Arrow steps volume -5%");
+                AssertTrue(Math.Abs(win.ClipVolumeSlider.Value - 85.0) < 0.1, "Down Arrow updates ClipVolumeSlider back to 85");
+
+                AssertTrue(win.HandlePlayerKeyShortcut(Key.R, KeyModifiers.None, win.ClipPreviewViewport), "R key toggles loop mode");
+                AssertEqual("Loop: ON", win.ClipLoopText.Text);
+                AssertTrue(win.HandlePlayerKeyShortcut(Key.I, KeyModifiers.None, win.ClipPreviewViewport), "I key sets Clip Start = current playhead");
+                AssertTrue(Math.Abs(win.ClipRangeSliderControl.StartValue - 30.0) < 0.1, "I key updates Clip Start to 30s");
+                AssertTrue(win.HandlePlayerKeyShortcut(Key.F, KeyModifiers.None, win.ClipPreviewViewport), "F key opens Fullscreen");
+                Dispatcher.UIThread.RunJobs();
+                AssertTrue(win.ClipFullscreenOverlay.IsVisible, "F key opens ClipFullscreenOverlay");
+                AssertTrue(win.HandlePlayerKeyShortcut(Key.Escape, KeyModifiers.None, win.ClipFullscreenOverlay), "Escape key exits Fullscreen");
+                Dispatcher.UIThread.RunJobs();
+                AssertTrue(!win.ClipFullscreenOverlay.IsVisible, "Escape closes ClipFullscreenOverlay");
+
+                win.ClipPreviewQualityCombo.SelectedItem = "720p";
+                Dispatcher.UIThread.RunJobs();
+                AssertEqual("720p", win.FullscreenQualityCombo.SelectedItem?.ToString());
                 AssertTrue(Application.Current != null && Application.Current.Styles.Count >= 2, "App styles include FluentTheme and global pointerover Hand cursor styles");
                 AssertTrue(win.HistoryClearButton.IsVisible && win.HistoryClearButton.IsEnabled, "HistoryClearButton is visible and enabled");
 

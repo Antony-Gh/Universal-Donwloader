@@ -106,6 +106,7 @@ data class MainUiState(
     val mediaToolStatusMessage: String? = null,
     val isClipMode: Boolean = false,
     val isLoadingClipPreview: Boolean = false,
+    val selectedClipPreviewQuality: String = "Auto",
 ) {
     val isAnyTaskRunning: Boolean
         get() = engineStatus == EngineStatus.INITIALIZING ||
@@ -953,9 +954,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         setClipMode(false)
     }
 
-    fun getBestClipPreviewStreamUrl(): String? {
+    fun setClipPreviewQuality(quality: String) {
+        _uiState.update { it.copy(selectedClipPreviewQuality = quality.ifBlank { "Auto" }) }
+    }
+
+    fun getAvailableClipPreviewQualities(): List<String> {
+        val fmts = _uiState.value.metadata?.formats.orEmpty() + _uiState.value.streams
+        val heights = fmts
+            .filter { !it.isImage && it.isVideo && !it.directUrl.isNullOrBlank() && (it.height ?: 0) >= 240 }
+            .mapNotNull { it.height }
+            .distinct()
+            .sortedDescending()
+            .map { "${it}p" }
+        return if (heights.isNotEmpty()) {
+            listOf("Auto") + heights
+        } else {
+            listOf("Auto", "1080p", "720p", "480p", "360p")
+        }
+    }
+
+    fun getBestClipPreviewStreamUrl(qualityOverride: String? = null): String? {
         val fmts = _uiState.value.metadata?.formats.orEmpty() + _uiState.value.streams
         val playable = fmts.filter { !it.isImage && !it.directUrl.isNullOrBlank() }
+        val pref = (qualityOverride ?: _uiState.value.selectedClipPreviewQuality).trim()
+        val desiredHeight = pref.removeSuffix("p").removeSuffix("P").toIntOrNull()
+
+        if (desiredHeight != null && desiredHeight > 0) {
+            val targetMuxed = playable
+                .filter { it.isVideo && !it.acodec.isNullOrBlank() && !it.acodec.equals("none", ignoreCase = true) }
+                .sortedWith(
+                    compareBy<com.universaldownloader.app.model.StreamFormat> {
+                        kotlin.math.abs((it.height ?: desiredHeight) - desiredHeight)
+                    }.thenByDescending { if (it.height == desiredHeight) 1 else 0 }
+                )
+                .firstOrNull()
+            if (targetMuxed != null) return targetMuxed.directUrl
+
+            val targetVideo = playable
+                .filter { it.isVideo }
+                .minByOrNull { kotlin.math.abs((it.height ?: desiredHeight) - desiredHeight) }
+            if (targetVideo != null) return targetVideo.directUrl
+        }
+
         val muxed = playable
             .filter { it.isVideo && !it.acodec.isNullOrBlank() && !it.acodec.equals("none", ignoreCase = true) }
             .sortedWith(

@@ -47,7 +47,12 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _clipFrameCts;
     private readonly object _clipFrameLock = new();
     private readonly object _clipBgraLock = new();
-    private readonly byte[] _clipLatestBgraBuffer = new byte[UniversalDownloader.Core.Media.EmbeddedClipPlayer.RawFrameBytes];
+    private byte[] _clipLatestBgraBuffer = new byte[UniversalDownloader.Core.Media.EmbeddedClipPlayer.RawFrameBytes];
+    private int _clipBgraBytes = UniversalDownloader.Core.Media.EmbeddedClipPlayer.RawFrameBytes;
+    private int _clipActiveFrameWidth = UniversalDownloader.Core.Media.EmbeddedClipPlayer.FrameWidth;
+    private int _clipActiveFrameHeight = UniversalDownloader.Core.Media.EmbeddedClipPlayer.FrameHeight;
+    private string _selectedClipPreviewQuality = "Auto (Smooth)";
+    private bool _isSyncingPreviewQuality = false;
     private int _clipFramePostPending = 0;
     private WriteableBitmap? _clipWriteableBitmapA;
     private WriteableBitmap? _clipWriteableBitmapB;
@@ -269,17 +274,28 @@ public partial class MainWindow : Window
             SeekFullscreenTarget(target);
         }, RoutingStrategies.Bubble, true);
 
+        RefreshClipPreviewQualityOptions();
+        ClipPreviewQualityCombo.SelectionChanged += (_, _) =>
+        {
+            if (_isSyncingPreviewQuality) return;
+            if (ClipPreviewQualityCombo.SelectedItem is string q && !string.IsNullOrWhiteSpace(q))
+            {
+                _ = OnClipPreviewQualityChangedAsync(q);
+            }
+        };
+        FullscreenQualityCombo.SelectionChanged += (_, _) =>
+        {
+            if (_isSyncingPreviewQuality) return;
+            if (FullscreenQualityCombo.SelectedItem is string q && !string.IsNullOrWhiteSpace(q))
+            {
+                _ = OnClipPreviewQualityChangedAsync(q);
+            }
+        };
+
         KeyDown += (_, e) =>
         {
-            if (!ClipFullscreenOverlay.IsVisible) return;
-            if (e.Key == Key.Escape)
+            if (HandlePlayerKeyShortcut(e.Key, e.KeyModifiers, e.Source))
             {
-                ExitFullscreenPlayer();
-                e.Handled = true;
-            }
-            else if (e.Key == Key.Space)
-            {
-                FullscreenPlayPauseButton_Click(this, e);
                 e.Handled = true;
             }
         };
@@ -2433,6 +2449,7 @@ public partial class MainWindow : Window
             var inspection = await _client.InspectFormatsDetailedAsync(url, cookiesFromBrowser: cookiesBrowser, cookiesFile: cookiesFile);
             var formats = inspection.Formats;
             _currentFormats = formats;
+            RefreshClipPreviewQualityOptions();
             UpdateEstimatedDownloadSize();
             var streamVms = formats.Select(f => new StreamItemViewModel(f)).ToList();
             StreamsListBox.ItemsSource = streamVms;
@@ -2748,6 +2765,7 @@ public partial class MainWindow : Window
         {
             _currentMetadata = null;
             _currentFormats = null;
+        RefreshClipPreviewQualityOptions();
             UpdateEstimatedDownloadSize();
             ClearPlaylistCards();
             MetadataCard.IsVisible = false;
@@ -2782,6 +2800,7 @@ public partial class MainWindow : Window
             if (rawUrl != _lastInspectedMetadataUrl)
             {
                 _currentFormats = null;
+        RefreshClipPreviewQualityOptions();
                 ClearPlaylistCards();
                 MetadataCard.IsVisible = false;
                 DownloadOptionsCard.IsVisible = false;
@@ -2884,6 +2903,7 @@ public partial class MainWindow : Window
         };
 
         _currentFormats = null;
+        RefreshClipPreviewQualityOptions();
         _resolvedClipVideoUrl = null;
         _resolvedClipAudioUrl = null;
         _clipUrlLookupAttempted = false;
@@ -2945,6 +2965,7 @@ public partial class MainWindow : Window
             {
                 _currentMetadata = meta;
                 _currentFormats = meta.Formats.Count > 0 ? meta.Formats : null;
+                RefreshClipPreviewQualityOptions();
                 var profileInfo = meta.ProfileInfo ?? new List<ProfileInfoItemModel>();
                 var qualities = meta.Qualities ?? new List<string>();
                 var codecs = meta.Codecs ?? new List<string>();
@@ -3011,6 +3032,7 @@ public partial class MainWindow : Window
             {
                 _currentMetadata = null;
                 _currentFormats = null;
+        RefreshClipPreviewQualityOptions();
                 UpdateEstimatedDownloadSize();
                 MetadataLoadingText.IsVisible = false;
                 MetadataHeaderSpinner.IsVisible = false;
@@ -4294,6 +4316,21 @@ public partial class MainWindow : Window
         catch { }
     }
 
+    private void UpdateClipLatestBgraBuffer(byte[] bytes, int width, int height)
+    {
+        lock (_clipBgraLock)
+        {
+            if (_clipLatestBgraBuffer.Length < bytes.Length)
+            {
+                _clipLatestBgraBuffer = new byte[bytes.Length];
+            }
+            Buffer.BlockCopy(bytes, 0, _clipLatestBgraBuffer, 0, bytes.Length);
+            _clipBgraBytes = bytes.Length;
+            _clipActiveFrameWidth = Math.Max(16, width);
+            _clipActiveFrameHeight = Math.Max(16, height);
+        }
+    }
+
     private void RenderPendingClipBgraFrame()
     {
         Interlocked.Exchange(ref _clipFramePostPending, 0);
@@ -4308,29 +4345,55 @@ public partial class MainWindow : Window
 
         try
         {
-            _clipWriteableBitmapA ??= new WriteableBitmap(
-                new PixelSize(
-                    UniversalDownloader.Core.Media.EmbeddedClipPlayer.FrameWidth,
-                    UniversalDownloader.Core.Media.EmbeddedClipPlayer.FrameHeight),
-                new Vector(96, 96),
-                PixelFormat.Bgra8888,
-                AlphaFormat.Premul);
-            _clipWriteableBitmapB ??= new WriteableBitmap(
-                new PixelSize(
-                    UniversalDownloader.Core.Media.EmbeddedClipPlayer.FrameWidth,
-                    UniversalDownloader.Core.Media.EmbeddedClipPlayer.FrameHeight),
-                new Vector(96, 96),
-                PixelFormat.Bgra8888,
-                AlphaFormat.Premul);
+            int frameW;
+            int frameH;
+            int copyBytes;
+            lock (_clipBgraLock)
+            {
+                frameW = Math.Max(16, _clipActiveFrameWidth);
+                frameH = Math.Max(16, _clipActiveFrameHeight);
+                copyBytes = Math.Min(_clipBgraBytes, _clipLatestBgraBuffer.Length);
+            }
 
-            var targetBitmap = _useSecondaryWriteableBitmap ? _clipWriteableBitmapB : _clipWriteableBitmapA;
+            if (_clipWriteableBitmapA == null ||
+                _clipWriteableBitmapB == null ||
+                _clipWriteableBitmapA.PixelSize.Width != frameW ||
+                _clipWriteableBitmapA.PixelSize.Height != frameH)
+            {
+                if (ReferenceEquals(ClipPreviewFrameImage.Source, _clipWriteableBitmapA) ||
+                    ReferenceEquals(ClipPreviewFrameImage.Source, _clipWriteableBitmapB))
+                {
+                    ClipPreviewFrameImage.Source = null;
+                }
+                if (ReferenceEquals(FullscreenVideoImage.Source, _clipWriteableBitmapA) ||
+                    ReferenceEquals(FullscreenVideoImage.Source, _clipWriteableBitmapB))
+                {
+                    FullscreenVideoImage.Source = null;
+                }
+                _clipWriteableBitmapA?.Dispose();
+                _clipWriteableBitmapB?.Dispose();
+                _clipWriteableBitmapA = new WriteableBitmap(
+                    new PixelSize(frameW, frameH),
+                    new Vector(96, 96),
+                    PixelFormat.Bgra8888,
+                    AlphaFormat.Premul);
+                _clipWriteableBitmapB = new WriteableBitmap(
+                    new PixelSize(frameW, frameH),
+                    new Vector(96, 96),
+                    PixelFormat.Bgra8888,
+                    AlphaFormat.Premul);
+            }
+
+            var targetBitmap = _useSecondaryWriteableBitmap ? _clipWriteableBitmapB! : _clipWriteableBitmapA!;
             _useSecondaryWriteableBitmap = !_useSecondaryWriteableBitmap;
 
             using (var fb = targetBitmap.Lock())
             {
                 lock (_clipBgraLock)
                 {
-                    Marshal.Copy(_clipLatestBgraBuffer, 0, fb.Address, _clipLatestBgraBuffer.Length);
+                    int maxFbBytes = fb.RowBytes * fb.Size.Height;
+                    int safeCount = Math.Min(_clipBgraBytes, Math.Min(_clipLatestBgraBuffer.Length, maxFbBytes));
+                    Marshal.Copy(_clipLatestBgraBuffer, 0, fb.Address, safeCount);
                 }
             }
 
@@ -4416,36 +4479,24 @@ public partial class MainWindow : Window
             if (inspection.Formats.Count > 0)
             {
                 _currentFormats = inspection.Formats;
-                await Dispatcher.UIThread.InvokeAsync(UpdateEstimatedDownloadSize);
+                await Dispatcher.UIThread.InvokeAsync(() =>
+                {
+                    RefreshClipPreviewQualityOptions();
+                    UpdateEstimatedDownloadSize();
+                });
                 playableFormats = inspection.Formats
                     .Where(f => !f.IsImage && !string.IsNullOrWhiteSpace(f.DirectUrl))
                     .ToList();
             }
         }
 
-        // Prefer fast-buffering muxed preview (360p..720p, closest to 480p) before high-bitrate separate video streams
-        var chosenVideo = playableFormats?
-            .Where(f => f.HasVideo && f.HasAudio)
-            .OrderByDescending(f => (f.Height ?? 0) is >= 360 and <= 720 ? 2 : ((f.Height ?? 0) <= 1080 ? 1 : 0))
-            .ThenBy(f => Math.Abs((f.Height ?? 480) - 480))
-            .FirstOrDefault()
-            ?? playableFormats?
-                .Where(f => f.HasVideo)
-                .OrderByDescending(f => (f.Height ?? 0) is >= 360 and <= 720 ? 2 : ((f.Height ?? 0) <= 1080 ? 1 : 0))
-                .ThenBy(f => Math.Abs((f.Height ?? 480) - 480))
-                .FirstOrDefault();
+        var (selectedVideoUrl, selectedAudioUrl) =
+            UniversalDownloader.Core.Media.EmbeddedClipPlayer.SelectPreviewStreamsForQuality(
+                playableFormats,
+                _selectedClipPreviewQuality);
 
-        var chosenAudio = (chosenVideo != null && chosenVideo.HasAudio)
-            ? chosenVideo
-            : playableFormats?
-                .Where(f => f.HasAudio && !f.HasVideo)
-                .OrderByDescending(f => f.Tbr ?? 0)
-                .ThenByDescending(f => f.Filesize ?? f.FilesizeApprox ?? 0)
-                .FirstOrDefault()
-                ?? playableFormats?.FirstOrDefault(f => f.HasAudio);
-
-        _resolvedClipVideoUrl = chosenVideo?.DirectUrl;
-        _resolvedClipAudioUrl = chosenAudio?.DirectUrl;
+        _resolvedClipVideoUrl = selectedVideoUrl;
+        _resolvedClipAudioUrl = selectedAudioUrl;
         return (_resolvedClipVideoUrl, _resolvedClipAudioUrl);
     }
 
@@ -4547,6 +4598,7 @@ public partial class MainWindow : Window
     private void ClipPreviewViewport_PointerPressed(object? sender, PointerPressedEventArgs e)
     {
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        ClipPreviewViewport.Focus();
         e.Handled = true;
         ClipPlayPauseButton_Click(sender, e);
     }
@@ -4631,19 +4683,16 @@ public partial class MainWindow : Window
         bool syncedStarted = false;
         if (!string.IsNullOrWhiteSpace(videoUrl))
         {
+            var (renderW, renderH) = UniversalDownloader.Core.Media.EmbeddedClipPlayer.ResolveCanvasForQuality(_selectedClipPreviewQuality);
             syncedStarted = _embeddedClipPlayer.StartSyncedPlayback(
                 videoUrl,
                 audioUrl,
                 playFrom,
                 endSec,
-                onRawBgraFrame: (bytes, _, _) =>
+                onRawBgraFrame: (bytes, w, h) =>
                 {
                     if (!_isClipPlayerSession || _isClipPaused) return;
-                    lock (_clipBgraLock)
-                    {
-                        int copyLen = Math.Min(bytes.Length, _clipLatestBgraBuffer.Length);
-                        Buffer.BlockCopy(bytes, 0, _clipLatestBgraBuffer, 0, copyLen);
-                    }
+                    UpdateClipLatestBgraBuffer(bytes, w, h);
                     if (Interlocked.CompareExchange(ref _clipFramePostPending, 1, 0) == 0)
                     {
                         Dispatcher.UIThread.Post(() =>
@@ -4693,7 +4742,9 @@ public partial class MainWindow : Window
                             StopClipPreviewPlayback();
                         }
                     }
-                }));
+                }),
+                renderWidth: renderW,
+                renderHeight: renderH);
         }
 
         // Only fall back to windowless _miniPlayer if no video URL exists or non-Windows synchronized audio wasn't active
@@ -5146,19 +5197,19 @@ public partial class MainWindow : Window
         FullscreenPlayPauseText.Text = "Pause";
 
         double? endBound = _fullscreenDuration > 0 ? _fullscreenDuration : null;
+        string qualityForStandalone = string.Equals(_selectedClipPreviewQuality, "Auto (Smooth)", StringComparison.OrdinalIgnoreCase)
+            ? "720p"
+            : _selectedClipPreviewQuality;
+        var (renderW, renderH) = UniversalDownloader.Core.Media.EmbeddedClipPlayer.ResolveCanvasForQuality(qualityForStandalone);
         bool ok = _embeddedClipPlayer.StartSyncedPlayback(
             _fullscreenMediaPath,
             _fullscreenMediaPath,
             fromSeconds,
             endBound,
-            onRawBgraFrame: (bytes, _, _) =>
+            onRawBgraFrame: (bytes, w, h) =>
             {
                 if (!ClipFullscreenOverlay.IsVisible || _fullscreenStandalonePaused) return;
-                lock (_clipBgraLock)
-                {
-                    int copyLen = Math.Min(bytes.Length, _clipLatestBgraBuffer.Length);
-                    Buffer.BlockCopy(bytes, 0, _clipLatestBgraBuffer, 0, copyLen);
-                }
+                UpdateClipLatestBgraBuffer(bytes, w, h);
                 if (Interlocked.CompareExchange(ref _clipFramePostPending, 1, 0) == 0)
                 {
                     Dispatcher.UIThread.Post(() =>
@@ -5207,7 +5258,9 @@ public partial class MainWindow : Window
                         FullscreenPlayPauseText.Text = "Play";
                     }
                 }
-            }));
+            }),
+            renderWidth: renderW,
+            renderHeight: renderH);
 
         if (!ok)
         {
@@ -5360,6 +5413,366 @@ public partial class MainWindow : Window
         int next = cur > 0 ? 0 : (_clipSavedVolume > 0 ? _clipSavedVolume : 85);
         if (cur > 0) _clipSavedVolume = cur;
         FullscreenVolumeSlider.Value = next;
+    }
+
+    internal void RefreshClipPreviewQualityOptions()
+    {
+        var options = new List<string> { "Auto (Smooth)" };
+        var availableHeights = _currentFormats?
+            .Where(f => !f.IsImage && f.HasVideo && (f.Height ?? 0) >= 240 && !string.IsNullOrWhiteSpace(f.DirectUrl))
+            .Select(f => f.Height!.Value)
+            .Distinct()
+            .OrderByDescending(h => h)
+            .ToList();
+
+        if (availableHeights != null && availableHeights.Count > 0)
+        {
+            foreach (var h in availableHeights)
+            {
+                string label = $"{h}p";
+                if (!options.Contains(label, StringComparer.OrdinalIgnoreCase))
+                {
+                    options.Add(label);
+                }
+            }
+        }
+        else
+        {
+            options.AddRange(new[] { "1080p", "720p", "480p", "360p" });
+        }
+
+        if (!options.Contains(_selectedClipPreviewQuality, StringComparer.OrdinalIgnoreCase))
+        {
+            _selectedClipPreviewQuality = "Auto (Smooth)";
+        }
+
+        _isSyncingPreviewQuality = true;
+        try
+        {
+            ClipPreviewQualityCombo.ItemsSource = options;
+            ClipPreviewQualityCombo.SelectedItem = options.FirstOrDefault(o =>
+                string.Equals(o, _selectedClipPreviewQuality, StringComparison.OrdinalIgnoreCase)) ?? "Auto (Smooth)";
+
+            FullscreenQualityCombo.ItemsSource = options;
+            FullscreenQualityCombo.SelectedItem = options.FirstOrDefault(o =>
+                string.Equals(o, _selectedClipPreviewQuality, StringComparison.OrdinalIgnoreCase)) ?? "Auto (Smooth)";
+        }
+        finally
+        {
+            _isSyncingPreviewQuality = false;
+        }
+    }
+
+    internal async Task OnClipPreviewQualityChangedAsync(string quality)
+    {
+        if (string.IsNullOrWhiteSpace(quality)) return;
+        if (string.Equals(_selectedClipPreviewQuality, quality, StringComparison.OrdinalIgnoreCase)) return;
+
+        _selectedClipPreviewQuality = quality;
+        _isSyncingPreviewQuality = true;
+        try
+        {
+            if (ClipPreviewQualityCombo.ItemsSource is IEnumerable<string> clipItems)
+            {
+                ClipPreviewQualityCombo.SelectedItem = clipItems.FirstOrDefault(x => string.Equals(x, quality, StringComparison.OrdinalIgnoreCase)) ?? quality;
+            }
+            if (FullscreenQualityCombo.ItemsSource is IEnumerable<string> fsItems)
+            {
+                FullscreenQualityCombo.SelectedItem = fsItems.FirstOrDefault(x => string.Equals(x, quality, StringComparison.OrdinalIgnoreCase)) ?? quality;
+            }
+        }
+        finally
+        {
+            _isSyncingPreviewQuality = false;
+        }
+
+        // Force re-selection of matching stream URLs for the chosen quality
+        _resolvedClipVideoUrl = null;
+        _resolvedClipAudioUrl = null;
+
+        if (ClipFullscreenOverlay.IsVisible && _fullscreenSourceMode is "mini" or "streams")
+        {
+            if (!_fullscreenStandalonePaused)
+            {
+                StartStandaloneFullscreenStream(_fullscreenCurrentPos);
+            }
+            return;
+        }
+
+        if (ClipPlayerCard.IsVisible && !string.IsNullOrWhiteSpace(UrlTextBox.Text))
+        {
+            double pos = ClipRangeSliderControl.PlaybackPosition ?? ClipRangeSliderControl.StartValue;
+            if (_isClipPlayerSession && !_isClipPaused)
+            {
+                SetClipFrameLoading(true, $"Switching to {quality}...");
+                ClipPlayerStatusHint.Text = $"Switching preview quality to {quality}...";
+                var (videoUrl, audioUrl) = await EnsureClipPlayableUrlsAsync();
+                if (_isClipPlayerSession && !_isClipPaused && (!string.IsNullOrWhiteSpace(videoUrl) || !string.IsNullOrWhiteSpace(audioUrl)))
+                {
+                    double totalDur = _currentMetadata?.Duration is double md && md > 0 ? md : 0.0;
+                    double? endSec = totalDur > 0 && ClipRangeSliderControl.EndValue < totalDur - 0.5
+                        ? ClipRangeSliderControl.EndValue
+                        : (totalDur > 0 ? totalDur : null);
+                    StartInlineClipStream(videoUrl, audioUrl, pos, endSec, totalDur);
+                }
+                else
+                {
+                    SetClipFrameLoading(false);
+                }
+            }
+            else
+            {
+                _ = ScheduleClipFramePreviewAsync(pos, immediate: true);
+            }
+        }
+    }
+
+    internal bool HandlePlayerKeyShortcut(Key key, KeyModifiers modifiers, object? source = null)
+    {
+        if ((modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) != 0)
+        {
+            return false;
+        }
+
+        var focusedControl = source as Control ?? TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Control;
+        if (focusedControl is TextBox)
+        {
+            return false;
+        }
+
+        if (focusedControl is ComboBox cb && cb.IsDropDownOpen)
+        {
+            return false;
+        }
+
+        if (ClipFullscreenOverlay.IsVisible)
+        {
+            if (key == Key.Space && focusedControl is Button or Slider or ComboBox)
+            {
+                return false;
+            }
+
+            switch (key)
+            {
+                case Key.Escape:
+                case Key.F:
+                    ExitFullscreenPlayer();
+                    return true;
+                case Key.Space:
+                case Key.K:
+                    FullscreenPlayPauseButton_Click(this, new RoutedEventArgs());
+                    return true;
+                case Key.Left:
+                    FullscreenBack5Button_Click(this, new RoutedEventArgs());
+                    return true;
+                case Key.Right:
+                    FullscreenForward5Button_Click(this, new RoutedEventArgs());
+                    return true;
+                case Key.J:
+                {
+                    double cur = _fullscreenSourceMode == "clip"
+                        ? (ClipRangeSliderControl.PlaybackPosition ?? ClipRangeSliderControl.StartValue)
+                        : _fullscreenCurrentPos;
+                    SeekFullscreenTarget(cur - 10.0);
+                    return true;
+                }
+                case Key.L:
+                {
+                    double cur = _fullscreenSourceMode == "clip"
+                        ? (ClipRangeSliderControl.PlaybackPosition ?? ClipRangeSliderControl.StartValue)
+                        : _fullscreenCurrentPos;
+                    SeekFullscreenTarget(cur + 10.0);
+                    return true;
+                }
+                case Key.Up:
+                    FullscreenVolumeSlider.Value = Math.Clamp(FullscreenVolumeSlider.Value + 5.0, 0.0, 100.0);
+                    return true;
+                case Key.Down:
+                    FullscreenVolumeSlider.Value = Math.Clamp(FullscreenVolumeSlider.Value - 5.0, 0.0, 100.0);
+                    return true;
+                case Key.M:
+                    FullscreenMuteButton_Click(this, new RoutedEventArgs());
+                    return true;
+                case Key.R:
+                    ClipLoopButton_Click(this, new RoutedEventArgs());
+                    return true;
+                case Key.I:
+                    if (_fullscreenSourceMode == "clip")
+                    {
+                        ClipSetStartNowButton_Click(this, new RoutedEventArgs());
+                        SyncFullscreenHudFromClipState();
+                        return true;
+                    }
+                    return false;
+                case Key.O:
+                    if (_fullscreenSourceMode == "clip")
+                    {
+                        ClipSetEndNowButton_Click(this, new RoutedEventArgs());
+                        SyncFullscreenHudFromClipState();
+                        return true;
+                    }
+                    return false;
+                case Key.Home:
+                    SeekFullscreenTarget(_fullscreenSourceMode == "clip" ? ClipRangeSliderControl.StartValue : 0.0);
+                    return true;
+                case Key.End:
+                    SeekFullscreenTarget(_fullscreenSourceMode == "clip" ? ClipRangeSliderControl.EndValue : _fullscreenDuration);
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        bool streamsActive = StreamsMiniPlayerCard.IsVisible && _miniPlayer.IsLoaded;
+        bool miniActive = MiniPlayerCard.IsVisible && _miniPlayer.IsLoaded;
+        bool clipActive = ClipPlayerCard.IsVisible;
+        if (!streamsActive && !miniActive && !clipActive)
+        {
+            return false;
+        }
+
+        if (focusedControl is ComboBox or ComboBoxItem or ListBox or ListBoxItem or NumericUpDown)
+        {
+            return false;
+        }
+        if ((key is Key.Left or Key.Right or Key.Home or Key.End) && focusedControl is TabItem or Slider)
+        {
+            return false;
+        }
+        if ((key is Key.Up or Key.Down) && focusedControl is Slider or global::Avalonia.Controls.Primitives.ScrollBar)
+        {
+            return false;
+        }
+        if (key == Key.Space && focusedControl is Button or CheckBox or global::Avalonia.Controls.Primitives.ToggleButton or TabItem or Slider)
+        {
+            return false;
+        }
+
+        string activeTarget;
+        if (clipActive && (_isClipPlayerSession || ReferenceEquals(focusedControl, ClipPreviewViewport) || (!streamsActive && !miniActive)))
+        {
+            activeTarget = "clip";
+        }
+        else if (streamsActive && (!miniActive || _miniPlayer.IsPlaying))
+        {
+            activeTarget = "streams";
+        }
+        else if (miniActive)
+        {
+            activeTarget = "mini";
+        }
+        else
+        {
+            activeTarget = "clip";
+        }
+
+        if (activeTarget == "clip")
+        {
+            double cur = ClipRangeSliderControl.PlaybackPosition ?? ClipRangeSliderControl.StartValue;
+            switch (key)
+            {
+                case Key.Space:
+                case Key.K:
+                    ClipPlayPauseButton_Click(this, new RoutedEventArgs());
+                    return true;
+                case Key.Left:
+                    ClipBack5Button_Click(this, new RoutedEventArgs());
+                    return true;
+                case Key.Right:
+                    ClipForward5Button_Click(this, new RoutedEventArgs());
+                    return true;
+                case Key.J:
+                    OnClipPlayerScrubRequested(Math.Clamp(cur - 10.0, ClipRangeSliderControl.StartValue, ClipRangeSliderControl.EndValue));
+                    return true;
+                case Key.L:
+                    OnClipPlayerScrubRequested(Math.Clamp(cur + 10.0, ClipRangeSliderControl.StartValue, ClipRangeSliderControl.EndValue));
+                    return true;
+                case Key.Up:
+                    ClipVolumeSlider.Value = Math.Clamp(ClipVolumeSlider.Value + 5.0, 0.0, 100.0);
+                    return true;
+                case Key.Down:
+                    ClipVolumeSlider.Value = Math.Clamp(ClipVolumeSlider.Value - 5.0, 0.0, 100.0);
+                    return true;
+                case Key.M:
+                    ClipMuteButton_Click(this, new RoutedEventArgs());
+                    return true;
+                case Key.F:
+                    ClipFullscreenButton_Click(this, new RoutedEventArgs());
+                    return true;
+                case Key.R:
+                    ClipLoopButton_Click(this, new RoutedEventArgs());
+                    return true;
+                case Key.I:
+                    ClipSetStartNowButton_Click(this, new RoutedEventArgs());
+                    return true;
+                case Key.O:
+                    ClipSetEndNowButton_Click(this, new RoutedEventArgs());
+                    return true;
+                case Key.Home:
+                    OnClipPlayerScrubRequested(ClipRangeSliderControl.StartValue);
+                    return true;
+                case Key.End:
+                    OnClipPlayerScrubRequested(ClipRangeSliderControl.EndValue);
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        bool isStreams = activeTarget == "streams";
+        Slider targetSeekBar = isStreams ? StreamsMiniPlayerSeekBar : MiniPlayerSeekBar;
+        Slider targetVolSlider = isStreams ? StreamsMiniPlayerVolumeSlider : MiniPlayerVolumeSlider;
+
+        switch (key)
+        {
+            case Key.Space:
+            case Key.K:
+                if (isStreams) StreamsMiniPlayerPlayToggle_Click(this, new RoutedEventArgs());
+                else MiniPlayerPlayToggle_Click(this, new RoutedEventArgs());
+                return true;
+            case Key.Left:
+                SeekMiniPlayerRelative(-5.0, targetSeekBar);
+                return true;
+            case Key.Right:
+                SeekMiniPlayerRelative(5.0, targetSeekBar);
+                return true;
+            case Key.J:
+                SeekMiniPlayerRelative(-10.0, targetSeekBar);
+                return true;
+            case Key.L:
+                SeekMiniPlayerRelative(10.0, targetSeekBar);
+                return true;
+            case Key.Up:
+                targetVolSlider.Value = Math.Clamp(targetVolSlider.Value + 5.0, 0.0, 100.0);
+                return true;
+            case Key.Down:
+                targetVolSlider.Value = Math.Clamp(targetVolSlider.Value - 5.0, 0.0, 100.0);
+                return true;
+            case Key.M:
+                if (isStreams) StreamsMiniPlayerMuteButton_Click(this, new RoutedEventArgs());
+                else MiniPlayerMuteButton_Click(this, new RoutedEventArgs());
+                return true;
+            case Key.F:
+                if (isStreams) StreamsMiniPlayerFullscreenButton_Click(this, new RoutedEventArgs());
+                else MiniPlayerFullscreenButton_Click(this, new RoutedEventArgs());
+                return true;
+            case Key.Home:
+                if (_miniPlayer.IsLoaded)
+                {
+                    _miniPlayer.Seek(0.0);
+                    targetSeekBar.Value = 0.0;
+                }
+                return true;
+            case Key.End:
+                if (_miniPlayer.IsLoaded && _miniPlayer.DurationSeconds > 0)
+                {
+                    _miniPlayer.Seek(_miniPlayer.DurationSeconds);
+                    targetSeekBar.Value = 100.0;
+                }
+                return true;
+            default:
+                return false;
+        }
     }
 
     private void ShowFolder_Click(object? sender, RoutedEventArgs e)

@@ -64,6 +64,95 @@ public sealed class EmbeddedClipPlayer : IDisposable
     }
 
     /// <summary>
+    /// Maps a UI preview quality label (e.g. "Auto (Smooth)", "480p", "720p", "1080p")
+    /// to an even-dimensioned display canvas that keeps CPU/pipe throughput smooth and lag-free.
+    /// </summary>
+    public static (int Width, int Height) ResolveCanvasForQuality(string? qualityPreference)
+    {
+        if (string.IsNullOrWhiteSpace(qualityPreference) ||
+            qualityPreference.StartsWith("Auto", StringComparison.OrdinalIgnoreCase))
+        {
+            return (640, 360);
+        }
+
+        int parsedHeight = 0;
+        var digits = new string(qualityPreference.TakeWhile(c => !char.IsDigit(c)).Any()
+            ? qualityPreference.SkipWhile(c => !char.IsDigit(c)).TakeWhile(char.IsDigit).ToArray()
+            : qualityPreference.TakeWhile(char.IsDigit).ToArray());
+        if (int.TryParse(digits, out var h))
+        {
+            parsedHeight = h;
+        }
+        else if (qualityPreference.Contains("4K", StringComparison.OrdinalIgnoreCase))
+        {
+            parsedHeight = 2160;
+        }
+
+        return parsedHeight switch
+        {
+            >= 1080 => (1280, 720),
+            >= 720 => (960, 540),
+            >= 480 => (854, 480),
+            _ => (640, 360),
+        };
+    }
+
+    /// <summary>
+    /// Selects the optimal video + audio stream URLs for the requested preview quality,
+    /// preferring single-stream muxed formats at matching heights for minimum buffering lag.
+    /// </summary>
+    public static (string? VideoUrl, string? AudioUrl) SelectPreviewStreamsForQuality(
+        IReadOnlyList<Models.FormatInfoModel>? playableFormats,
+        string? qualityPreference)
+    {
+        if (playableFormats == null || playableFormats.Count == 0)
+        {
+            return (null, null);
+        }
+
+        Models.FormatInfoModel? chosenVideo;
+        if (string.IsNullOrWhiteSpace(qualityPreference) ||
+            qualityPreference.StartsWith("Auto", StringComparison.OrdinalIgnoreCase))
+        {
+            chosenVideo = playableFormats
+                .Where(f => f.HasVideo && f.HasAudio)
+                .OrderByDescending(f => (f.Height ?? 0) is >= 360 and <= 720 ? 2 : ((f.Height ?? 0) <= 1080 ? 1 : 0))
+                .ThenBy(f => Math.Abs((f.Height ?? 480) - 480))
+                .FirstOrDefault()
+                ?? playableFormats
+                    .Where(f => f.HasVideo)
+                    .OrderByDescending(f => (f.Height ?? 0) is >= 360 and <= 720 ? 2 : ((f.Height ?? 0) <= 1080 ? 1 : 0))
+                    .ThenBy(f => Math.Abs((f.Height ?? 480) - 480))
+                    .FirstOrDefault();
+        }
+        else
+        {
+            int targetHeight = 480;
+            var digits = new string(qualityPreference.SkipWhile(c => !char.IsDigit(c)).TakeWhile(char.IsDigit).ToArray());
+            if (int.TryParse(digits, out var h)) targetHeight = h;
+            else if (qualityPreference.Contains("4K", StringComparison.OrdinalIgnoreCase)) targetHeight = 2160;
+
+            chosenVideo = playableFormats
+                .Where(f => f.HasVideo)
+                .OrderByDescending(f => (f.Height ?? 0) <= targetHeight ? 1 : 0)
+                .ThenBy(f => Math.Abs((f.Height ?? 0) - targetHeight))
+                .ThenByDescending(f => f.HasAudio ? 1 : 0)
+                .FirstOrDefault();
+        }
+
+        var chosenAudio = (chosenVideo != null && chosenVideo.HasAudio)
+            ? chosenVideo
+            : playableFormats
+                .Where(f => f.HasAudio && !f.HasVideo)
+                .OrderByDescending(f => f.Tbr ?? 0)
+                .ThenByDescending(f => f.Filesize ?? f.FilesizeApprox ?? 0)
+                .FirstOrDefault()
+                ?? playableFormats.FirstOrDefault(f => f.HasAudio);
+
+        return (chosenVideo?.DirectUrl, chosenAudio?.DirectUrl);
+    }
+
+    /// <summary>
     /// Computes fast keyframe pre-seek + accurate post-input trim so video and audio start at the exact same timestamp
     /// without decoding an entire remote stream from 00:00.
     /// </summary>
@@ -252,7 +341,7 @@ public sealed class EmbeddedClipPlayer : IDisposable
     }
 
     /// <summary>
-    /// Stream hardware-audio-synchronized 640x360 BGRA video frames and speaker PCM audio from a single FFmpeg pipeline.
+    /// Stream hardware-audio-synchronized BGRA video frames and speaker PCM audio from a single FFmpeg pipeline.
     /// Zero separate windows are opened and video frame pacing tracks the live speaker hardware clock directly.
     /// </summary>
     public bool StartSyncedPlayback(
@@ -262,13 +351,19 @@ public sealed class EmbeddedClipPlayer : IDisposable
         double? endSeconds,
         Action<byte[], int, int> onRawBgraFrame,
         Action<double>? onPositionChanged = null,
-        Action? onCompleted = null)
+        Action? onCompleted = null,
+        int? renderWidth = null,
+        int? renderHeight = null)
     {
         Stop();
 
         if (string.IsNullOrWhiteSpace(videoUrlOrPath)) return false;
         var ffmpeg = MiniMediaPlayer.FindFfmpeg();
         if (ffmpeg == null) return false;
+
+        int canvasW = Math.Max(320, (renderWidth ?? FrameWidth) & ~1);
+        int canvasH = Math.Max(180, (renderHeight ?? FrameHeight) & ~1);
+        int frameBytes = canvasW * canvasH * 4;
 
         double safeStart = Math.Max(0.0, startSeconds);
         double? clipDuration = endSeconds.HasValue && endSeconds.Value > safeStart
@@ -285,7 +380,8 @@ public sealed class EmbeddedClipPlayer : IDisposable
 
         if (OperatingSystem.IsWindows())
         {
-            var probePlayer = new WaveOutPcmPlayer(sampleRate: 44100, channels: 2, bitsPerSample: 16, slotCount: 16, slotMs: 50);
+            // 24 x 50ms slots = 1.2s jitter cushion for smooth high-resolution streams
+            var probePlayer = new WaveOutPcmPlayer(sampleRate: 44100, channels: 2, bitsPerSample: 16, slotCount: 24, slotMs: 50);
             if (probePlayer.TryOpen())
             {
                 probePlayer.SetVolume(VolumePercent);
@@ -304,6 +400,8 @@ public sealed class EmbeddedClipPlayer : IDisposable
         psi.ArgumentList.Add("-hide_banner");
         psi.ArgumentList.Add("-loglevel");
         psi.ArgumentList.Add("error");
+        psi.ArgumentList.Add("-threads");
+        psi.ArgumentList.Add("0");
 
         // Input 0: video stream (fast pre-seek before -i)
         AddHttpArgsIfNeeded(psi, videoUrlOrPath);
@@ -328,7 +426,7 @@ public sealed class EmbeddedClipPlayer : IDisposable
             psi.ArgumentList.Add(audioUrlOrPath!);
         }
 
-        // Video output -> stdout (raw 640x360 BGRA, trimmed accurately at fineSeek so video starts identically to audio)
+        // Video output -> stdout (raw canvasW x canvasH BGRA, trimmed accurately at fineSeek so video starts identically to audio)
         psi.ArgumentList.Add("-map");
         psi.ArgumentList.Add("0:v:0");
         if (fineSeek > 0.02)
@@ -342,7 +440,7 @@ public sealed class EmbeddedClipPlayer : IDisposable
             psi.ArgumentList.Add(vLen.ToString("0.###", CultureInfo.InvariantCulture));
         }
         psi.ArgumentList.Add("-vf");
-        psi.ArgumentList.Add($"fps={TargetFps},scale={FrameWidth}:{FrameHeight}:force_original_aspect_ratio=decrease:flags=fast_bilinear,pad={FrameWidth}:{FrameHeight}:(ow-iw)/2:(oh-ih)/2:color=#090A0F");
+        psi.ArgumentList.Add($"fps={TargetFps},scale={canvasW}:{canvasH}:force_original_aspect_ratio=decrease:flags=fast_bilinear,pad={canvasW}:{canvasH}:(ow-iw)/2:(oh-ih)/2:color=#090A0F");
         psi.ArgumentList.Add("-pix_fmt");
         psi.ArgumentList.Add("bgra");
         psi.ArgumentList.Add("-f");
@@ -472,12 +570,12 @@ public sealed class EmbeddedClipPlayer : IDisposable
 
         _ = Task.Run(async () =>
         {
-            const int MaxBufferedFrames = 8;
+            const int MaxBufferedFrames = 16;
             var freeSlots = new SemaphoreSlim(MaxBufferedFrames, MaxBufferedFrames);
             var bufferPool = new System.Collections.Concurrent.ConcurrentStack<byte[]>();
             for (int i = 0; i < MaxBufferedFrames; i++)
             {
-                bufferPool.Push(new byte[RawFrameBytes]);
+                bufferPool.Push(new byte[frameBytes]);
             }
             var frameQueue = new System.Collections.Concurrent.ConcurrentQueue<(long Index, byte[] Buffer)>();
             bool readerDone = false;
@@ -496,10 +594,10 @@ public sealed class EmbeddedClipPlayer : IDisposable
                         freeSlots.Wait(cts.Token);
                         if (!bufferPool.TryPop(out var buf))
                         {
-                            buf = new byte[RawFrameBytes];
+                            buf = new byte[frameBytes];
                         }
-                        int read = ReadExact(stream, buf, 0, RawFrameBytes, cts.Token);
-                        if (read < RawFrameBytes)
+                        int read = ReadExact(stream, buf, 0, frameBytes, cts.Token);
+                        if (read < frameBytes)
                         {
                             bufferPool.Push(buf);
                             freeSlots.Release();
@@ -507,8 +605,9 @@ public sealed class EmbeddedClipPlayer : IDisposable
                         }
 
                         frameQueue.Enqueue((idx, buf));
-                        if (idx == 0)
+                        if (idx >= 2)
                         {
+                            // Signal ready once 3 frames are pre-buffered (smooth 125ms head start)
                             firstVideoDecoded.Set();
                         }
                         idx++;
@@ -539,11 +638,12 @@ public sealed class EmbeddedClipPlayer : IDisposable
 
                     if (!startedClock)
                     {
-                        // Align start of video frame #0 with first audio sample reaching speaker
+                        // Wait briefly for 3 pre-buffered frames + audio readiness so A/V start smoothly aligned
+                        firstVideoDecoded.Wait(TimeSpan.FromMilliseconds(350), cts.Token);
                         audioReadyOrSkipped.Wait(TimeSpan.FromMilliseconds(2000), cts.Token);
                         fallbackStopwatch.Restart();
                         startedClock = true;
-                        onRawBgraFrame(item.Buffer, FrameWidth, FrameHeight);
+                        onRawBgraFrame(item.Buffer, canvasW, canvasH);
                         bufferPool.Push(item.Buffer);
                         freeSlots.Release();
                         double clock0 = (audioPlayer != null && !noAudioTrack && audioPlayer.HasHardwareStarted)
@@ -579,7 +679,7 @@ public sealed class EmbeddedClipPlayer : IDisposable
                             : fallbackStopwatch.Elapsed.TotalSeconds;
                     }
 
-                    onRawBgraFrame(item.Buffer, FrameWidth, FrameHeight);
+                    onRawBgraFrame(item.Buffer, canvasW, canvasH);
                     bufferPool.Push(item.Buffer);
                     freeSlots.Release();
                     onPositionChanged?.Invoke(safeStart + masterClock);

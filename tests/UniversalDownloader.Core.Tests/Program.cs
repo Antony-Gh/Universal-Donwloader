@@ -1420,6 +1420,31 @@ RunTest("EmbeddedClipPlayer: ExtractCompleteJpegFrames splits MJPEG SOI..EOI fra
                 AssertTrue(doneEvent.Wait(10000), "StartSyncedPlayback finishes short synthetic clip within timeout");
                 AssertTrue(rawFrames >= 5, $"Expected >= 5 rendered BGRA frames, got {rawFrames}");
                 AssertTrue(lastPos >= 0.0, "Master playback position callback fired cleanly");
+
+                // Verify dynamic 720p (960x540) render canvas plays cleanly too
+                var (hdW, hdH) = UniversalDownloader.Core.Media.EmbeddedClipPlayer.ResolveCanvasForQuality("720p");
+                AssertEqual(960, hdW);
+                AssertEqual(540, hdH);
+                int hdFrames = 0;
+                using var hdDone = new ManualResetEventSlim(false);
+                bool hdStarted = clipPlayer.StartSyncedPlayback(
+                    tempMp4,
+                    tempMp4,
+                    0.0,
+                    0.4,
+                    (buf, w, h) =>
+                    {
+                        if (buf.Length == hdW * hdH * 4 && w == hdW && h == hdH)
+                        {
+                            Interlocked.Increment(ref hdFrames);
+                        }
+                    },
+                    onCompleted: () => hdDone.Set(),
+                    renderWidth: hdW,
+                    renderHeight: hdH);
+                AssertTrue(hdStarted, "StartSyncedPlayback starts cleanly at 720p canvas");
+                AssertTrue(hdDone.Wait(10000), "720p StartSyncedPlayback completes within timeout");
+                AssertTrue(hdFrames >= 4, $"Expected >= 4 960x540 BGRA frames, got {hdFrames}");
             }
         }
         finally
@@ -1427,6 +1452,27 @@ RunTest("EmbeddedClipPlayer: ExtractCompleteJpegFrames splits MJPEG SOI..EOI fra
             try { if (File.Exists(tempMp4)) File.Delete(tempMp4); } catch { }
         }
     }
+
+    // Quality selection helpers resolve canvas sizes and match requested stream heights cleanly
+    var (autoW, autoH) = UniversalDownloader.Core.Media.EmbeddedClipPlayer.ResolveCanvasForQuality("Auto (Smooth)");
+    AssertEqual(640, autoW);
+    AssertEqual(360, autoH);
+    var (fhdW, fhdH) = UniversalDownloader.Core.Media.EmbeddedClipPlayer.ResolveCanvasForQuality("1080p");
+    AssertEqual(1280, fhdW);
+    AssertEqual(720, fhdH);
+    var sampleFormats = new List<UniversalDownloader.Core.Models.FormatInfoModel>
+    {
+        new() { FormatId = "18", Height = 360, VCodec = "avc1", ACodec = "mp4a", DirectUrl = "https://example.com/360.mp4" },
+        new() { FormatId = "22", Height = 720, VCodec = "avc1", ACodec = "mp4a", DirectUrl = "https://example.com/720.mp4" },
+        new() { FormatId = "137", Height = 1080, VCodec = "avc1", ACodec = "none", DirectUrl = "https://example.com/1080.mp4" },
+        new() { FormatId = "140", Height = null, VCodec = "none", ACodec = "mp4a", Tbr = 128, DirectUrl = "https://example.com/audio.m4a" },
+    };
+    var (sel720V, sel720A) = UniversalDownloader.Core.Media.EmbeddedClipPlayer.SelectPreviewStreamsForQuality(sampleFormats, "720p");
+    AssertEqual("https://example.com/720.mp4", sel720V);
+    AssertEqual("https://example.com/720.mp4", sel720A);
+    var (sel1080V, sel1080A) = UniversalDownloader.Core.Media.EmbeddedClipPlayer.SelectPreviewStreamsForQuality(sampleFormats, "1080p");
+    AssertEqual("https://example.com/1080.mp4", sel1080V);
+    AssertEqual("https://example.com/audio.m4a", sel1080A);
 });
 
 
