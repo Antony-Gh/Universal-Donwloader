@@ -1473,6 +1473,23 @@ RunTest("EmbeddedClipPlayer: ExtractCompleteJpegFrames splits MJPEG SOI..EOI fra
     var (sel1080V, sel1080A) = UniversalDownloader.Core.Media.EmbeddedClipPlayer.SelectPreviewStreamsForQuality(sampleFormats, "1080p");
     AssertEqual("https://example.com/1080.mp4", sel1080V);
     AssertEqual("https://example.com/audio.m4a", sel1080A);
+
+    // Ensure YouTube-style higher-res selection prefers unthrottled HLS .m3u8 over raw DASH video-only and ignores storyboards
+    var ytLikeFormats = new List<UniversalDownloader.Core.Models.FormatInfoModel>
+    {
+        new() { FormatId = "sb0", Height = 180, Extension = "mhtml", VCodec = "images", ACodec = "none", DirectUrl = "https://i.ytimg.com/sb/storyboard.mhtml" },
+        new() { FormatId = "18", Height = 360, Extension = "mp4", VCodec = "avc1", ACodec = "mp4a.40.2", DirectUrl = "https://rr.googlevideo.com/18.mp4" },
+        new() { FormatId = "136", Height = 720, Extension = "mp4", VCodec = "avc1", ACodec = "none", DirectUrl = "https://rr.googlevideo.com/136.mp4" },
+        new() { FormatId = "311", Height = 720, Extension = "mp4", VCodec = "avc1", ACodec = "none", DirectUrl = "https://manifest.googlevideo.com/api/manifest/hls_playlist/itag/311/playlist/index.m3u8" },
+        new() { FormatId = "251", Height = null, Extension = "webm", VCodec = "none", ACodec = "opus", Tbr = 132, DirectUrl = "https://rr.googlevideo.com/251.webm" },
+        new() { FormatId = "380", Height = null, Extension = "m4a", VCodec = "none", ACodec = "ac-3", Tbr = 384, DirectUrl = "https://rr.googlevideo.com/380.m4a" },
+    };
+    var (ytAutoV, ytAutoA) = UniversalDownloader.Core.Media.EmbeddedClipPlayer.SelectPreviewStreamsForQuality(ytLikeFormats, "Auto (Smooth)");
+    AssertEqual("https://rr.googlevideo.com/18.mp4", ytAutoV);
+    AssertEqual("https://rr.googlevideo.com/18.mp4", ytAutoA);
+    var (yt720V, yt720A) = UniversalDownloader.Core.Media.EmbeddedClipPlayer.SelectPreviewStreamsForQuality(ytLikeFormats, "720p");
+    AssertEqual("https://manifest.googlevideo.com/api/manifest/hls_playlist/itag/311/playlist/index.m3u8", yt720V);
+    AssertEqual("https://rr.googlevideo.com/251.webm", yt720A);
 });
 
 

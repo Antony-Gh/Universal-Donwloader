@@ -37,7 +37,7 @@
         <StreamGeometry x:Key="EyeIcon">M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17M12,4.5C7,4.5 2.73,7.61 1,12C2.73,16.39 7,19.5 12,19.5C17,19.5 21.27,16.39 23,12C21.27,7.61 17,4.5 12,4.5Z</StreamGeometry>
         <StreamGeometry x:Key="ClockIcon">M12,20A8,8 0 0,0 20,12A8,8 0 0,0 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20M12,2A10,10 0 0,1 22,12A10,10 0 0,1 12,22A10,10 0 0,1 2,12A10,10 0 0,1 12,2M12.5,7V12.25L17,14.92L16.25,16.15L11,13V7H12.5Z</StreamGeometry>
         <StreamGeometry x:Key="InfoCircleIcon">M11,7H13V9H11V7M11,11H13V17H11V11M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,20A8,8 0 0,1 4,12A8,8 0 0,1 12,4A8,8 0 0,1 20,12A8,8 0 0,1 12,20Z</StreamGeometry>
-        <StreamGeometry x:Key="SpinnerIcon">M12,4V2A10,10 0 0,0 2,12H4A8,8 0 0,1 12,4Z</StreamGeometry>
+        <StreamGeometry x:Key="SpinnerIcon">M12,2A10,10 0 1,1 2,12L4.2,12A7.8,7.8 0 1,0 12,4.2Z</StreamGeometry>
         <StreamGeometry x:Key="UpdateIcon">M21,10.12H14.22L16.96,7.3C14.23,4.6 9.81,4.5 7.08,7.2C4.35,9.91 4.35,14.28 7.08,17C9.81,19.7 14.23,19.7 16.96,17C18.32,15.65 19,14.08 19,12.1H21C21,14.08 20.12,16.65 18.36,18.39C14.85,21.87 9.15,21.87 5.64,18.39C2.14,14.92 2.11,9.28 5.62,5.81C9.13,2.34 14.76,2.34 18.27,5.81L21,3V10.12M12.5,8V12.25L16,14.33L15.28,15.54L11,13V8H12.5Z</StreamGeometry>
         <StreamGeometry x:Key="CloseIcon">M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z</StreamGeometry>
         <StreamGeometry x:Key="ArrowUpIcon">M7.41,15.41L12,10.83L16.59,15.41L18,14L12,8L6,14L7.41,15.41Z</StreamGeometry>
@@ -68,6 +68,9 @@
     <Window.Styles>
         <Style Selector="PathIcon.spinner">
             <Setter Property="RenderTransformOrigin" Value="50%,50%"/>
+            <Setter Property="RenderTransform">
+                <RotateTransform Angle="0"/>
+            </Setter>
             <Style.Animations>
                 <Animation Duration="0:0:0.85" IterationCount="Infinite">
                     <KeyFrame Cue="0%">
@@ -139,7 +142,7 @@
                 <Button x:Name="UpdateEngineButton" Padding="10,6" Background="#27272A" Foreground="#E2E8F0" Click="UpdateEngineButton_Click" ToolTip.Tip="Download and update the latest yt-dlp &amp; media extraction engine">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <PathIcon x:Name="UpdateEngineIcon" Data="{StaticResource EngineIcon}" Width="14" Height="14" Foreground="#10B981"/>
-                        <PathIcon x:Name="UpdateEngineSpinner" Classes="spinner" Data="{StaticResource SpinnerIcon}" Width="14" Height="14" Foreground="#10B981" IsVisible="False"/>
+                        <local:DualRingSpinner x:Name="UpdateEngineSpinner" Width="14" Height="14" OuterBrush="#10B981" InnerBrush="#34D399" IsVisible="False"/>
                         <TextBlock x:Name="UpdateEngineText" Text="Update Engine" FontSize="12" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
@@ -152,7 +155,7 @@
                 <Button x:Name="CheckUpdatesButton" Padding="10,6" Background="#27272A" Foreground="#E2E8F0" Click="CheckUpdatesButton_Click" ToolTip.Tip="Check GitHub Releases for a newer version of Universal Media Downloader">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <PathIcon x:Name="CheckUpdatesIcon" Data="{StaticResource UpdateIcon}" Width="14" Height="14" Foreground="#38BDF8"/>
-                        <PathIcon x:Name="CheckUpdatesSpinner" Classes="spinner" Data="{StaticResource SpinnerIcon}" Width="14" Height="14" Foreground="#38BDF8" IsVisible="False"/>
+                        <local:DualRingSpinner x:Name="CheckUpdatesSpinner" Width="14" Height="14" IsVisible="False"/>
                         <TextBlock x:Name="CheckUpdatesText" Text="Check Updates" FontSize="12" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
@@ -229,7 +232,7 @@
                                     <Button x:Name="InspectButton" Grid.Column="4" Margin="8,0,0,0" Padding="12,8" Background="#374151" Click="InspectButton_Click" ToolTip.Tip="Inspect every video/audio resolution, codec, bitrate, and profile image rendition on the Streams Explorer tab without downloading.">
                                         <StackPanel Orientation="Horizontal" Spacing="6">
                                             <PathIcon x:Name="InspectIconPath" Data="{StaticResource InspectIcon}" Width="13" Height="13" Foreground="#94A3B8"/>
-                                            <PathIcon x:Name="InspectSpinner" Classes="spinner" Data="{StaticResource SpinnerIcon}" Width="13" Height="13" Foreground="#38BDF8" IsVisible="False"/>
+                                            <local:DualRingSpinner x:Name="InspectSpinner" Width="14" Height="14" IsVisible="False"/>
                                             <TextBlock x:Name="InspectButtonText" Text="Inspect Streams" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </Button>
@@ -324,7 +327,7 @@
                                     <Border Grid.Column="0" Width="170" Height="96" CornerRadius="8" ClipToBounds="True" Background="#090A0F" VerticalAlignment="Top">
                                         <Panel>
                                             <Image x:Name="ThumbnailImage" Stretch="UniformToFill"/>
-                                            <PathIcon x:Name="ThumbnailSpinner" Classes="spinner" Data="{StaticResource SpinnerIcon}" Width="26" Height="26" Foreground="#38BDF8" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="False"/>
+                                            <local:DualRingSpinner x:Name="ThumbnailSpinner" Width="28" Height="28" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="False"/>
                                             <!-- Duration Badge overlay at bottom right -->
                                             <Border x:Name="DurationBadge" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="6" Background="#DD000000" CornerRadius="4" Padding="5,2" IsVisible="False">
                                                 <TextBlock x:Name="DurationLabel" Text="00:00" Foreground="White" FontSize="11" FontWeight="Bold"/>
@@ -354,7 +357,7 @@
                                             <Button x:Name="CopyAllProfileInfoButton" IsVisible="False" Margin="0,0,6,3" Padding="7,2" Background="#1E1B4B" BorderBrush="#6366F1" BorderThickness="1" CornerRadius="4" Click="CopyAllProfileInfoButton_Click" ToolTip.Tip="Copy all public profile details to clipboard">
                                                 <TextBlock x:Name="CopyAllProfileInfoText" Text="Copy All Info" Foreground="#C7D2FE" FontSize="10" FontWeight="SemiBold"/>
                                             </Button>
-                                            <PathIcon x:Name="MetadataHeaderSpinner" Classes="spinner" Data="{StaticResource SpinnerIcon}" Width="12" Height="12" Foreground="#38BDF8" Margin="0,0,6,3" VerticalAlignment="Center" IsVisible="False"/>
+                                            <local:DualRingSpinner x:Name="MetadataHeaderSpinner" Width="13" Height="13" Margin="0,0,6,3" VerticalAlignment="Center" IsVisible="False"/>
                                             <TextBlock x:Name="MetadataLoadingText" Text="Loading media details..." Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3" VerticalAlignment="Center" IsVisible="False"/>
                                         </WrapPanel>
 
@@ -445,7 +448,7 @@
                                         </Grid>
                                         <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                             <TextBlock x:Name="PlaylistUploaderLabel" Text="" FontSize="12" Foreground="#94A3B8" VerticalAlignment="Center"/>
-                                            <PathIcon x:Name="PlaylistScanSpinner" Classes="spinner" Data="{StaticResource SpinnerIcon}" Width="12" Height="12" Foreground="#38BDF8" VerticalAlignment="Center" IsVisible="False"/>
+                                            <local:DualRingSpinner x:Name="PlaylistScanSpinner" Width="13" Height="13" VerticalAlignment="Center" IsVisible="False"/>
                                             <TextBlock x:Name="PlaylistScanStatusLabel" Text="" FontSize="11" Foreground="#38BDF8" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                         </StackPanel>
                                     </StackPanel>
@@ -477,7 +480,7 @@
                                                         <Border Grid.Column="1" Width="132" Height="74" CornerRadius="6" ClipToBounds="True" Background="#090A0F" Margin="0,0,12,0" VerticalAlignment="Center">
                                                             <Panel>
                                                                 <Image Source="{Binding ThumbnailBitmap}" Stretch="UniformToFill"/>
-                                                                <PathIcon Classes="spinner" Data="{StaticResource SpinnerIcon}" Width="20" Height="20" Foreground="#38BDF8" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsThumbnailLoading}"/>
+                                                                <local:DualRingSpinner Width="22" Height="22" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsThumbnailLoading}"/>
                                                                 <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="4" Background="#CC000000" CornerRadius="4" Padding="5,1">
                                                                     <TextBlock Text="{Binding IndexBadge}" Foreground="#E2E8F0" FontSize="10" FontWeight="Bold"/>
                                                                 </Border>
@@ -499,7 +502,7 @@
 
                                                             <!-- Loading supported qualities indicator -->
                                                             <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,0,0" IsVisible="{Binding IsLoadingQualities}">
-                                                                <PathIcon Classes="spinner" Data="{StaticResource SpinnerIcon}" Width="11" Height="11" Foreground="#38BDF8" VerticalAlignment="Center"/>
+                                                                <local:DualRingSpinner Width="12" Height="12" VerticalAlignment="Center"/>
                                                                 <TextBlock Text="Loading supported qualities..." FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center"/>
                                                             </StackPanel>
 
@@ -754,16 +757,17 @@
                                                         <TextBlock x:Name="ClipPlayerHudTimeBadge" Text="00:00 / --:--" Foreground="#F8FAFC" FontSize="12" FontWeight="Bold"/>
                                                     </Border>
                                                     <Border x:Name="ClipFrameBusyBadge" IsVisible="False" VerticalAlignment="Top" HorizontalAlignment="Right" Margin="10"
-                                                            Background="#CC18181B" BorderBrush="#38BDF8" BorderThickness="1" CornerRadius="6" Padding="8,4" IsHitTestVisible="False">
-                                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                                            <PathIcon Classes="spinner" Data="{StaticResource SpinnerIcon}" Width="12" Height="12" Foreground="#38BDF8"/>
-                                                            <TextBlock x:Name="ClipFrameBusyText" Text="Loading frame..." Foreground="#38BDF8" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                            Background="#D90F172A" BorderBrush="#6638BDF8" BorderThickness="1" CornerRadius="16" Padding="10,4" IsHitTestVisible="False">
+                                                        <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                                                            <local:DualRingSpinner Width="14" Height="14"/>
+                                                            <TextBlock x:Name="ClipFrameBusyText" Text="Loading frame..." Foreground="#E0F2FE" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                                         </StackPanel>
                                                     </Border>
-                                                    <Border x:Name="ClipCenterSpinnerBadge" IsVisible="False" Width="56" Height="56" CornerRadius="28"
-                                                            Background="#CC0F172A" BorderBrush="#38BDF8" BorderThickness="1.5"
+                                                    <Border x:Name="ClipCenterSpinnerBadge" IsVisible="False" Width="64" Height="64" CornerRadius="32"
+                                                            Background="#D90B1020" BorderBrush="#6638BDF8" BorderThickness="1.5"
+                                                            BoxShadow="0 6 24 0 #90000000, 0 0 18 0 #4422D3EE"
                                                             HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
-                                                        <PathIcon Classes="spinner" Data="{StaticResource SpinnerIcon}" Width="26" Height="26" Foreground="#38BDF8" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                        <local:DualRingSpinner Width="38" Height="38" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                     </Border>
                                                     <Button x:Name="ClipOverlayPlayButton" Width="54" Height="54" CornerRadius="27"
                                                             Background="#CC4F46E5" BorderBrush="#C7D2FE" BorderThickness="1.5"
@@ -997,7 +1001,7 @@
                                     ToolTip.Tip="Download a profile picture from a public URL or platform:username (e.g. instagram:user, facebook:user, snapchat:user, tiktok:user, x:user). Uses your configured Browser Cookies or cookies.txt for profiles your account is authorized to view.">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <PathIcon x:Name="ProfilePicIcon" Data="{StaticResource UserIcon}" Width="14" Height="14" Foreground="#38BDF8"/>
-                                    <PathIcon x:Name="ProfilePicSpinner" Classes="spinner" Data="{StaticResource SpinnerIcon}" Width="14" Height="14" Foreground="#38BDF8" IsVisible="False"/>
+                                    <local:DualRingSpinner x:Name="ProfilePicSpinner" Width="14" Height="14" IsVisible="False"/>
                                     <TextBlock x:Name="ProfilePicButtonText" Text="Profile Pic" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
@@ -1005,7 +1009,7 @@
                                     ToolTip.Tip="Download a public cover or banner photo from a profile URL or platform:username (e.g. facebook:user, snapchat:user, x:user, youtube:user).">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <PathIcon x:Name="CoverImageIcon" Data="{StaticResource ImageIcon}" Width="14" Height="14" Foreground="#34D399"/>
-                                    <PathIcon x:Name="CoverImageSpinner" Classes="spinner" Data="{StaticResource SpinnerIcon}" Width="14" Height="14" Foreground="#34D399" IsVisible="False"/>
+                                    <local:DualRingSpinner x:Name="CoverImageSpinner" Width="14" Height="14" OuterBrush="#34D399" InnerBrush="#10B981" IsVisible="False"/>
                                     <TextBlock x:Name="CoverImageButtonText" Text="Cover Image" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
@@ -1235,7 +1239,7 @@
                             <Button x:Name="RefreshStreamsButton" Grid.Column="1" Padding="10,6" Background="#374151" Foreground="White" Click="InspectButton_Click">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <PathIcon x:Name="RefreshStreamsIconPath" Data="{StaticResource RefreshIcon}" Width="13" Height="13" Foreground="#94A3B8"/>
-                                    <PathIcon x:Name="RefreshStreamsSpinner" Classes="spinner" Data="{StaticResource SpinnerIcon}" Width="13" Height="13" Foreground="#38BDF8" IsVisible="False"/>
+                                    <local:DualRingSpinner x:Name="RefreshStreamsSpinner" Width="14" Height="14" IsVisible="False"/>
                                     <TextBlock x:Name="RefreshStreamsButtonText" Text="Refresh Streams" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
@@ -1250,7 +1254,7 @@
                         <Border x:Name="StreamsLoadingPanel" IsVisible="False" Background="#14141A" CornerRadius="8" Padding="24" BorderBrush="#27272A" BorderThickness="1">
                             <StackPanel Spacing="12" HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
-                                    <PathIcon Classes="spinner" Data="{StaticResource SpinnerIcon}" Width="20" Height="20" Foreground="#38BDF8"/>
+                                    <local:DualRingSpinner Width="22" Height="22"/>
                                     <TextBlock x:Name="StreamsLoadingLabel" Text="Inspecting available video &amp; audio streams..." Foreground="#E2E8F0" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
                                 </StackPanel>
                                 <ProgressBar IsIndeterminate="True" Width="280" Height="4" Foreground="#6366F1"/>
@@ -1270,7 +1274,7 @@
                                         <Border Grid.Column="0" IsVisible="{Binding IsImage}" Width="44" Height="44" CornerRadius="6" ClipToBounds="True" Background="#090A0F" BorderBrush="#27272A" BorderThickness="1" Margin="0,0,10,0" VerticalAlignment="Center">
                                             <Panel>
                                                 <Image Source="{Binding PreviewBitmap}" Stretch="UniformToFill"/>
-                                                <PathIcon Classes="spinner" Data="{StaticResource SpinnerIcon}" Width="14" Height="14" Foreground="#38BDF8" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsLoadingPreview}"/>
+                                                <local:DualRingSpinner Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsLoadingPreview}"/>
                                             </Panel>
                                         </Border>
                                         <!-- Resolution / Type and Extension Badge -->
@@ -2117,7 +2121,7 @@
         <!-- Status Footer -->
         <Border Grid.Row="3" Background="#18181B" CornerRadius="6" Padding="10" Margin="0,12,0,0">
             <Grid ColumnDefinitions="Auto,*,Auto">
-                <PathIcon x:Name="GlobalSpinner" Grid.Column="0" Classes="spinner" Data="{StaticResource SpinnerIcon}" Width="14" Height="14" Foreground="#38BDF8" Margin="0,0,8,0" VerticalAlignment="Center" IsVisible="False"/>
+                <local:DualRingSpinner x:Name="GlobalSpinner" Grid.Column="0" Width="15" Height="15" Margin="0,0,8,0" VerticalAlignment="Center" IsVisible="False"/>
                 <TextBlock x:Name="GlobalStatusText" Grid.Column="1" Text="Ready" Foreground="#9CA3AF" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                 <ProgressBar x:Name="GlobalActivityBar" Grid.Column="2" IsIndeterminate="True" Width="90" Height="4" Foreground="#6366F1" VerticalAlignment="Center" Margin="10,0,0,0" IsVisible="False"/>
             </Grid>
@@ -2148,16 +2152,17 @@
                     <Grid>
                         <Image x:Name="FullscreenVideoImage" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         <Border x:Name="FullscreenBusyBadge" IsVisible="False" VerticalAlignment="Top" HorizontalAlignment="Right" Margin="18"
-                                Background="#CC18181B" BorderBrush="#38BDF8" BorderThickness="1" CornerRadius="6" Padding="10,5" IsHitTestVisible="False">
-                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                <PathIcon Classes="spinner" Data="{StaticResource SpinnerIcon}" Width="14" Height="14" Foreground="#38BDF8"/>
-                                <TextBlock x:Name="FullscreenBusyText" Text="Buffering..." Foreground="#38BDF8" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                Background="#D90F172A" BorderBrush="#6638BDF8" BorderThickness="1" CornerRadius="18" Padding="12,5" IsHitTestVisible="False">
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <local:DualRingSpinner Width="15" Height="15"/>
+                                <TextBlock x:Name="FullscreenBusyText" Text="Buffering..." Foreground="#E0F2FE" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Border>
-                        <Border x:Name="FullscreenCenterSpinnerBadge" IsVisible="False" Width="68" Height="68" CornerRadius="34"
-                                Background="#CC0F172A" BorderBrush="#38BDF8" BorderThickness="1.5"
+                        <Border x:Name="FullscreenCenterSpinnerBadge" IsVisible="False" Width="74" Height="74" CornerRadius="37"
+                                Background="#D90B1020" BorderBrush="#6638BDF8" BorderThickness="1.5"
+                                BoxShadow="0 8 28 0 #99000000, 0 0 22 0 #4D22D3EE"
                                 HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
-                            <PathIcon Classes="spinner" Data="{StaticResource SpinnerIcon}" Width="32" Height="32" Foreground="#38BDF8" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <local:DualRingSpinner Width="44" Height="44" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <Button x:Name="FullscreenOverlayPlayButton" Width="72" Height="72" CornerRadius="36"
                                 Background="#CC4F46E5" BorderBrush="#C7D2FE" BorderThickness="2"

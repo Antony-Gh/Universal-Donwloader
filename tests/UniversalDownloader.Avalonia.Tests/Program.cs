@@ -118,6 +118,7 @@ internal static class Program
                 Dispatcher.UIThread.RunJobs();
                 AssertTrue(!win.ClipFullscreenOverlay.IsVisible, "ExitFullscreenPlayer closes ClipFullscreenOverlay");
                 AssertTrue(win.ClipCenterSpinnerBadge != null && win.FullscreenCenterSpinnerBadge != null, "Clip player frame loading spinners must exist in inline and fullscreen viewports");
+                AssertTrue(win.ClipCenterSpinnerBadge!.Child is DualRingSpinner && win.FullscreenCenterSpinnerBadge!.Child is DualRingSpinner, "Inline and fullscreen center spinner badges must use DualRingSpinner");
                 AssertTrue(win.ClipPreviewViewport.Focusable, "ClipPreviewViewport must be Focusable for keyboard player shortcuts");
                 AssertTrue(win.ClipPreviewQualityCombo != null && win.FullscreenQualityCombo != null, "Inline and Fullscreen quality selectors must exist");
 
@@ -126,6 +127,7 @@ internal static class Program
                 win.ClipRangeSliderControl.PlaybackPosition = 30.0;
                 AssertTrue(!win.HandlePlayerKeyShortcut(Key.Right, KeyModifiers.None, win.UrlTextBox), "Typing in a TextBox must never trigger player Right Arrow seek shortcut");
                 AssertTrue(win.HandlePlayerKeyShortcut(Key.Right, KeyModifiers.None, win.ClipPreviewViewport), "Right Arrow seeks +5s on ClipPlayer");
+                AssertTrue(win.ClipCenterSpinnerBadge.IsVisible && win.ClipFrameBusyBadge.IsVisible, "Seeking/scrubbing while paused immediately shows DualRingSpinner without delay");
                 AssertTrue(Math.Abs((win.ClipRangeSliderControl.PlaybackPosition ?? 0) - 35.0) < 0.1, "Right Arrow advances position from 30s to 35s");
                 AssertTrue(win.HandlePlayerKeyShortcut(Key.Left, KeyModifiers.None, win.ClipPreviewViewport), "Left Arrow seeks -5s on ClipPlayer");
                 AssertTrue(Math.Abs((win.ClipRangeSliderControl.PlaybackPosition ?? 0) - 30.0) < 0.1, "Left Arrow rewinds position from 35s back to 30s");

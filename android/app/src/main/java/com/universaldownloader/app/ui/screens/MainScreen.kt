@@ -12,13 +12,24 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import com.universaldownloader.app.BuildConfig
 import com.universaldownloader.app.R
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -2839,41 +2850,34 @@ private fun DownloadTab(
 
                                 if (state.isLoadingClipPreview || isClipFrameBusy) {
                                     Surface(
-                                        color = Color(0xCC0F172A),
+                                        color = Color(0xD90B1020),
                                         shape = CircleShape,
-                                        border = BorderStroke(1.5.dp, AccentSky),
+                                        border = BorderStroke(1.5.dp, Color(0x6638BDF8)),
                                         modifier = Modifier
                                             .align(Alignment.Center)
-                                            .size(52.dp),
+                                            .size(60.dp),
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(26.dp),
-                                                strokeWidth = 3.dp,
-                                                color = AccentSky,
-                                            )
+                                            DualRingSpinner(modifier = Modifier.size(34.dp))
                                         }
                                     }
                                     Surface(
-                                        color = Color(0xCC18181B),
-                                        shape = RoundedCornerShape(6.dp),
+                                        color = Color(0xD90F172A),
+                                        border = BorderStroke(1.dp, Color(0x6638BDF8)),
+                                        shape = RoundedCornerShape(16.dp),
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
                                             .padding(8.dp),
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         ) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(12.dp),
-                                                strokeWidth = 2.dp,
-                                                color = AccentSky,
-                                            )
+                                            DualRingSpinner(modifier = Modifier.size(14.dp))
                                             Text(
                                                 if (state.isLoadingClipPreview) "Loading stream..." else "Loading frame...",
-                                                color = AccentSky,
+                                                color = Color(0xFFE0F2FE),
                                                 fontSize = 10.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                             )
@@ -3136,14 +3140,17 @@ private fun DownloadTab(
                             var fsVideoView by remember { mutableStateOf<VideoView?>(null) }
                             var fsMediaPlayer by remember { mutableStateOf<android.media.MediaPlayer?>(null) }
                             var fsPlaying by remember { mutableStateOf(isClipPlaying) }
+                            var fsBusy by remember { mutableStateOf(true) }
 
                             val fsSeekTo: (Long) -> Unit = { targetSec ->
                                 val ms = (targetSec.coerceIn(0L, totalDurSec) * 1000L)
                                 val mp = fsMediaPlayer
+                                fsBusy = true
                                 if (mp != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                                    try { mp.seekTo(ms, android.media.MediaPlayer.SEEK_CLOSEST) } catch (_: Exception) { fsVideoView?.seekTo(ms.toInt()) }
+                                    try { mp.seekTo(ms, android.media.MediaPlayer.SEEK_CLOSEST) } catch (_: Exception) { fsVideoView?.seekTo(ms.toInt()); fsBusy = false }
                                 } else {
                                     fsVideoView?.seekTo(ms.toInt())
+                                    if (mp == null) fsBusy = false
                                 }
                             }
 
@@ -3245,16 +3252,25 @@ private fun DownloadTab(
                                         factory = { ctx ->
                                             VideoView(ctx).apply {
                                                 tag = previewUrl
+                                                fsBusy = true
                                                 setOnPreparedListener { mp ->
                                                     fsMediaPlayer = mp
+                                                    mp.setOnSeekCompleteListener { fsBusy = false }
                                                     val vol = if (isClipMuted) 0f else 1f
                                                     try { mp.setVolume(vol, vol) } catch (_: Exception) {}
                                                     fsSeekTo(playheadSec)
+                                                    fsBusy = false
                                                     if (fsPlaying) start()
                                                 }
                                                 setOnCompletionListener {
                                                     fsPlaying = false
+                                                    fsBusy = false
                                                     isClipPlaying = false
+                                                }
+                                                setOnErrorListener { _, _, _ ->
+                                                    fsPlaying = false
+                                                    fsBusy = false
+                                                    true
                                                 }
                                                 setVideoURI(Uri.parse(previewUrl))
                                                 fsVideoView = this
@@ -3263,6 +3279,7 @@ private fun DownloadTab(
                                         update = { vv ->
                                             if (vv.tag != previewUrl) {
                                                 vv.tag = previewUrl
+                                                fsBusy = true
                                                 vv.setVideoURI(Uri.parse(previewUrl))
                                             }
                                         },
@@ -3283,6 +3300,21 @@ private fun DownloadTab(
                                                 }
                                             },
                                     )
+
+                                    if (fsBusy) {
+                                        Surface(
+                                            color = Color(0xD90B1020),
+                                            shape = CircleShape,
+                                            border = BorderStroke(1.5.dp, Color(0x6638BDF8)),
+                                            modifier = Modifier
+                                                .align(Alignment.Center)
+                                                .size(72.dp),
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                DualRingSpinner(modifier = Modifier.size(42.dp))
+                                            }
+                                        }
+                                    }
 
                                     // Top Bar
                                     Row(
@@ -4649,6 +4681,61 @@ internal fun ChangeLogDialog(
                     Text(strings.viewFullChangelog, color = AccentSky, fontSize = 11.sp)
                 }
             },
+        )
+    }
+}
+
+@Composable
+private fun DualRingSpinner(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "DualRingSpinner")
+    val outerAngle by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 850, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "OuterRingClockwise",
+    )
+    val innerAngle by transition.animateFloat(
+        initialValue = 360f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1100, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "InnerRingCounterClockwise",
+    )
+
+    Canvas(modifier = modifier) {
+        val diameter = size.minDimension
+        val outerStroke = (diameter * 0.125f).coerceIn(2f, 8f)
+        val innerStroke = (diameter * 0.105f).coerceIn(1.5f, 6f)
+        val inset = diameter * 0.24f
+
+        drawCircle(
+            color = Color(0x3338BDF8),
+            radius = (diameter - outerStroke) / 2f,
+            style = Stroke(width = outerStroke * 0.75f),
+        )
+        drawArc(
+            color = Color(0xFF22D3EE),
+            startAngle = outerAngle,
+            sweepAngle = 245f,
+            useCenter = false,
+            topLeft = Offset(outerStroke / 2f, outerStroke / 2f),
+            size = Size(diameter - outerStroke, diameter - outerStroke),
+            style = Stroke(width = outerStroke, cap = StrokeCap.Round),
+        )
+        val innerDim = (diameter - inset * 2f).coerceAtLeast(4f)
+        drawArc(
+            color = Color(0xFF818CF8),
+            startAngle = innerAngle + 35f,
+            sweepAngle = 210f,
+            useCenter = false,
+            topLeft = Offset(inset, inset),
+            size = Size(innerDim, innerDim),
+            style = Stroke(width = innerStroke, cap = StrokeCap.Round),
         )
     }
 }

@@ -97,9 +97,29 @@ public sealed class EmbeddedClipPlayer : IDisposable
         };
     }
 
+    private static bool IsM3u8Url(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return false;
+        return url.Contains(".m3u8", StringComparison.OrdinalIgnoreCase) ||
+               url.Contains("hls_playlist", StringComparison.OrdinalIgnoreCase) ||
+               url.Contains("manifest.googlevideo.com", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static int GetCodecSpeedRank(string? vcodec)
+    {
+        if (string.IsNullOrWhiteSpace(vcodec)) return 2;
+        if (vcodec.StartsWith("avc", StringComparison.OrdinalIgnoreCase) ||
+            vcodec.Contains("h264", StringComparison.OrdinalIgnoreCase)) return 3;
+        if (vcodec.StartsWith("vp9", StringComparison.OrdinalIgnoreCase) ||
+            vcodec.StartsWith("vp09", StringComparison.OrdinalIgnoreCase)) return 2;
+        if (vcodec.StartsWith("av01", StringComparison.OrdinalIgnoreCase)) return 0; // Heavy software decode
+        return 1;
+    }
+
     /// <summary>
     /// Selects the optimal video + audio stream URLs for the requested preview quality,
-    /// preferring single-stream muxed formats at matching heights for minimum buffering lag.
+    /// preferring fast progressive muxed formats (for Auto/360p) or unthrottled HLS/H264 streams
+    /// at higher heights so switching quality starts in ~1s without hanging.
     /// </summary>
     public static (string? VideoUrl, string? AudioUrl) SelectPreviewStreamsForQuality(
         IReadOnlyList<Models.FormatInfoModel>? playableFormats,
@@ -110,18 +130,36 @@ public sealed class EmbeddedClipPlayer : IDisposable
             return (null, null);
         }
 
+        var validFormats = playableFormats
+            .Where(f => !f.IsImage &&
+                        !string.IsNullOrWhiteSpace(f.DirectUrl) &&
+                        !string.Equals(f.Extension, "mhtml", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(f.VCodec, "images", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        if (validFormats.Count == 0)
+        {
+            return (null, null);
+        }
+
         Models.FormatInfoModel? chosenVideo;
         if (string.IsNullOrWhiteSpace(qualityPreference) ||
             qualityPreference.StartsWith("Auto", StringComparison.OrdinalIgnoreCase))
         {
-            chosenVideo = playableFormats
-                .Where(f => f.HasVideo && f.HasAudio)
+            chosenVideo = validFormats
+                .Where(f => f.HasVideo && f.HasAudio && !IsM3u8Url(f.DirectUrl))
                 .OrderByDescending(f => (f.Height ?? 0) is >= 360 and <= 720 ? 2 : ((f.Height ?? 0) <= 1080 ? 1 : 0))
                 .ThenBy(f => Math.Abs((f.Height ?? 480) - 480))
                 .FirstOrDefault()
-                ?? playableFormats
+                ?? validFormats
+                    .Where(f => f.HasVideo && f.HasAudio)
+                    .OrderByDescending(f => !IsM3u8Url(f.DirectUrl) ? 1 : 0)
+                    .ThenBy(f => Math.Abs((f.Height ?? 480) - 480))
+                    .FirstOrDefault()
+                ?? validFormats
                     .Where(f => f.HasVideo)
-                    .OrderByDescending(f => (f.Height ?? 0) is >= 360 and <= 720 ? 2 : ((f.Height ?? 0) <= 1080 ? 1 : 0))
+                    .OrderByDescending(f => IsM3u8Url(f.DirectUrl) ? 2 : 1)
+                    .ThenByDescending(f => GetCodecSpeedRank(f.VCodec))
                     .ThenBy(f => Math.Abs((f.Height ?? 480) - 480))
                     .FirstOrDefault();
         }
@@ -132,22 +170,31 @@ public sealed class EmbeddedClipPlayer : IDisposable
             if (int.TryParse(digits, out var h)) targetHeight = h;
             else if (qualityPreference.Contains("4K", StringComparison.OrdinalIgnoreCase)) targetHeight = 2160;
 
-            chosenVideo = playableFormats
+            chosenVideo = validFormats
                 .Where(f => f.HasVideo)
                 .OrderByDescending(f => (f.Height ?? 0) <= targetHeight ? 1 : 0)
                 .ThenBy(f => Math.Abs((f.Height ?? 0) - targetHeight))
+                // Rank: direct progressive muxed (3) > unthrottled HLS m3u8 (2) > direct separate stream (1)
+                .ThenByDescending(f =>
+                    (f.HasAudio && !IsM3u8Url(f.DirectUrl)) ? 3 :
+                    (IsM3u8Url(f.DirectUrl) ? 2 : 1))
+                .ThenByDescending(f => GetCodecSpeedRank(f.VCodec))
                 .ThenByDescending(f => f.HasAudio ? 1 : 0)
                 .FirstOrDefault();
         }
 
         var chosenAudio = (chosenVideo != null && chosenVideo.HasAudio)
             ? chosenVideo
-            : playableFormats
+            : validFormats
                 .Where(f => f.HasAudio && !f.HasVideo)
-                .OrderByDescending(f => f.Tbr ?? 0)
-                .ThenByDescending(f => f.Filesize ?? f.FilesizeApprox ?? 0)
+                .OrderByDescending(f => !IsM3u8Url(f.DirectUrl) ? 2 : 1)
+                // Prefer lightweight stereo Opus / AAC preview audio (fast start) over heavy 384kbps+ surround tracks
+                .ThenByDescending(f => string.Equals(f.ACodec, "opus", StringComparison.OrdinalIgnoreCase) ? 3 :
+                                       (f.ACodec.StartsWith("mp4a", StringComparison.OrdinalIgnoreCase) ? 2 : 0))
+                .ThenByDescending(f => (f.Tbr ?? 0) is >= 64 and <= 192 ? 1 : 0)
+                .ThenByDescending(f => f.Tbr ?? 0)
                 .FirstOrDefault()
-                ?? playableFormats.FirstOrDefault(f => f.HasAudio);
+                ?? validFormats.FirstOrDefault(f => f.HasAudio);
 
         return (chosenVideo?.DirectUrl, chosenAudio?.DirectUrl);
     }
@@ -247,14 +294,26 @@ public sealed class EmbeddedClipPlayer : IDisposable
                      sourceUrlOrPath.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
         if (!isUrl) return;
 
-        psi.ArgumentList.Add("-reconnect");
-        psi.ArgumentList.Add("1");
-        psi.ArgumentList.Add("-reconnect_streamed");
-        psi.ArgumentList.Add("1");
-        psi.ArgumentList.Add("-reconnect_delay_max");
-        psi.ArgumentList.Add("3");
+        // Bound network I/O & probing so stalled/throttled HTTP segments never hang FFmpeg indefinitely
+        psi.ArgumentList.Add("-rw_timeout");
+        psi.ArgumentList.Add("8000000");
+        psi.ArgumentList.Add("-probesize");
+        psi.ArgumentList.Add("131072");
+        psi.ArgumentList.Add("-analyzeduration");
+        psi.ArgumentList.Add("1000000");
+
+        if (!IsM3u8Url(sourceUrlOrPath))
+        {
+            psi.ArgumentList.Add("-reconnect");
+            psi.ArgumentList.Add("1");
+            psi.ArgumentList.Add("-reconnect_streamed");
+            psi.ArgumentList.Add("1");
+            psi.ArgumentList.Add("-reconnect_delay_max");
+            psi.ArgumentList.Add("3");
+        }
+
         psi.ArgumentList.Add("-user_agent");
-        psi.ArgumentList.Add("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36");
+        psi.ArgumentList.Add("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36");
     }
 
     private static ProcessStartInfo CreateFfmpegStartInfo(string ffmpegPath)
@@ -313,9 +372,13 @@ public sealed class EmbeddedClipPlayer : IDisposable
         proc.ErrorDataReceived += (_, _) => { };
         proc.BeginErrorReadLine();
 
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(TimeSpan.FromSeconds(8));
+        var effToken = timeoutCts.Token;
+
         try
         {
-            using var reg = cancellationToken.Register(() =>
+            using var reg = effToken.Register(() =>
             {
                 try
                 {
@@ -325,8 +388,8 @@ public sealed class EmbeddedClipPlayer : IDisposable
             });
 
             using var ms = new MemoryStream();
-            await proc.StandardOutput.BaseStream.CopyToAsync(ms, cancellationToken).ConfigureAwait(false);
-            await proc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            await proc.StandardOutput.BaseStream.CopyToAsync(ms, effToken).ConfigureAwait(false);
+            await proc.WaitForExitAsync(effToken).ConfigureAwait(false);
             var bytes = ms.ToArray();
             return bytes.Length >= 4 && bytes[0] == 0xFF && bytes[1] == 0xD8 ? bytes : null;
         }

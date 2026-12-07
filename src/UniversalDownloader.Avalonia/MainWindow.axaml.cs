@@ -54,6 +54,7 @@ public partial class MainWindow : Window
     private string _selectedClipPreviewQuality = "Auto (Smooth)";
     private bool _isSyncingPreviewQuality = false;
     private int _clipFramePostPending = 0;
+    private long _clipStreamAttemptId = 0;
     private WriteableBitmap? _clipWriteableBitmapA;
     private WriteableBitmap? _clipWriteableBitmapB;
     private bool _useSecondaryWriteableBitmap = false;
@@ -4572,7 +4573,26 @@ public partial class MainWindow : Window
                 return;
             }
 
-            var frameBytes = await _embeddedClipPlayer.GrabFrameAsync(videoUrl, targetSec, token);
+            using var grabTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+            grabTimeoutCts.CancelAfter(TimeSpan.FromSeconds(8));
+            var frameBytes = await _embeddedClipPlayer.GrabFrameAsync(videoUrl, targetSec, grabTimeoutCts.Token);
+
+            // If a higher-resolution stream timed out or failed frame grab, retry once on fast smooth Auto stream
+            if (!token.IsCancellationRequested &&
+                (frameBytes == null || frameBytes.Length == 0) &&
+                !_selectedClipPreviewQuality.StartsWith("Auto", StringComparison.OrdinalIgnoreCase) &&
+                _currentFormats != null)
+            {
+                var (fallbackVideoUrl, _) = UniversalDownloader.Core.Media.EmbeddedClipPlayer.SelectPreviewStreamsForQuality(_currentFormats, "Auto (Smooth)");
+                if (!string.IsNullOrWhiteSpace(fallbackVideoUrl) &&
+                    !string.Equals(fallbackVideoUrl, videoUrl, StringComparison.Ordinal))
+                {
+                    using var fallbackCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    fallbackCts.CancelAfter(TimeSpan.FromSeconds(8));
+                    frameBytes = await _embeddedClipPlayer.GrabFrameAsync(fallbackVideoUrl, targetSec, fallbackCts.Token);
+                }
+            }
+
             if (!token.IsCancellationRequested && frameBytes != null && frameBytes.Length > 0)
             {
                 await Dispatcher.UIThread.InvokeAsync(() => SetClipPreviewBitmap(frameBytes));
@@ -4665,12 +4685,15 @@ public partial class MainWindow : Window
         }
     }
 
-    private void StartInlineClipStream(string? videoUrl, string? audioUrl, double playFrom, double? endSec, double totalDur)
+    private void StartInlineClipStream(string? videoUrl, string? audioUrl, double playFrom, double? endSec, double totalDur, bool allowAutoFallback = true)
     {
         lock (_clipFrameLock)
         {
             _clipFrameCts?.Cancel();
         }
+        long attemptId = Interlocked.Increment(ref _clipStreamAttemptId);
+        int framesDelivered = 0;
+
         _embeddedClipPlayer.Stop();
         _miniPlayer.Stop();
         _miniPlayer.Close();
@@ -4679,6 +4702,14 @@ public partial class MainWindow : Window
         _embeddedClipPlayer.SetVolume((int)ClipVolumeSlider.Value);
         _isClipPlayerSession = true;
         _isClipPaused = false;
+
+        if (!string.IsNullOrWhiteSpace(videoUrl))
+        {
+            string busyMsg = _selectedClipPreviewQuality.StartsWith("Auto", StringComparison.OrdinalIgnoreCase)
+                ? "Buffering clip..."
+                : $"Loading {_selectedClipPreviewQuality}...";
+            SetClipFrameLoading(true, busyMsg);
+        }
 
         bool syncedStarted = false;
         if (!string.IsNullOrWhiteSpace(videoUrl))
@@ -4691,7 +4722,8 @@ public partial class MainWindow : Window
                 endSec,
                 onRawBgraFrame: (bytes, w, h) =>
                 {
-                    if (!_isClipPlayerSession || _isClipPaused) return;
+                    if (!_isClipPlayerSession || _isClipPaused || Interlocked.Read(ref _clipStreamAttemptId) != attemptId) return;
+                    Interlocked.Increment(ref framesDelivered);
                     UpdateClipLatestBgraBuffer(bytes, w, h);
                     if (Interlocked.CompareExchange(ref _clipFramePostPending, 1, 0) == 0)
                     {
@@ -4699,7 +4731,7 @@ public partial class MainWindow : Window
                         {
                             try
                             {
-                                if (_isClipPlayerSession && !_isClipPaused)
+                                if (_isClipPlayerSession && !_isClipPaused && Interlocked.Read(ref _clipStreamAttemptId) == attemptId)
                                 {
                                     SetClipFrameLoading(false);
                                 }
@@ -4714,7 +4746,7 @@ public partial class MainWindow : Window
                 },
                 onPositionChanged: pos => Dispatcher.UIThread.Post(() =>
                 {
-                    if (!_isClipPlayerSession || _isClipPaused) return;
+                    if (!_isClipPlayerSession || _isClipPaused || Interlocked.Read(ref _clipStreamAttemptId) != attemptId) return;
                     double totalTimeline = totalDur > 0 ? totalDur : ClipRangeSliderControl.Maximum;
                     ClipRangeSliderControl.PlaybackPosition = pos;
                     string clock = totalTimeline > 0
@@ -4731,11 +4763,17 @@ public partial class MainWindow : Window
                 }),
                 onCompleted: () => Dispatcher.UIThread.Post(() =>
                 {
+                    if (Interlocked.Read(ref _clipStreamAttemptId) != attemptId) return;
                     if (_isClipPlayerSession && !_isClipPaused)
                     {
+                        if (Volatile.Read(ref framesDelivered) == 0)
+                        {
+                            HandleInlineClipStreamStartupFailure(attemptId, videoUrl, playFrom, endSec, totalDur, allowAutoFallback, "Selected stream could not load");
+                            return;
+                        }
                         if (_clipLoopEnabled)
                         {
-                            StartInlineClipStream(videoUrl, audioUrl, ClipRangeSliderControl.StartValue, endSec, totalDur);
+                            StartInlineClipStream(videoUrl, audioUrl, ClipRangeSliderControl.StartValue, endSec, totalDur, allowAutoFallback);
                         }
                         else
                         {
@@ -4745,6 +4783,26 @@ public partial class MainWindow : Window
                 }),
                 renderWidth: renderW,
                 renderHeight: renderH);
+
+            if (syncedStarted)
+            {
+                _ = Task.Run(async () =>
+                {
+                    await Task.Delay(7000).ConfigureAwait(false);
+                    if (Interlocked.Read(ref _clipStreamAttemptId) != attemptId) return;
+                    if (Volatile.Read(ref framesDelivered) > 0) return;
+                    await Dispatcher.UIThread.InvokeAsync(() =>
+                    {
+                        if (Interlocked.Read(ref _clipStreamAttemptId) == attemptId &&
+                            Volatile.Read(ref framesDelivered) == 0 &&
+                            _isClipPlayerSession &&
+                            !_isClipPaused)
+                        {
+                            HandleInlineClipStreamStartupFailure(attemptId, videoUrl, playFrom, endSec, totalDur, allowAutoFallback, "Stream timed out");
+                        }
+                    });
+                });
+            }
         }
 
         // Only fall back to windowless _miniPlayer if no video URL exists or non-Windows synchronized audio wasn't active
@@ -4788,8 +4846,60 @@ public partial class MainWindow : Window
         _ = ScheduleClipFramePreviewAsync(ClipRangeSliderControl.StartValue, immediate: true);
     }
 
+    private void HandleInlineClipStreamStartupFailure(
+        long attemptId,
+        string? failedVideoUrl,
+        double playFrom,
+        double? endSec,
+        double totalDur,
+        bool allowAutoFallback,
+        string reason)
+    {
+        if (Interlocked.Read(ref _clipStreamAttemptId) != attemptId) return;
+        _embeddedClipPlayer.Stop();
+
+        if (allowAutoFallback &&
+            !_selectedClipPreviewQuality.StartsWith("Auto", StringComparison.OrdinalIgnoreCase) &&
+            _currentFormats != null)
+        {
+            var (fallbackV, fallbackA) = UniversalDownloader.Core.Media.EmbeddedClipPlayer.SelectPreviewStreamsForQuality(_currentFormats, "Auto (Smooth)");
+            if (!string.IsNullOrWhiteSpace(fallbackV) &&
+                !string.Equals(fallbackV, failedVideoUrl, StringComparison.Ordinal))
+            {
+                string failedQuality = _selectedClipPreviewQuality;
+                _selectedClipPreviewQuality = "Auto (Smooth)";
+                _isSyncingPreviewQuality = true;
+                try
+                {
+                    if (ClipPreviewQualityCombo.ItemsSource is IEnumerable<string> clipItems)
+                    {
+                        ClipPreviewQualityCombo.SelectedItem = clipItems.FirstOrDefault(x => x.StartsWith("Auto", StringComparison.OrdinalIgnoreCase)) ?? "Auto (Smooth)";
+                    }
+                    if (FullscreenQualityCombo.ItemsSource is IEnumerable<string> fsItems)
+                    {
+                        FullscreenQualityCombo.SelectedItem = fsItems.FirstOrDefault(x => x.StartsWith("Auto", StringComparison.OrdinalIgnoreCase)) ?? "Auto (Smooth)";
+                    }
+                }
+                finally
+                {
+                    _isSyncingPreviewQuality = false;
+                }
+
+                _resolvedClipVideoUrl = fallbackV;
+                _resolvedClipAudioUrl = fallbackA;
+                StartInlineClipStream(fallbackV, fallbackA, playFrom, endSec, totalDur, allowAutoFallback: false);
+                ClipPlayerStatusHint.Text = $"{failedQuality} stream hung — switched to Auto (Smooth) for lag-free playback.";
+                return;
+            }
+        }
+
+        StopClipPreviewPlayback();
+        ClipPlayerStatusHint.Text = $"{reason} — try Auto (Smooth) or another quality.";
+    }
+
     private void StopClipPreviewPlayback()
     {
+        Interlocked.Increment(ref _clipStreamAttemptId);
         lock (_clipFrameLock)
         {
             _clipFrameCts?.Cancel();
@@ -4828,7 +4938,9 @@ public partial class MainWindow : Window
         }
         else
         {
-            _ = ScheduleClipFramePreviewAsync(clamped);
+            SetClipFrameLoading(true, "Loading frame...");
+            SyncFullscreenHudFromClipState();
+            _ = ScheduleClipFramePreviewAsync(clamped, immediate: true);
         }
     }
 
@@ -5279,8 +5391,9 @@ public partial class MainWindow : Window
         double totalDur = _currentMetadata?.Duration is double md && md > 0 ? md : ClipRangeSliderControl.Maximum;
         double pos = ClipRangeSliderControl.PlaybackPosition ?? ClipRangeSliderControl.StartValue;
         bool isPlaying = _isClipPlayerSession && !_isClipPaused;
+        bool isBusy = ClipCenterSpinnerBadge.IsVisible || FullscreenCenterSpinnerBadge.IsVisible;
 
-        FullscreenOverlayPlayButton.IsVisible = !isPlaying;
+        FullscreenOverlayPlayButton.IsVisible = !isPlaying && !isBusy;
         FullscreenPlayIcon.IsVisible = !isPlaying;
         FullscreenPauseIcon.IsVisible = isPlaying;
         FullscreenPlayPauseText.Text = isPlaying ? "Pause" : (_isClipPaused ? "Resume" : "Play");

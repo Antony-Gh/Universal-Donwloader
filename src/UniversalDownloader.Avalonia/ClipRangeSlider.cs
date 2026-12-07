@@ -237,7 +237,6 @@ public sealed class ClipRangeSlider : Control
             double seekVal = XToValue(pos.X);
             PlaybackPosition = seekVal;
             ScrubRequested?.Invoke(this, seekVal);
-            ActivePositionScrubbed?.Invoke(this, seekVal);
         }
         else
         {
@@ -306,7 +305,6 @@ public sealed class ClipRangeSlider : Control
                 double clamped = Math.Clamp(raw, Minimum, Maximum);
                 PlaybackPosition = clamped;
                 ScrubRequested?.Invoke(this, clamped);
-                ActivePositionScrubbed?.Invoke(this, clamped);
                 break;
             }
         }
