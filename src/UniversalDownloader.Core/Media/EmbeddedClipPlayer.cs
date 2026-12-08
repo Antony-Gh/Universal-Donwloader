@@ -22,6 +22,33 @@ public sealed class EmbeddedClipPlayer : IDisposable
     public const int TargetFps = 24;
     public const int RawFrameBytes = FrameWidth * FrameHeight * 4;
     public const int MaxCachedScrubFrames = 48;
+    public static readonly double[] SupportedPlaybackSpeeds = { 0.5, 0.75, 1.0, 1.25, 1.5, 2.0 };
+
+    public static double ClampPlaybackSpeed(double speed)
+    {
+        if (double.IsNaN(speed) || double.IsInfinity(speed)) return 1.0;
+        return Math.Clamp(Math.Round(speed, 2), 0.5, 2.0);
+    }
+
+    public static string BuildAtempoFilterChain(double playbackSpeed)
+    {
+        double remaining = ClampPlaybackSpeed(playbackSpeed);
+        if (Math.Abs(remaining - 1.0) <= 0.005) return string.Empty;
+
+        var parts = new List<string>();
+        while (remaining > 2.0)
+        {
+            parts.Add("atempo=2.0");
+            remaining /= 2.0;
+        }
+        while (remaining < 0.5)
+        {
+            parts.Add("atempo=0.5");
+            remaining /= 0.5;
+        }
+        parts.Add($"atempo={remaining.ToString("0.###", CultureInfo.InvariantCulture)}");
+        return string.Join(",", parts);
+    }
 
     private sealed record ScrubCacheEntry(string Key, byte[] FrameBytes);
 
@@ -508,13 +535,17 @@ public sealed class EmbeddedClipPlayer : IDisposable
         Action<double>? onPositionChanged = null,
         Action? onCompleted = null,
         int? renderWidth = null,
-        int? renderHeight = null)
+        int? renderHeight = null,
+        double playbackSpeed = 1.0)
     {
         Stop();
 
         if (string.IsNullOrWhiteSpace(videoUrlOrPath)) return false;
         var ffmpeg = MiniMediaPlayer.FindFfmpeg();
         if (ffmpeg == null) return false;
+
+        double speed = ClampPlaybackSpeed(playbackSpeed);
+        bool hasCustomSpeed = Math.Abs(speed - 1.0) > 0.005;
 
         int canvasW = Math.Max(320, (renderWidth ?? FrameWidth) & ~1);
         int canvasH = Math.Max(180, (renderHeight ?? FrameHeight) & ~1);
@@ -525,6 +556,10 @@ public sealed class EmbeddedClipPlayer : IDisposable
             ? endSeconds.Value - safeStart
             : null;
         var (preSeek, fineSeek) = ComputeAlignedSeek(safeStart);
+        double effectiveOutSeek = hasCustomSpeed ? (fineSeek / speed) : fineSeek;
+        double? effectiveOutDuration = clipDuration.HasValue
+            ? (hasCustomSpeed ? (clipDuration.Value / speed) : clipDuration.Value)
+            : null;
 
         bool hasSeparateAudio = !string.IsNullOrWhiteSpace(audioUrlOrPath) &&
                                 !string.Equals(audioUrlOrPath, videoUrlOrPath, StringComparison.Ordinal);
@@ -584,18 +619,21 @@ public sealed class EmbeddedClipPlayer : IDisposable
         // Video output -> stdout (raw canvasW x canvasH BGRA, trimmed accurately at fineSeek so video starts identically to audio)
         psi.ArgumentList.Add("-map");
         psi.ArgumentList.Add("0:v:0");
-        if (fineSeek > 0.02)
+        if (effectiveOutSeek > 0.02)
         {
             psi.ArgumentList.Add("-ss");
-            psi.ArgumentList.Add(fineSeek.ToString("0.###", CultureInfo.InvariantCulture));
+            psi.ArgumentList.Add(effectiveOutSeek.ToString("0.###", CultureInfo.InvariantCulture));
         }
-        if (clipDuration is double vLen && vLen > 0.1)
+        if (effectiveOutDuration is double vLen && vLen > 0.05)
         {
             psi.ArgumentList.Add("-t");
             psi.ArgumentList.Add(vLen.ToString("0.###", CultureInfo.InvariantCulture));
         }
+        string setptsPrefix = hasCustomSpeed
+            ? $"setpts=PTS/{speed.ToString("0.###", CultureInfo.InvariantCulture)},"
+            : string.Empty;
         psi.ArgumentList.Add("-vf");
-        psi.ArgumentList.Add($"fps={TargetFps},scale={canvasW}:{canvasH}:force_original_aspect_ratio=decrease:flags=fast_bilinear,pad={canvasW}:{canvasH}:(ow-iw)/2:(oh-ih)/2:color=#090A0F");
+        psi.ArgumentList.Add($"{setptsPrefix}fps={TargetFps},scale={canvasW}:{canvasH}:force_original_aspect_ratio=decrease:flags=fast_bilinear,pad={canvasW}:{canvasH}:(ow-iw)/2:(oh-ih)/2:color=#090A0F");
         psi.ArgumentList.Add("-pix_fmt");
         psi.ArgumentList.Add("bgra");
         psi.ArgumentList.Add("-f");
@@ -608,15 +646,20 @@ public sealed class EmbeddedClipPlayer : IDisposable
             int audioIdx = hasSeparateAudio ? 1 : 0;
             psi.ArgumentList.Add("-map");
             psi.ArgumentList.Add($"{audioIdx}:a:0?");
-            if (fineSeek > 0.02)
+            if (effectiveOutSeek > 0.02)
             {
                 psi.ArgumentList.Add("-ss");
-                psi.ArgumentList.Add(fineSeek.ToString("0.###", CultureInfo.InvariantCulture));
+                psi.ArgumentList.Add(effectiveOutSeek.ToString("0.###", CultureInfo.InvariantCulture));
             }
-            if (clipDuration is double aLen && aLen > 0.1)
+            if (effectiveOutDuration is double aLen && aLen > 0.05)
             {
                 psi.ArgumentList.Add("-t");
                 psi.ArgumentList.Add(aLen.ToString("0.###", CultureInfo.InvariantCulture));
+            }
+            if (hasCustomSpeed)
+            {
+                psi.ArgumentList.Add("-af");
+                psi.ArgumentList.Add(BuildAtempoFilterChain(speed));
             }
             psi.ArgumentList.Add("-f");
             psi.ArgumentList.Add("s16le");
@@ -804,7 +847,7 @@ public sealed class EmbeddedClipPlayer : IDisposable
                         double clock0 = (audioPlayer != null && !noAudioTrack && audioPlayer.HasHardwareStarted)
                             ? audioPlayer.GetPlayedSeconds()
                             : 0.0;
-                        onPositionChanged?.Invoke(safeStart + clock0);
+                        onPositionChanged?.Invoke(safeStart + (clock0 * speed));
                         continue;
                     }
 
@@ -837,7 +880,7 @@ public sealed class EmbeddedClipPlayer : IDisposable
                     onRawBgraFrame(item.Buffer, canvasW, canvasH);
                     bufferPool.Push(item.Buffer);
                     freeSlots.Release();
-                    onPositionChanged?.Invoke(safeStart + masterClock);
+                    onPositionChanged?.Invoke(safeStart + (masterClock * speed));
                 }
 
                 await readerTask.ConfigureAwait(false);

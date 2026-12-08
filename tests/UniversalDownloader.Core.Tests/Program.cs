@@ -1448,6 +1448,27 @@ RunTest("EmbeddedClipPlayer: ExtractCompleteJpegFrames splits MJPEG SOI..EOI fra
                 AssertTrue(hdStarted, "StartSyncedPlayback starts cleanly at 720p canvas");
                 AssertTrue(hdDone.Wait(10000), "720p StartSyncedPlayback completes within timeout");
                 AssertTrue(hdFrames >= 4, $"Expected >= 4 960x540 BGRA frames, got {hdFrames}");
+
+                // Verify playback speed filter pipeline (1.5x) runs cleanly and respects output duration
+                int fastFrames = 0;
+                using var fastDone = new ManualResetEventSlim(false);
+                bool fastStarted = clipPlayer.StartSyncedPlayback(
+                    tempMp4,
+                    tempMp4,
+                    0.0,
+                    0.6,
+                    (buf, w, h) =>
+                    {
+                        if (buf.Length == UniversalDownloader.Core.Media.EmbeddedClipPlayer.RawFrameBytes)
+                        {
+                            Interlocked.Increment(ref fastFrames);
+                        }
+                    },
+                    onCompleted: () => fastDone.Set(),
+                    playbackSpeed: 1.5);
+                AssertTrue(fastStarted, "StartSyncedPlayback starts cleanly at 1.5x speed");
+                AssertTrue(fastDone.Wait(10000), "1.5x StartSyncedPlayback completes within timeout");
+                AssertTrue(fastFrames >= 3, $"Expected >= 3 rendered frames at 1.5x speed, got {fastFrames}");
             }
         }
         finally
@@ -1455,6 +1476,14 @@ RunTest("EmbeddedClipPlayer: ExtractCompleteJpegFrames splits MJPEG SOI..EOI fra
             try { if (File.Exists(tempMp4)) File.Delete(tempMp4); } catch { }
         }
     }
+
+    // Playback speed helper clamping and chained atempo generation
+    AssertEqual(0.5, UniversalDownloader.Core.Media.EmbeddedClipPlayer.ClampPlaybackSpeed(0.1));
+    AssertEqual(2.0, UniversalDownloader.Core.Media.EmbeddedClipPlayer.ClampPlaybackSpeed(4.5));
+    AssertEqual(1.0, UniversalDownloader.Core.Media.EmbeddedClipPlayer.ClampPlaybackSpeed(double.NaN));
+    AssertEqual("", UniversalDownloader.Core.Media.EmbeddedClipPlayer.BuildAtempoFilterChain(1.0));
+    AssertEqual("atempo=1.5", UniversalDownloader.Core.Media.EmbeddedClipPlayer.BuildAtempoFilterChain(1.5));
+    AssertEqual("atempo=0.5", UniversalDownloader.Core.Media.EmbeddedClipPlayer.BuildAtempoFilterChain(0.5));
 
     // Quality selection helpers resolve canvas sizes and match requested stream heights cleanly
     var (autoW, autoH) = UniversalDownloader.Core.Media.EmbeddedClipPlayer.ResolveCanvasForQuality("Auto (Smooth)");

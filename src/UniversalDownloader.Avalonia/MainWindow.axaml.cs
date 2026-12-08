@@ -69,6 +69,11 @@ public partial class MainWindow : Window
     private bool _isClipPlayerSession = false;
     private bool _isClipPaused = false;
     private bool _clipLoopEnabled = false;
+    private double _clipPlaybackSpeed = 1.0;
+    private CancellationTokenSource? _playerToastCts;
+    private bool _clipViewportWasPlayingBeforeClick = false;
+    private bool _fullscreenViewportWasPlayingBeforeClick = false;
+    private readonly DispatcherTimer _fullscreenHudHideTimer = new() { Interval = TimeSpan.FromSeconds(2.5) };
     private int _clipSavedVolume = 85;
     private int _miniSavedVolume = 85;
     private int _streamsSavedVolume = 85;
@@ -268,6 +273,7 @@ public partial class MainWindow : Window
         FullscreenSeekSlider.AddHandler(PointerPressedEvent, (_, _) =>
         {
             _isFullscreenSeeking = true;
+            ShowFullscreenHudAndResetAutoHide();
         }, RoutingStrategies.Bubble, true);
 
         FullscreenSeekSlider.AddHandler(PointerReleasedEvent, (_, _) =>
@@ -275,6 +281,7 @@ public partial class MainWindow : Window
             double target = FullscreenSeekSlider.Value;
             _isFullscreenSeeking = false;
             SeekFullscreenTarget(target);
+            ShowFullscreenHudAndResetAutoHide();
         }, RoutingStrategies.Bubble, true);
 
         RefreshClipPreviewQualityOptions();
@@ -295,7 +302,12 @@ public partial class MainWindow : Window
                 _ = SafeRunPlayerTaskAsync(() => OnClipPreviewQualityChangedAsync(q));
             }
         };
-        FullscreenQualityCombo.DropDownClosed += (_, _) => FocusActivePlayerSurface();
+        FullscreenQualityCombo.DropDownClosed += (_, _) =>
+        {
+            ShowFullscreenHudAndResetAutoHide();
+            FocusActivePlayerSurface();
+        };
+        _fullscreenHudHideTimer.Tick += (_, _) => HideFullscreenHudIfIdle();
 
         // Use Tunnel routing so Space/Arrows/player shortcuts are intercepted cleanly before
         // focused player transport buttons (e.g. Fullscreen / Exit) can re-activate on Space.
@@ -433,10 +445,12 @@ public partial class MainWindow : Window
             _streamPreviewCts?.Cancel();
             _playlistQualityCts?.Cancel();
             _clipFrameCts?.Cancel();
+            _playerToastCts?.Cancel();
             _client.Cancel();
             _clipboardTimer.Stop();
             _logBatchTimer.Stop();
             _miniPlayerTimer.Stop();
+            _fullscreenHudHideTimer.Stop();
             _embeddedClipPlayer.Dispose();
             _miniPlayer.Dispose();
             if (!SuppressSaveOnCloseForTest) SaveUserSettings();
@@ -4658,6 +4672,16 @@ public partial class MainWindow : Window
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         ClipPreviewViewport.Focus();
         e.Handled = true;
+        if (e.ClickCount >= 2)
+        {
+            if (_clipViewportWasPlayingBeforeClick && _isClipPaused)
+            {
+                ClipPlayPauseButton_Click(sender, e);
+            }
+            EnterFullscreenClipPlayer();
+            return;
+        }
+        _clipViewportWasPlayingBeforeClick = _isClipPlayerSession && !_isClipPaused;
         ClipPlayPauseButton_Click(sender, e);
     }
 
@@ -4837,7 +4861,8 @@ public partial class MainWindow : Window
                     }
                 }),
                 renderWidth: renderW,
-                renderHeight: renderH);
+                renderHeight: renderH,
+                playbackSpeed: _clipPlaybackSpeed);
 
             if (syncedStarted)
             {
@@ -5259,6 +5284,7 @@ public partial class MainWindow : Window
         _embeddedClipPlayer.SetVolume(next);
         if (_isClipPlayerSession) _miniPlayer.SetVolume(next);
         UpdateClipMuteIcons(next == 0);
+        ShowPlayerToast(next == 0 ? "Muted" : $"Volume {next}%");
     }
 
     private void ClipBack5Button_Click(object? sender, RoutedEventArgs e)
@@ -5266,6 +5292,7 @@ public partial class MainWindow : Window
         double cur = ClipRangeSliderControl.PlaybackPosition ?? ClipRangeSliderControl.StartValue;
         double target = Math.Clamp(cur - 5.0, ClipRangeSliderControl.StartValue, ClipRangeSliderControl.EndValue);
         OnClipPlayerScrubRequested(target);
+        ShowPlayerToast("-5s");
         FocusActivePlayerSurface();
     }
 
@@ -5274,6 +5301,7 @@ public partial class MainWindow : Window
         double cur = ClipRangeSliderControl.PlaybackPosition ?? ClipRangeSliderControl.StartValue;
         double target = Math.Clamp(cur + 5.0, ClipRangeSliderControl.StartValue, ClipRangeSliderControl.EndValue);
         OnClipPlayerScrubRequested(target);
+        ShowPlayerToast("+5s");
         FocusActivePlayerSurface();
     }
 
@@ -5294,7 +5322,111 @@ public partial class MainWindow : Window
         FullscreenLoopButton.Foreground = _clipLoopEnabled ? activeFg : idleFg;
         FullscreenLoopIcon.Foreground = _clipLoopEnabled ? activeFg : idleFg;
         FullscreenLoopText.Text = _clipLoopEnabled ? "Loop: ON" : "Loop";
+        ShowPlayerToast(_clipLoopEnabled ? "Loop: ON" : "Loop: OFF");
         FocusActivePlayerSurface();
+    }
+
+    private static string FormatPlaybackSpeed(double speed)
+    {
+        return Math.Abs(speed - Math.Round(speed)) < 0.01
+            ? $"{Math.Round(speed):0}x"
+            : $"{speed:0.##}x";
+    }
+
+    private void ClipSpeedButton_Click(object? sender, RoutedEventArgs e)
+    {
+        var speeds = UniversalDownloader.Core.Media.EmbeddedClipPlayer.SupportedPlaybackSpeeds;
+        int curIdx = Array.FindIndex(speeds, s => Math.Abs(s - _clipPlaybackSpeed) < 0.01);
+        int nextIdx = curIdx < 0 ? 2 : (curIdx + 1) % speeds.Length;
+        _ = SafeRunPlayerTaskAsync(() => SetPlaybackSpeedAsync(speeds[nextIdx]));
+        FocusActivePlayerSurface();
+    }
+
+    private void StepPlaybackSpeed(int direction)
+    {
+        var speeds = UniversalDownloader.Core.Media.EmbeddedClipPlayer.SupportedPlaybackSpeeds;
+        int curIdx = Array.FindIndex(speeds, s => Math.Abs(s - _clipPlaybackSpeed) < 0.01);
+        if (curIdx < 0) curIdx = 2;
+        int nextIdx = Math.Clamp(curIdx + direction, 0, speeds.Length - 1);
+        if (nextIdx == curIdx)
+        {
+            ShowPlayerToast($"Speed {FormatPlaybackSpeed(_clipPlaybackSpeed)}");
+            return;
+        }
+        _ = SafeRunPlayerTaskAsync(() => SetPlaybackSpeedAsync(speeds[nextIdx]));
+    }
+
+    internal async Task SetPlaybackSpeedAsync(double nextSpeed)
+    {
+        double clamped = UniversalDownloader.Core.Media.EmbeddedClipPlayer.ClampPlaybackSpeed(nextSpeed);
+        _clipPlaybackSpeed = clamped;
+        string label = FormatPlaybackSpeed(clamped);
+        bool isCustom = Math.Abs(clamped - 1.0) > 0.01;
+        var activeBg = global::Avalonia.Media.Brush.Parse("#4F46E5");
+        var idleBg = global::Avalonia.Media.Brush.Parse("#27272A");
+        var activeFg = global::Avalonia.Media.Brushes.White;
+        var idleFg = global::Avalonia.Media.Brush.Parse("#CBD5E1");
+
+        ClipSpeedText.Text = label;
+        FullscreenSpeedText.Text = label;
+        ClipSpeedButton.Background = isCustom ? activeBg : idleBg;
+        ClipSpeedButton.Foreground = isCustom ? activeFg : idleFg;
+        FullscreenSpeedButton.Background = isCustom ? activeBg : idleBg;
+        FullscreenSpeedButton.Foreground = isCustom ? activeFg : idleFg;
+        ShowPlayerToast($"Speed {label}");
+
+        if (ClipFullscreenOverlay.IsVisible && _fullscreenSourceMode is "mini" or "streams")
+        {
+            if (!_fullscreenStandalonePaused)
+            {
+                StartStandaloneFullscreenStream(_fullscreenCurrentPos);
+            }
+            return;
+        }
+
+        if (_isClipPlayerSession && !_isClipPaused && !string.IsNullOrWhiteSpace(UrlTextBox.Text))
+        {
+            double pos = ClipRangeSliderControl.PlaybackPosition ?? ClipRangeSliderControl.StartValue;
+            var (videoUrl, audioUrl) = await EnsureClipPlayableUrlsAsync();
+            if (_isClipPlayerSession && !_isClipPaused && (!string.IsNullOrWhiteSpace(videoUrl) || !string.IsNullOrWhiteSpace(audioUrl)))
+            {
+                double totalDur = _currentMetadata?.Duration is double md && md > 0 ? md : 0.0;
+                double? endSec = totalDur > 0 && ClipRangeSliderControl.EndValue < totalDur - 0.5
+                    ? ClipRangeSliderControl.EndValue
+                    : (totalDur > 0 ? totalDur : null);
+                StartInlineClipStream(videoUrl, audioUrl, pos, endSec, totalDur);
+            }
+        }
+    }
+
+    internal void ShowPlayerToast(string message)
+    {
+        if (string.IsNullOrWhiteSpace(message)) return;
+        _playerToastCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _playerToastCts = cts;
+
+        ClipViewportToastText.Text = message;
+        ClipViewportToastBadge.IsVisible = true;
+        FullscreenToastText.Text = message;
+        FullscreenToastBadge.IsVisible = ClipFullscreenOverlay.IsVisible;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(1400, cts.Token).ConfigureAwait(false);
+                await Dispatcher.UIThread.InvokeAsync(() =>
+                {
+                    if (!cts.IsCancellationRequested)
+                    {
+                        ClipViewportToastBadge.IsVisible = false;
+                        FullscreenToastBadge.IsVisible = false;
+                    }
+                });
+            }
+            catch { }
+        });
     }
 
     private void ClipFullscreenButton_Click(object? sender, RoutedEventArgs e)
@@ -5322,6 +5454,7 @@ public partial class MainWindow : Window
         SyncFullscreenHudFromClipState();
         ClipFullscreenOverlay.IsVisible = true;
         MainWorkspaceRoot.IsVisible = false;
+        ShowFullscreenHudAndResetAutoHide();
         ClipFullscreenOverlay.Focus();
         Dispatcher.UIThread.Post(() =>
         {
@@ -5363,6 +5496,7 @@ public partial class MainWindow : Window
 
         ClipFullscreenOverlay.IsVisible = true;
         MainWorkspaceRoot.IsVisible = false;
+        ShowFullscreenHudAndResetAutoHide();
         ClipFullscreenOverlay.Focus();
         Dispatcher.UIThread.Post(() =>
         {
@@ -5457,7 +5591,8 @@ public partial class MainWindow : Window
                 }
             }),
             renderWidth: renderW,
-            renderHeight: renderH);
+            renderHeight: renderH,
+            playbackSpeed: _clipPlaybackSpeed);
 
         if (!ok)
         {
@@ -5496,6 +5631,10 @@ public partial class MainWindow : Window
     internal void ExitFullscreenPlayer()
     {
         if (!ClipFullscreenOverlay.IsVisible) return;
+        _fullscreenHudHideTimer.Stop();
+        FullscreenTopBar.IsVisible = true;
+        FullscreenBottomBar.IsVisible = true;
+        FullscreenToastBadge.IsVisible = false;
         if (_fullscreenSourceMode is "mini" or "streams")
         {
             _embeddedClipPlayer.Stop();
@@ -5521,6 +5660,46 @@ public partial class MainWindow : Window
             catch { }
             FocusActivePlayerSurface();
         }, DispatcherPriority.Background);
+    }
+
+    private void ClipFullscreenOverlay_PointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (ClipFullscreenOverlay.IsVisible)
+        {
+            ShowFullscreenHudAndResetAutoHide();
+        }
+    }
+
+    internal void ShowFullscreenHudAndResetAutoHide()
+    {
+        FullscreenTopBar.IsVisible = true;
+        FullscreenBottomBar.IsVisible = true;
+        _fullscreenHudHideTimer.Stop();
+        bool isPlaying = _fullscreenSourceMode == "clip"
+            ? (_isClipPlayerSession && !_isClipPaused)
+            : (_fullscreenSourceMode is "mini" or "streams" && !_fullscreenStandalonePaused);
+        if (ClipFullscreenOverlay.IsVisible && isPlaying)
+        {
+            _fullscreenHudHideTimer.Start();
+        }
+    }
+
+    internal void HideFullscreenHudIfIdle()
+    {
+        _fullscreenHudHideTimer.Stop();
+        if (!ClipFullscreenOverlay.IsVisible || _isFullscreenSeeking || FullscreenQualityCombo.IsDropDownOpen)
+        {
+            return;
+        }
+        bool isPlaying = _fullscreenSourceMode == "clip"
+            ? (_isClipPlayerSession && !_isClipPaused)
+            : (_fullscreenSourceMode is "mini" or "streams" && !_fullscreenStandalonePaused);
+        if (!isPlaying)
+        {
+            return;
+        }
+        FullscreenTopBar.IsVisible = false;
+        FullscreenBottomBar.IsVisible = false;
     }
 
     private void SeekFullscreenTarget(double targetSeconds)
@@ -5555,6 +5734,20 @@ public partial class MainWindow : Window
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         ClipFullscreenOverlay.Focus();
         e.Handled = true;
+        ShowFullscreenHudAndResetAutoHide();
+        if (e.ClickCount >= 2)
+        {
+            if (_fullscreenViewportWasPlayingBeforeClick)
+            {
+                bool pausedNow = _fullscreenSourceMode == "clip" ? _isClipPaused : _fullscreenStandalonePaused;
+                if (pausedNow) FullscreenPlayPauseButton_Click(sender, e);
+            }
+            ExitFullscreenPlayer();
+            return;
+        }
+        _fullscreenViewportWasPlayingBeforeClick = _fullscreenSourceMode == "clip"
+            ? (_isClipPlayerSession && !_isClipPaused)
+            : !_fullscreenStandalonePaused;
         FullscreenPlayPauseButton_Click(sender, e);
     }
 
@@ -5581,6 +5774,7 @@ public partial class MainWindow : Window
                 StartStandaloneFullscreenStream(_fullscreenCurrentPos);
             }
         }
+        ShowFullscreenHudAndResetAutoHide();
         FocusActivePlayerSurface();
     }
 
@@ -5611,6 +5805,8 @@ public partial class MainWindow : Window
             ? (ClipRangeSliderControl.PlaybackPosition ?? ClipRangeSliderControl.StartValue)
             : _fullscreenCurrentPos;
         SeekFullscreenTarget(cur - 5.0);
+        ShowPlayerToast("-5s");
+        ShowFullscreenHudAndResetAutoHide();
     }
 
     private void FullscreenForward5Button_Click(object? sender, RoutedEventArgs e)
@@ -5619,6 +5815,8 @@ public partial class MainWindow : Window
             ? (ClipRangeSliderControl.PlaybackPosition ?? ClipRangeSliderControl.StartValue)
             : _fullscreenCurrentPos;
         SeekFullscreenTarget(cur + 5.0);
+        ShowPlayerToast("+5s");
+        ShowFullscreenHudAndResetAutoHide();
     }
 
     private void FullscreenMuteButton_Click(object? sender, RoutedEventArgs e)
@@ -5627,6 +5825,8 @@ public partial class MainWindow : Window
         int next = cur > 0 ? 0 : (_clipSavedVolume > 0 ? _clipSavedVolume : 85);
         if (cur > 0) _clipSavedVolume = cur;
         FullscreenVolumeSlider.Value = next;
+        ShowPlayerToast(next == 0 ? "Muted" : $"Volume {next}%");
+        ShowFullscreenHudAndResetAutoHide();
     }
 
     internal void RefreshClipPreviewQualityOptions()
@@ -5683,6 +5883,7 @@ public partial class MainWindow : Window
         if (string.Equals(_selectedClipPreviewQuality, quality, StringComparison.OrdinalIgnoreCase)) return;
 
         _selectedClipPreviewQuality = quality;
+        ShowPlayerToast($"Quality: {quality}");
         _isSyncingPreviewQuality = true;
         try
         {
@@ -5830,6 +6031,7 @@ public partial class MainWindow : Window
                         ? (ClipRangeSliderControl.PlaybackPosition ?? ClipRangeSliderControl.StartValue)
                         : _fullscreenCurrentPos;
                     SeekFullscreenTarget(cur - 10.0);
+                    ShowPlayerToast("-10s");
                     return true;
                 }
                 case Key.L:
@@ -5838,13 +6040,22 @@ public partial class MainWindow : Window
                         ? (ClipRangeSliderControl.PlaybackPosition ?? ClipRangeSliderControl.StartValue)
                         : _fullscreenCurrentPos;
                     SeekFullscreenTarget(cur + 10.0);
+                    ShowPlayerToast("+10s");
                     return true;
                 }
                 case Key.Up:
                     FullscreenVolumeSlider.Value = Math.Clamp(FullscreenVolumeSlider.Value + 5.0, 0.0, 100.0);
+                    ShowPlayerToast($"Volume {(int)FullscreenVolumeSlider.Value}%");
                     return true;
                 case Key.Down:
                     FullscreenVolumeSlider.Value = Math.Clamp(FullscreenVolumeSlider.Value - 5.0, 0.0, 100.0);
+                    ShowPlayerToast($"Volume {(int)FullscreenVolumeSlider.Value}%");
+                    return true;
+                case Key.OemOpenBrackets:
+                    StepPlaybackSpeed(-1);
+                    return true;
+                case Key.OemCloseBrackets:
+                    StepPlaybackSpeed(1);
                     return true;
                 case Key.M:
                     FullscreenMuteButton_Click(this, new RoutedEventArgs());
@@ -5940,15 +6151,25 @@ public partial class MainWindow : Window
                     return true;
                 case Key.J:
                     OnClipPlayerScrubRequested(Math.Clamp(cur - 10.0, ClipRangeSliderControl.StartValue, ClipRangeSliderControl.EndValue));
+                    ShowPlayerToast("-10s");
                     return true;
                 case Key.L:
                     OnClipPlayerScrubRequested(Math.Clamp(cur + 10.0, ClipRangeSliderControl.StartValue, ClipRangeSliderControl.EndValue));
+                    ShowPlayerToast("+10s");
                     return true;
                 case Key.Up:
                     ClipVolumeSlider.Value = Math.Clamp(ClipVolumeSlider.Value + 5.0, 0.0, 100.0);
+                    ShowPlayerToast($"Volume {(int)ClipVolumeSlider.Value}%");
                     return true;
                 case Key.Down:
                     ClipVolumeSlider.Value = Math.Clamp(ClipVolumeSlider.Value - 5.0, 0.0, 100.0);
+                    ShowPlayerToast($"Volume {(int)ClipVolumeSlider.Value}%");
+                    return true;
+                case Key.OemOpenBrackets:
+                    StepPlaybackSpeed(-1);
+                    return true;
+                case Key.OemCloseBrackets:
+                    StepPlaybackSpeed(1);
                     return true;
                 case Key.M:
                     ClipMuteButton_Click(this, new RoutedEventArgs());

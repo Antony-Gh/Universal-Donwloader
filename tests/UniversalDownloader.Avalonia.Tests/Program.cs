@@ -156,11 +156,22 @@ internal static class Program
 
                 AssertTrue(win.HandlePlayerKeyShortcut(Key.R, KeyModifiers.None, win.ClipPreviewViewport), "R key toggles loop mode");
                 AssertEqual("Loop: ON", win.ClipLoopText.Text);
+                AssertTrue(win.ClipSpeedButton.IsEnabled && win.FullscreenSpeedButton.IsEnabled, "Playback speed buttons must exist on both inline and fullscreen bars");
+                AssertEqual("1x", win.ClipSpeedText.Text);
+                AssertTrue(win.HandlePlayerKeyShortcut(Key.OemCloseBrackets, KeyModifiers.None, win.ClipPreviewViewport), "] key increases playback speed");
+                Dispatcher.UIThread.RunJobs();
+                AssertEqual("1.25x", win.ClipSpeedText.Text);
+                AssertEqual("1.25x", win.FullscreenSpeedText.Text);
+                AssertTrue(win.ClipViewportToastBadge.IsVisible && win.ClipViewportToastText.Text == "Speed 1.25x", "HUD toast shows feedback for speed change");
+                AssertTrue(win.HandlePlayerKeyShortcut(Key.OemOpenBrackets, KeyModifiers.None, win.ClipPreviewViewport), "[ key decreases playback speed back to 1x");
+                Dispatcher.UIThread.RunJobs();
+                AssertEqual("1x", win.ClipSpeedText.Text);
                 AssertTrue(win.HandlePlayerKeyShortcut(Key.I, KeyModifiers.None, win.ClipPreviewViewport), "I key sets Clip Start = current playhead");
                 AssertTrue(Math.Abs(win.ClipRangeSliderControl.StartValue - 30.0) < 0.1, "I key updates Clip Start to 30s");
                 AssertTrue(win.HandlePlayerKeyShortcut(Key.F, KeyModifiers.None, win.ClipPreviewViewport), "F key opens Fullscreen");
                 Dispatcher.UIThread.RunJobs();
                 AssertTrue(win.ClipFullscreenOverlay.IsVisible, "F key opens ClipFullscreenOverlay");
+                AssertTrue(win.FullscreenTopBar.IsVisible && win.FullscreenBottomBar.IsVisible, "Fullscreen top and bottom HUD bars show immediately when entering fullscreen");
                 AssertTrue(win.HandlePlayerKeyShortcut(Key.Escape, KeyModifiers.None, win.ClipFullscreenOverlay), "Escape key exits Fullscreen");
                 Dispatcher.UIThread.RunJobs();
                 AssertTrue(!win.ClipFullscreenOverlay.IsVisible, "Escape closes ClipFullscreenOverlay");

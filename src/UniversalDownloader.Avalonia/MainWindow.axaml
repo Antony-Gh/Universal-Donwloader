@@ -730,7 +730,7 @@
                                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                                     <TextBlock x:Name="ClipRangeSummaryText" Text="00:00 → Full Video" Foreground="#E2E8F0" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                                     <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
-                                                              ToolTip.Tip="Dedicated inline clip player. Keyboard: ←/→ ±5s · J/L ±10s · Space/K Play · ↑/↓ Vol · M Mute · F Fullscreen · R Loop · I/O In/Out."/>
+                                                              ToolTip.Tip="Dedicated inline clip player. Keyboard: ←/→ ±5s · J/L ±10s · Space/K Play · ↑/↓ Vol · M Mute · [ / ] Speed · F/Double-Click Fullscreen · R Loop · I/O In/Out."/>
                                                 </StackPanel>
                                                 <TextBlock x:Name="ClipPlayerTimeText" Grid.Column="2" Text="00:00 / --:--" Foreground="#94A3B8" FontSize="11" VerticalAlignment="Center" Margin="8,0"/>
                                                 <ComboBox x:Name="ClipPreviewQualityCombo" Grid.Column="3" Width="126" Padding="6,3" FontSize="11" Margin="0,0,6,0" VerticalAlignment="Center"
@@ -756,6 +756,10 @@
                                                     <Border VerticalAlignment="Top" HorizontalAlignment="Left" Margin="10"
                                                             Background="#CC0F172A" BorderBrush="#4F46E5" BorderThickness="1" CornerRadius="6" Padding="8,4" IsHitTestVisible="False">
                                                         <TextBlock x:Name="ClipPlayerHudTimeBadge" Text="00:00 / --:--" Foreground="#F8FAFC" FontSize="12" FontWeight="Bold"/>
+                                                    </Border>
+                                                    <Border x:Name="ClipViewportToastBadge" IsVisible="False" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="10"
+                                                            Background="#E60F172A" BorderBrush="#38BDF8" BorderThickness="1" CornerRadius="14" Padding="12,5" IsHitTestVisible="False">
+                                                        <TextBlock x:Name="ClipViewportToastText" Text="" Foreground="#F8FAFC" FontSize="12" FontWeight="SemiBold"/>
                                                     </Border>
                                                     <Border x:Name="ClipFrameBusyBadge" IsVisible="False" VerticalAlignment="Top" HorizontalAlignment="Right" Margin="10"
                                                             Background="#D90F172A" BorderBrush="#6638BDF8" BorderThickness="1" CornerRadius="16" Padding="10,4" IsHitTestVisible="False">
@@ -803,7 +807,7 @@
                                                 <TextBlock x:Name="ClipSliderMaxLabel" Grid.Column="2" Text="--:--" Foreground="#94A3B8" FontSize="11"/>
                                             </Grid>
 
-                                            <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto,Auto,Auto,Auto">
+                                            <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*,Auto,Auto,Auto,Auto">
                                                 <Button x:Name="ClipPlayPauseButton" Grid.Column="0" Padding="10,5" Background="#4F46E5" Foreground="White" FontWeight="SemiBold" FontSize="11" Click="ClipPlayPauseButton_Click" ToolTip.Tip="Play / Pause clip preview (Space or K)">
                                                     <StackPanel Orientation="Horizontal" Spacing="5">
                                                         <PathIcon x:Name="ClipPlayIcon" Data="{StaticResource PlayIcon}" Width="11" Height="11" Foreground="White"/>
@@ -832,8 +836,11 @@
                                                         <TextBlock x:Name="ClipLoopText" Text="Loop" VerticalAlignment="Center"/>
                                                     </StackPanel>
                                                 </Button>
-                                                <TextBlock x:Name="ClipPlayerStatusHint" Grid.Column="5" Text="Drag handles or click slider to scrub frame" Foreground="#94A3B8" FontSize="11" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0"/>
-                                                <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip.Tip="Mute or adjust inline clip preview playback volume.">
+                                                <Button x:Name="ClipSpeedButton" Grid.Column="5" Margin="5,0,0,0" Padding="8,5" Background="#27272A" Foreground="#CBD5E1" FontSize="11" FontWeight="SemiBold" Click="ClipSpeedButton_Click" ToolTip.Tip="Cycle playback speed 0.5x–2.0x ([ slower, ] faster)">
+                                                    <TextBlock x:Name="ClipSpeedText" Text="1x" VerticalAlignment="Center"/>
+                                                </Button>
+                                                <TextBlock x:Name="ClipPlayerStatusHint" Grid.Column="6" Text="Drag handles or click slider to scrub frame" Foreground="#94A3B8" FontSize="11" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0"/>
+                                                <StackPanel Grid.Column="7" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip.Tip="Mute or adjust inline clip preview playback volume.">
                                                     <Button x:Name="ClipMuteButton" Padding="4" Background="Transparent" Click="ClipMuteButton_Click" ToolTip.Tip="Mute / Unmute">
                                                         <Panel>
                                                             <PathIcon x:Name="ClipVolumeIcon" Data="{StaticResource VolumeHighIcon}" Width="13" Height="13" Foreground="#94A3B8"/>
@@ -842,9 +849,9 @@
                                                     </Button>
                                                     <Slider x:Name="ClipVolumeSlider" Width="68" Minimum="0" Maximum="100" Value="85" VerticalAlignment="Center"/>
                                                 </StackPanel>
-                                                <Button x:Name="ClipSetStartNowButton" Grid.Column="7" Margin="0,0,5,0" Padding="8,4" Background="#1E293B" Foreground="#A5B4FC" FontSize="11" Content="Set Start = Now" Click="ClipSetStartNowButton_Click" ToolTip.Tip="Set Start Time to the current player playhead timestamp."/>
-                                                <Button x:Name="ClipSetEndNowButton" Grid.Column="8" Margin="0,0,5,0" Padding="8,4" Background="#1E293B" Foreground="#7DD3FC" FontSize="11" Content="Set End = Now" Click="ClipSetEndNowButton_Click" ToolTip.Tip="Set End Time to the current player playhead timestamp."/>
-                                                <Button x:Name="ClipTransportFullscreenButton" Grid.Column="9" Padding="8,5" Background="#1E293B" Foreground="#F8FAFC" Click="ClipFullscreenButton_Click" ToolTip.Tip="Open Fullscreen Player (Esc to exit)">
+                                                <Button x:Name="ClipSetStartNowButton" Grid.Column="8" Margin="0,0,5,0" Padding="8,4" Background="#1E293B" Foreground="#A5B4FC" FontSize="11" Content="Set Start = Now" Click="ClipSetStartNowButton_Click" ToolTip.Tip="Set Start Time to the current player playhead timestamp."/>
+                                                <Button x:Name="ClipSetEndNowButton" Grid.Column="9" Margin="0,0,5,0" Padding="8,4" Background="#1E293B" Foreground="#7DD3FC" FontSize="11" Content="Set End = Now" Click="ClipSetEndNowButton_Click" ToolTip.Tip="Set End Time to the current player playhead timestamp."/>
+                                                <Button x:Name="ClipTransportFullscreenButton" Grid.Column="10" Padding="8,5" Background="#1E293B" Foreground="#F8FAFC" Click="ClipFullscreenButton_Click" ToolTip.Tip="Open Fullscreen Player (F or Double-Click, Esc to exit)">
                                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                                         <PathIcon Data="{StaticResource FullscreenIcon}" Width="12" Height="12" Foreground="#38BDF8"/>
                                                         <TextBlock Text="Fullscreen" FontSize="11" VerticalAlignment="Center"/>
@@ -2130,10 +2137,11 @@
         </Grid>
 
         <!-- In-App Fullscreen Cinema Overlay (shared across Clip Player, Mini Player, and Stream Preview) -->
-        <Border x:Name="ClipFullscreenOverlay" Focusable="True" IsVisible="False" Background="#FF050508" ZIndex="999">
+        <Border x:Name="ClipFullscreenOverlay" Focusable="True" IsVisible="False" Background="#FF050508" ZIndex="999"
+                PointerMoved="ClipFullscreenOverlay_PointerMoved" PointerEntered="ClipFullscreenOverlay_PointerMoved">
             <Grid RowDefinitions="Auto,*,Auto">
                 <!-- Fullscreen Top Bar -->
-                <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto" Margin="20,14,20,8">
+                <Grid x:Name="FullscreenTopBar" Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto" Margin="20,14,20,8">
                     <Border Grid.Column="0" Background="#312E81" CornerRadius="4" Padding="8,3" Margin="0,0,10,0" VerticalAlignment="Center">
                         <TextBlock Text="FULLSCREEN PLAYER" Foreground="#C7D2FE" FontSize="11" FontWeight="Bold"/>
                     </Border>
@@ -2153,6 +2161,10 @@
                 <Border Grid.Row="1" Background="#000000" Cursor="Hand" PointerPressed="FullscreenVideoViewport_PointerPressed">
                     <Grid>
                         <Image x:Name="FullscreenVideoImage" RenderOptions.BitmapInterpolationMode="LowQuality" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Border x:Name="FullscreenToastBadge" IsVisible="False" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="20"
+                                Background="#E60F172A" BorderBrush="#38BDF8" BorderThickness="1" CornerRadius="16" Padding="16,7" IsHitTestVisible="False">
+                            <TextBlock x:Name="FullscreenToastText" Text="" Foreground="#F8FAFC" FontSize="14" FontWeight="SemiBold"/>
+                        </Border>
                         <Border x:Name="FullscreenBusyBadge" IsVisible="False" VerticalAlignment="Top" HorizontalAlignment="Right" Margin="18"
                                 Background="#D90F172A" BorderBrush="#6638BDF8" BorderThickness="1" CornerRadius="18" Padding="12,5" IsHitTestVisible="False">
                             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -2176,10 +2188,10 @@
                 </Border>
 
                 <!-- Fullscreen Bottom Seek + Transport HUD -->
-                <Border Grid.Row="2" Background="#E6101018" BorderBrush="#27272A" BorderThickness="0,1,0,0" Padding="20,10,20,16">
+                <Border x:Name="FullscreenBottomBar" Grid.Row="2" Background="#E6101018" BorderBrush="#27272A" BorderThickness="0,1,0,0" Padding="20,10,20,16">
                     <StackPanel Spacing="8">
                         <Slider x:Name="FullscreenSeekSlider" Minimum="0" Maximum="100" Value="0"/>
-                        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto,Auto,Auto">
+                        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*,Auto,Auto,Auto">
                             <Button x:Name="FullscreenPlayPauseButton" Grid.Column="0" Padding="12,6" Background="#4F46E5" Foreground="White" FontWeight="SemiBold" FontSize="12" Click="FullscreenPlayPauseButton_Click" ToolTip.Tip="Play / Pause (Space or K)">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <PathIcon x:Name="FullscreenPlayIcon" Data="{StaticResource PlayIcon}" Width="13" Height="13" Foreground="White"/>
@@ -2208,10 +2220,13 @@
                                     <TextBlock x:Name="FullscreenLoopText" Text="Loop" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
-                            <TextBlock x:Name="FullscreenRangeBadge" Grid.Column="5" Text="" Foreground="#38BDF8" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Margin="14,0"/>
-                            <ComboBox x:Name="FullscreenQualityCombo" Grid.Column="6" Width="130" Padding="8,4" FontSize="12" Margin="0,0,10,0" VerticalAlignment="Center"
+                            <Button x:Name="FullscreenSpeedButton" Grid.Column="5" Margin="6,0,0,0" Padding="10,6" Background="#27272A" Foreground="#CBD5E1" FontSize="12" FontWeight="SemiBold" Click="ClipSpeedButton_Click" ToolTip.Tip="Cycle playback speed 0.5x–2.0x ([ slower, ] faster)">
+                                <TextBlock x:Name="FullscreenSpeedText" Text="1x" VerticalAlignment="Center"/>
+                            </Button>
+                            <TextBlock x:Name="FullscreenRangeBadge" Grid.Column="6" Text="" Foreground="#38BDF8" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Margin="14,0"/>
+                            <ComboBox x:Name="FullscreenQualityCombo" Grid.Column="7" Width="130" Padding="8,4" FontSize="12" Margin="0,0,10,0" VerticalAlignment="Center"
                                       ToolTip.Tip="Switch preview quality without interrupting playback sync."/>
-                            <StackPanel Grid.Column="7" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,12,0">
+                            <StackPanel Grid.Column="8" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,12,0">
                                 <Button x:Name="FullscreenMuteButton" Padding="6" Background="Transparent" Click="FullscreenMuteButton_Click" ToolTip.Tip="Mute / Unmute (M)">
                                     <Panel>
                                         <PathIcon x:Name="FullscreenVolumeIcon" Data="{StaticResource VolumeHighIcon}" Width="15" Height="15" Foreground="#E2E8F0"/>
@@ -2220,7 +2235,7 @@
                                 </Button>
                                 <Slider x:Name="FullscreenVolumeSlider" Width="95" Minimum="0" Maximum="100" Value="85" VerticalAlignment="Center"/>
                             </StackPanel>
-                            <Button x:Name="FullscreenExitButton" Grid.Column="8" Padding="10,6" Background="#1E293B" Foreground="#38BDF8" FontSize="12" Click="FullscreenExitButton_Click" ToolTip.Tip="Exit Fullscreen (Esc / F)">
+                            <Button x:Name="FullscreenExitButton" Grid.Column="9" Padding="10,6" Background="#1E293B" Foreground="#38BDF8" FontSize="12" Click="FullscreenExitButton_Click" ToolTip.Tip="Exit Fullscreen (Esc / F)">
                                 <StackPanel Orientation="Horizontal" Spacing="5">
                                     <PathIcon Data="{StaticResource FullscreenExitIcon}" Width="13" Height="13" Foreground="#38BDF8"/>
                                     <TextBlock Text="Exit" VerticalAlignment="Center"/>
