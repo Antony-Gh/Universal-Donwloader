@@ -21,8 +21,14 @@ public sealed class EmbeddedClipPlayer : IDisposable
     public const int FrameHeight = 360;
     public const int TargetFps = 24;
     public const int RawFrameBytes = FrameWidth * FrameHeight * 4;
+    public const int MaxCachedScrubFrames = 48;
+
+    private sealed record ScrubCacheEntry(string Key, byte[] FrameBytes);
 
     private readonly object _procLock = new();
+    private readonly object _frameCacheLock = new();
+    private readonly Dictionary<string, LinkedListNode<ScrubCacheEntry>> _frameCacheMap = new(StringComparer.Ordinal);
+    private readonly LinkedList<ScrubCacheEntry> _frameCacheLru = new();
     private Process? _streamProcess;
     private CancellationTokenSource? _streamCts;
     private WaveOutPcmPlayer? _activeAudioPlayer;
@@ -332,7 +338,83 @@ public sealed class EmbeddedClipPlayer : IDisposable
     }
 
     /// <summary>
-    /// Capture a single preview JPEG frame at <paramref name="positionSeconds"/> for live slider scrubbing.
+    /// Quantizes a scrub timestamp to 0.5-second buckets paired with its media source URL/path.
+    /// </summary>
+    public static string BuildScrubCacheKey(string sourceUrlOrPath, double positionSeconds)
+    {
+        long halfSecBucket = (long)Math.Round(Math.Max(0.0, positionSeconds) * 2.0, MidpointRounding.AwayFromZero);
+        return $"{sourceUrlOrPath}@{halfSecBucket}";
+    }
+
+    public int CachedFrameCount
+    {
+        get
+        {
+            lock (_frameCacheLock)
+            {
+                return _frameCacheMap.Count;
+            }
+        }
+    }
+
+    public bool TryGetCachedFrame(string sourceUrlOrPath, double positionSeconds, out byte[]? frameBytes)
+    {
+        frameBytes = null;
+        if (string.IsNullOrWhiteSpace(sourceUrlOrPath)) return false;
+
+        var key = BuildScrubCacheKey(sourceUrlOrPath, positionSeconds);
+        lock (_frameCacheLock)
+        {
+            if (_frameCacheMap.TryGetValue(key, out var node))
+            {
+                _frameCacheLru.Remove(node);
+                _frameCacheLru.AddFirst(node);
+                frameBytes = node.Value.FrameBytes;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public void CacheFrame(string sourceUrlOrPath, double positionSeconds, byte[] frameBytes)
+    {
+        if (string.IsNullOrWhiteSpace(sourceUrlOrPath) || frameBytes == null || frameBytes.Length < 4) return;
+
+        var key = BuildScrubCacheKey(sourceUrlOrPath, positionSeconds);
+        lock (_frameCacheLock)
+        {
+            if (_frameCacheMap.TryGetValue(key, out var existing))
+            {
+                existing.Value = new ScrubCacheEntry(key, frameBytes);
+                _frameCacheLru.Remove(existing);
+                _frameCacheLru.AddFirst(existing);
+                return;
+            }
+
+            var node = new LinkedListNode<ScrubCacheEntry>(new ScrubCacheEntry(key, frameBytes));
+            _frameCacheLru.AddFirst(node);
+            _frameCacheMap[key] = node;
+
+            while (_frameCacheMap.Count > MaxCachedScrubFrames && _frameCacheLru.Last is { } oldest)
+            {
+                _frameCacheMap.Remove(oldest.Value.Key);
+                _frameCacheLru.RemoveLast();
+            }
+        }
+    }
+
+    public void ClearFrameCache()
+    {
+        lock (_frameCacheLock)
+        {
+            _frameCacheMap.Clear();
+            _frameCacheLru.Clear();
+        }
+    }
+
+    /// <summary>
+    /// Capture a single preview JPEG frame at <paramref name="positionSeconds"/> for live slider scrubbing,
+    /// returning a bounded LRU cached frame immediately when revisiting a recently scrubbed timestamp bucket.
     /// </summary>
     public async Task<byte[]?> GrabFrameAsync(
         string sourceUrlOrPath,
@@ -340,6 +422,11 @@ public sealed class EmbeddedClipPlayer : IDisposable
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(sourceUrlOrPath)) return null;
+        if (TryGetCachedFrame(sourceUrlOrPath, positionSeconds, out var cachedBytes) && cachedBytes != null)
+        {
+            return cachedBytes;
+        }
+
         var ffmpeg = MiniMediaPlayer.FindFfmpeg();
         if (ffmpeg == null) return null;
 
@@ -391,7 +478,12 @@ public sealed class EmbeddedClipPlayer : IDisposable
             await proc.StandardOutput.BaseStream.CopyToAsync(ms, effToken).ConfigureAwait(false);
             await proc.WaitForExitAsync(effToken).ConfigureAwait(false);
             var bytes = ms.ToArray();
-            return bytes.Length >= 4 && bytes[0] == 0xFF && bytes[1] == 0xD8 ? bytes : null;
+            if (bytes.Length >= 4 && bytes[0] == 0xFF && bytes[1] == 0xD8)
+            {
+                CacheFrame(sourceUrlOrPath, positionSeconds, bytes);
+                return bytes;
+            }
+            return null;
         }
         catch (OperationCanceledException)
         {
@@ -833,5 +925,6 @@ public sealed class EmbeddedClipPlayer : IDisposable
     public void Dispose()
     {
         Stop();
+        ClearFrameCache();
     }
 }

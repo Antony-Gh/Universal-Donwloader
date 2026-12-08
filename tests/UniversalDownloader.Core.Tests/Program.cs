@@ -1493,6 +1493,35 @@ RunTest("EmbeddedClipPlayer: ExtractCompleteJpegFrames splits MJPEG SOI..EOI fra
     var (yt720V, yt720A) = UniversalDownloader.Core.Media.EmbeddedClipPlayer.SelectPreviewStreamsForQuality(ytLikeFormats, "720p");
     AssertEqual("https://manifest.googlevideo.com/api/manifest/hls_playlist/itag/311/playlist/index.m3u8", yt720V);
     AssertEqual("https://rr.googlevideo.com/251.webm", yt720A);
+
+    // Scrubbing LRU frame cache quantizes timestamps to 0.5s buckets, promotes hits, and bounds capacity
+    AssertEqual("videoA@20", UniversalDownloader.Core.Media.EmbeddedClipPlayer.BuildScrubCacheKey("videoA", 10.1));
+    AssertEqual("videoA@20", UniversalDownloader.Core.Media.EmbeddedClipPlayer.BuildScrubCacheKey("videoA", 10.2));
+    AssertEqual("videoA@21", UniversalDownloader.Core.Media.EmbeddedClipPlayer.BuildScrubCacheKey("videoA", 10.6));
+
+    using (var cachedPlayer = new UniversalDownloader.Core.Media.EmbeddedClipPlayer())
+    {
+        for (int i = 0; i < UniversalDownloader.Core.Media.EmbeddedClipPlayer.MaxCachedScrubFrames; i++)
+        {
+            cachedPlayer.CacheFrame("src1", i * 0.5, new byte[] { 0xFF, 0xD8, (byte)(i & 0xFF), 0xD9 });
+        }
+        AssertEqual(UniversalDownloader.Core.Media.EmbeddedClipPlayer.MaxCachedScrubFrames, cachedPlayer.CachedFrameCount);
+
+        // Accessing frame 0.0 promotes it to most-recently-used so inserting one more evicts frame 0.5 instead
+        AssertTrue(cachedPlayer.TryGetCachedFrame("src1", 0.0, out var promotedFrame) && promotedFrame != null, "Frame at 0.0 cached");
+        cachedPlayer.CacheFrame("src1", 99.0, new byte[] { 0xFF, 0xD8, 0x7F, 0xD9 });
+        AssertEqual(UniversalDownloader.Core.Media.EmbeddedClipPlayer.MaxCachedScrubFrames, cachedPlayer.CachedFrameCount);
+        AssertTrue(cachedPlayer.TryGetCachedFrame("src1", 0.0, out _), "Promoted frame 0.0 survives LRU eviction");
+        AssertTrue(!cachedPlayer.TryGetCachedFrame("src1", 0.5, out _), "Oldest untouched frame 0.5 was evicted");
+
+        // GrabFrameAsync returns cached JPEG synchronously even if source path does not exist on disk
+        cachedPlayer.CacheFrame("synthetic://nonexistent-url", 4.2, new byte[] { 0xFF, 0xD8, 0x42, 0xD9 });
+        var instantHit = cachedPlayer.GrabFrameAsync("synthetic://nonexistent-url", 4.1).GetAwaiter().GetResult();
+        AssertTrue(instantHit != null && instantHit.Length == 4 && instantHit[2] == 0x42, "GrabFrameAsync returns cached frame without spawning ffmpeg");
+
+        cachedPlayer.Dispose();
+        AssertEqual(0, cachedPlayer.CachedFrameCount);
+    }
 });
 
 
