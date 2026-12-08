@@ -11,7 +11,7 @@ public partial class ChangeLogWindow : Window
 {
     private readonly bool _isArabic;
 
-    public ChangeLogWindow() : this("5.4.0", false)
+    public ChangeLogWindow() : this("5.5.0", false)
     {
     }
 
@@ -36,20 +36,20 @@ public partial class ChangeLogWindow : Window
             WhatsNewSubtitleText.Text = "تم تحديث برنامج Universal Media Downloader بنجاح. إليك أبرز المزايا والإصلاحات الجديدة.";
             ReleaseStatusBadge.Text = "أحدث إصدار";
             HighlightsHeader.Text = "أبرز التحسينات والمزايا الجديدة";
-            ReleaseSummaryTitle.Text = "شريط تمرير للمشغل لقص المقاطع، حساب أدق للأحجام وأيقونات شرح شاملة";
-            ReleaseSummaryDesc.Text = "يقدم الإصدار 5.4.0 مشغلاً تفاعلياً مع شريط تمرير لاختيار بداية ونهاية المقطع على سطح المكتب وأندرويد، وحساباً دقيقاً لأعلى جودة فيديو مع الصوت، وعرضاً ذكياً لأزرار الصور الشخصية، وشرحاً تفصيلياً عبر أيقونات (i).";
+            ReleaseSummaryTitle.Text = "مشغل فيديو مدمج فائق السلاسة، تبديل الجودة، واختصارات لوحة المفاتيح";
+            ReleaseSummaryDesc.Text = "يقدم الإصدار 5.5.0 مشغلاً مدمجاً متزامناً مع الصوت بدون نوافذ خارجية، ووضع ملء الشاشة السريع، وتبديل جودة المعاينة بسلاسة، واختصارات لوحة المفاتيح، ومؤشرات التحميل الدائرية المزدوجة.";
 
-            Feature1Title.Text = "مشغل تفاعلي مع شريط تمرير لقص المقاطع";
-            Feature1Desc.Text = "معاينة الفيديو مباشرة وتحريك مؤشري البداية والنهاية على خط الزمن مع أزرار التحديد والعودة لتحميل الفيديو كامل بسهولة.";
+            Feature1Title.Text = "مشغل مدمج متزامن مع الصوت ووضع ملء الشاشة";
+            Feature1Desc.Text = "تشغيل الفيديو مباشرة داخل التطبيق بتزامن كامل مع الصوت دون تجميد أو تقطيع، مع وضع ملء الشاشة وأزرار التكرار والكتم والتقديم والترجيع.";
 
-            Feature2Title.Text = "حساب دقيق لحجم أعلى جودة وإصلاح شريط التحديث";
-            Feature2Desc.Text = "عرض الحجم الحقيقي لأعلى جودة فيديو مدمجة مع الصوت، ومنع قص كلمة التحديث المتاحة، وإظهار أزرار البروفايل والغلاف لصفحات التواصل فقط.";
+            Feature2Title.Text = "تبديل جودة المعاينة واختصارات لوحة المفاتيح";
+            Feature2Desc.Text = "التبديل بين Auto و360p و480p و720p و1080p بسلاسة، والتحكم بالأسهم (±5ث) وJ/L (±10ث) وSpace/K وM وF وR وI/O دون التأثير على حقول الكتابة.";
 
-            Feature3Title.Text = "أيقونات معلومات (i) شاملة لكل زر وخيار";
-            Feature3Desc.Text = "تلميحات ونوافذ توضيحية غنية تغطي جميع تبويبات التحميل والقوائم والجودات واستوديو الذكاء الاصطناعي والخصوصية.";
+            Feature3Title.Text = "مؤشرات التحميل المزدوجة ومسح السجل الفوري";
+            Feature3Desc.Text = "مؤشر Dual Counter-Rotating Rings يظهر فوراً أثناء السحب أو التقديم، مع إصلاح زر مسح السجل الكامل ومنع الأعطال المفاجئة.";
 
-            Feature4Title.Text = "النسخ الاحتياطي السحابي والمزامنة بين الأجهزة";
-            Feature4Desc.Text = "مزامنة التحميلات وتصدير واستيراد الإعدادات والقواعد والسجل عبر OneDrive وGoogle Drive وS3 وWebDAV والمجلدات المحلية.";
+            Feature4Title.Text = "بناء سريع للملف التنفيذي (--exe-only) ومزامنة التحديثات";
+            Feature4Desc.Text = "خيار بناء وتشغيل ملف exe مباشرة للمطورين مع مزامنة تلقائية لسياسة الإصدارات عند النشر عبر GitHub.";
 
             FullChangelogHeader.Text = "سجل التغييرات الكامل";
             ViewOnlineButton.Content = "عرض السجل كاملاً على GitHub";
@@ -97,11 +97,11 @@ public partial class ChangeLogWindow : Window
         }
 
         ChangelogRawText.Text = $"Universal Media Downloader v{currentVersion}\n" +
-                                "- Rich privacy-safe OEM, GPU, CPU, disk bucket, power source, and Wi-Fi/Ethernet probes across CLI, Desktop, and Android.\n" +
-                                "- Zero-URL anonymous extractor reliability counters & feature adoption tracking synced via record_extractor_stat.\n" +
-                                "- Transient in-memory GeoIP resolution and daily GET /version-policy traffic tracking on the VPS gateway.\n" +
-                                "- Maintainer database inspector (scripts/view_analytics.py) with retention cohorts, crash rates, and CSV/JSON export.\n" +
-                                "- Visual Playlist Picker, Media Shrink & Clip Studio, Karaoke Stems, and Cloud Sync.";
+                                "- Hardware-audio-synced embedded video player directly above the timeline slider on Desktop & Android.\n" +
+                                "- Smooth Fullscreen Cinema Mode, Mute, Loop, -5s/+5s seek, and instant-feedback Dual Counter-Rotating Ring spinners.\n" +
+                                "- Live quality switching (Auto Smooth / 360p / 480p / 720p / 1080p) and YouTube-style keyboard shortcuts.\n" +
+                                "- Instant Clear All History fix, crash-safe audio/bitmap lifecycle, and --exe-only quick build option.\n" +
+                                "- Automated Neon app_version_policy synchronization on tag releases and VPS telemetry worker.";
     }
 
     private void ViewOnlineButton_Click(object? sender, RoutedEventArgs e)

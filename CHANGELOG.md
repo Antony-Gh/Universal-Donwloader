@@ -2,6 +2,39 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [5.5.0] - 2026-12-08
+
+### Embedded YouTube-Style Player, Smooth Multi-Quality Switching, Keyboard Controls & Fullscreen Cinema Mode
+
+Universal Media Downloader v5.5.0 introduces a zero-window hardware-audio-synced embedded video player directly above the timeline slider (Desktop & Android), smooth live quality switching, comprehensive keyboard shortcuts, Fullscreen Cinema Mode across all players, custom Dual Counter-Rotating Ring loading spinners, instant History clearing, and automatic Neon version-policy synchronization on release.
+
+### Added & Improved
+
+- **Embedded Inline Video Player & Hardware-Audio Sync (`EmbeddedClipPlayer`, `WaveOutPcmPlayer`, `MainWindow`, `MainScreen.kt`)**:
+  - Replaced external popup playback with a dedicated inline YouTube-style player stage right above the clip range slider, featuring live frame scrubbing (`GrabFrameAsync`) and zero-desync `WaveOutPcmPlayer` master-clocked BGRA frame playback on Windows + inline `VideoView` with seek/scrub spinners on Android.
+  - Added `16`-frame FIFO buffering, frame-drop catch-up when video trails audio (`>65 ms`), and multi-threaded FFmpeg decoding (`-threads 0`) so video never freezes while audio continues playing.
+
+- **Fullscreen Cinema Mode, Rich Transport Bar & Keyboard Controls (Desktop & Android)**:
+  - Added in-app `ClipFullscreenOverlay` (plus Android Fullscreen `Dialog`), `Mute`/`Volume`, `-5s`/`-10s`/`+5s`/`+10s`, `Loop`, `Set Start (In)` / `Set End (Out)` across Clip Player, History Mini-Player, and Streams Mini-Player, plus global `Hand` hover cursors on clickable controls.
+  - Added full keyboard shortcuts across Desktop (`Left`/`Right` ±5s, `J`/`L` ±10s, `Space`/`K` Play/Pause, `Up`/`Down` ±5% Volume, `M` Mute, `F`/`Esc` Fullscreen, `R` Loop, `I`/`O` In/Out, `Home`/`End` Start/End) via `RoutingStrategies.Tunnel` without hijacking `TextBox` typing, plus hardware keyboard `.onPreviewKeyEvent` support on Android.
+
+- **Smooth Multi-Quality Preview Switching & Dual Counter-Rotating Ring Spinners (`DualRingSpinner`)**:
+  - Added live preview quality selectors (`Auto (Smooth)`, `1080p`, `720p`, `480p`, `360p`, and inspected heights) with dynamic A/B `WriteableBitmap` canvas resizing (`640x360` up to `1280x720`) and automatic `7s` Frame-0 startup fallback so higher qualities never stall on throttled streams or `.mhtml` storyboards.
+  - Upgraded loading indicators across Desktop (`DualRingSpinner.cs`) and Android (`DualRingSpinner` Compose `Canvas`) to Dual Counter-Rotating Rings inside dark frosted badges with instant scrub/seek visibility.
+
+- **Developer & Maintainer Workflow (`build_and_publish.py`, `release.yml`, `worker.py`)**:
+  - Added `--exe-only` flag to `build_and_publish.py` to build and launch only the standalone Windows `.exe` directly without running tests or building other platform artifacts.
+  - Added automatic Neon `app_version_policy` synchronization on tag releases and in the VPS telemetry worker.
+
+### Fixed
+
+- **Fullscreen Lag, `Space` Triggering Fullscreen & Native/UI Crashes**:
+  - Isolated `MainWorkspaceRoot` visibility during fullscreen, enabled fast `LowQuality` bilinear bitmap scaling (`RenderOptions.BitmapInterpolationMode="LowQuality"`), deferred replaced bitmap disposal (`DispatcherPriority.Background`), hardened `WaveOutPcmPlayer.Dispose()` (`WAVERR_STILLPLAYING` wait + `waveOutClose` before `Marshal.FreeHGlobal`), and fixed `Space` accidentally re-activating focused Fullscreen/Exit buttons.
+- **Clear All History Button**:
+  - Fixed `HistoryClearButton` so clearing history updates the UI immediately with reliable persistence and fallback handling.
+
+---
+
 ## [5.4.0] - 2026-12-06
 
 ### Interactive Clip Player Slider, Accurate Quality Sizing, Profile Action Gating & Rich Tooltips
