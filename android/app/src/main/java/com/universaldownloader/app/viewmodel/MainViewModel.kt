@@ -960,77 +960,98 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun getAvailableClipPreviewQualities(): List<String> {
         val fmts = _uiState.value.metadata?.formats.orEmpty() + _uiState.value.streams
-        val heights = fmts
-            .filter { !it.isImage && it.isVideo && !it.directUrl.isNullOrBlank() && (it.height ?: 0) >= 240 }
-            .mapNotNull { it.height }
-            .distinct()
-            .sortedDescending()
-            .map { "${it}p" }
-        return if (heights.isNotEmpty()) {
-            listOf("Auto") + heights
-        } else {
-            listOf("Auto", "1080p", "720p", "480p", "360p")
-        }
+        return availableClipPreviewQualities(fmts)
     }
 
     fun getBestClipPreviewStreamUrl(qualityOverride: String? = null): String? {
         val fmts = _uiState.value.metadata?.formats.orEmpty() + _uiState.value.streams
-        val playable = fmts.filter {
-            !it.isImage &&
-                !it.directUrl.isNullOrBlank() &&
-                !it.extension.equals("mhtml", ignoreCase = true) &&
-                !it.vcodec.equals("images", ignoreCase = true)
-        }
         val pref = (qualityOverride ?: _uiState.value.selectedClipPreviewQuality).trim()
-        val desiredHeight = pref.removeSuffix("p").removeSuffix("P").toIntOrNull()
+        return selectBestClipPreviewStreamUrl(fmts, pref)
+    }
 
-        fun isM3u8(url: String?): Boolean {
+    companion object {
+        private fun isM3u8StreamUrl(url: String?): Boolean {
             if (url.isNullOrBlank()) return false
             return url.contains(".m3u8", ignoreCase = true) ||
                 url.contains("hls_playlist", ignoreCase = true) ||
                 url.contains("manifest.googlevideo.com", ignoreCase = true)
         }
 
-        if (desiredHeight != null && desiredHeight > 0) {
-            // Android VideoView plays muxed progressive or HLS m3u8 cleanly with audio intact
-            val targetMuxedOrHls = playable
+        fun availableClipPreviewQualities(formats: List<com.universaldownloader.app.model.StreamFormat>): List<String> {
+            val heights = formats
                 .filter {
-                    it.isVideo &&
-                        ((!it.acodec.isNullOrBlank() && !it.acodec.equals("none", ignoreCase = true)) || isM3u8(it.directUrl))
+                    !it.isImage &&
+                        it.isVideo &&
+                        !it.directUrl.isNullOrBlank() &&
+                        !it.extension.equals("mhtml", ignoreCase = true) &&
+                        !it.vcodec.equals("images", ignoreCase = true) &&
+                        (it.height ?: 0) >= 240
                 }
-                .sortedWith(
-                    compareBy<com.universaldownloader.app.model.StreamFormat> {
-                        kotlin.math.abs((it.height ?: desiredHeight) - desiredHeight)
-                    }.thenByDescending { if (!isM3u8(it.directUrl) && !it.acodec.isNullOrBlank() && !it.acodec.equals("none", ignoreCase = true)) 2 else 1 }
-                )
-                .firstOrNull()
-            if (targetMuxedOrHls != null) return targetMuxedOrHls.directUrl
-
-            val targetVideo = playable
-                .filter { it.isVideo }
-                .minByOrNull { kotlin.math.abs((it.height ?: desiredHeight) - desiredHeight) }
-            if (targetVideo != null) return targetVideo.directUrl
+                .mapNotNull { it.height }
+                .distinct()
+                .sortedDescending()
+                .map { "${it}p" }
+            return if (heights.isNotEmpty()) {
+                listOf("Auto") + heights
+            } else {
+                listOf("Auto", "1080p", "720p", "480p", "360p")
+            }
         }
 
-        val muxed = playable
-            .filter { it.isVideo && !it.acodec.isNullOrBlank() && !it.acodec.equals("none", ignoreCase = true) }
-            .sortedWith(
-                compareByDescending<com.universaldownloader.app.model.StreamFormat> {
-                    if (!isM3u8(it.directUrl)) 2 else 1
-                }.thenByDescending {
-                    val h = it.height ?: 0
-                    when {
-                        h in 360..720 -> 2
-                        h <= 1080 -> 1
-                        else -> 0
-                    }
-                }.thenBy { kotlin.math.abs((it.height ?: 480) - 480) }
-            )
-            .firstOrNull()
-        return (muxed ?: playable.firstOrNull { it.isVideo } ?: playable.firstOrNull())?.directUrl
-    }
+        fun selectBestClipPreviewStreamUrl(
+            formats: List<com.universaldownloader.app.model.StreamFormat>,
+            qualityPreference: String = "Auto",
+        ): String? {
+            val playable = formats.filter {
+                !it.isImage &&
+                    !it.directUrl.isNullOrBlank() &&
+                    !it.extension.equals("mhtml", ignoreCase = true) &&
+                    !it.vcodec.equals("images", ignoreCase = true)
+            }
+            val pref = qualityPreference.trim()
+            val desiredHeight = pref.removeSuffix("p").removeSuffix("P").toIntOrNull()
 
-    companion object {
+            if (desiredHeight != null && desiredHeight > 0) {
+                // Android VideoView plays muxed progressive or HLS m3u8 cleanly with audio intact
+                val targetMuxedOrHls = playable
+                    .filter {
+                        it.isVideo &&
+                            ((!it.acodec.isNullOrBlank() && !it.acodec.equals("none", ignoreCase = true)) || isM3u8StreamUrl(it.directUrl))
+                    }
+                    .sortedWith(
+                        compareBy<com.universaldownloader.app.model.StreamFormat> {
+                            kotlin.math.abs((it.height ?: desiredHeight) - desiredHeight)
+                        }.thenByDescending {
+                            if (!isM3u8StreamUrl(it.directUrl) && !it.acodec.isNullOrBlank() && !it.acodec.equals("none", ignoreCase = true)) 2 else 1
+                        }
+                    )
+                    .firstOrNull()
+                if (targetMuxedOrHls != null) return targetMuxedOrHls.directUrl
+
+                val targetVideo = playable
+                    .filter { it.isVideo }
+                    .minByOrNull { kotlin.math.abs((it.height ?: desiredHeight) - desiredHeight) }
+                if (targetVideo != null) return targetVideo.directUrl
+            }
+
+            val muxed = playable
+                .filter { it.isVideo && !it.acodec.isNullOrBlank() && !it.acodec.equals("none", ignoreCase = true) }
+                .sortedWith(
+                    compareByDescending<com.universaldownloader.app.model.StreamFormat> {
+                        if (!isM3u8StreamUrl(it.directUrl)) 2 else 1
+                    }.thenByDescending {
+                        val h = it.height ?: 0
+                        when {
+                            h in 360..720 -> 2
+                            h <= 1080 -> 1
+                            else -> 0
+                        }
+                    }.thenBy { kotlin.math.abs((it.height ?: 480) - 480) }
+                )
+                .firstOrNull()
+            return (muxed ?: playable.firstOrNull { it.isVideo } ?: playable.firstOrNull())?.directUrl
+        }
+
         fun formatClipClock(totalSeconds: Long): String {
             val clamped = totalSeconds.coerceAtLeast(0L)
             val h = clamped / 3600L

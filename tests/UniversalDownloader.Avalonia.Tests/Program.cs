@@ -105,11 +105,11 @@ internal static class Program
                 int viewportIdx = cardStack.Children.IndexOf(win.ClipPreviewViewport);
                 int sliderIdx = cardStack.Children.IndexOf(win.ClipRangeSliderControl);
                 AssertTrue(viewportIdx >= 0 && sliderIdx > viewportIdx, $"ClipPreviewViewport (idx={viewportIdx}) must appear directly above ClipRangeSliderControl (idx={sliderIdx}) inside ClipPlayerCard");
-                AssertTrue(win.ClipPreviewFrameImage != null && win.ClipPlayerHudTimeBadge != null && win.ClipOverlayPlayButton != null, "Inline clip player HUD and image controls must exist");
-                AssertTrue(win.ClipVolumeSlider != null && Math.Abs(win.ClipVolumeSlider.Value - 85.0) < 0.01, "ClipVolumeSlider exists with default 85% volume");
-                AssertTrue(win.ClipFullscreenButton != null && win.ClipTransportFullscreenButton != null && win.ClipViewportMuteButton != null && win.ClipMuteButton != null && win.ClipBack5Button != null && win.ClipForward5Button != null && win.ClipLoopButton != null, "Clip player fullscreen, mute, skip, and loop buttons must exist");
-                AssertTrue(win.MiniPlayerFullscreenButton != null && win.MiniPlayerMuteButton != null && win.MiniPlayerBack10Button != null && win.MiniPlayerForward10Button != null, "History MiniPlayer fullscreen, mute, and skip buttons must exist");
-                AssertTrue(win.StreamsMiniPlayerFullscreenButton != null && win.StreamsMiniPlayerMuteButton != null && win.StreamsMiniPlayerBack10Button != null && win.StreamsMiniPlayerForward10Button != null, "Streams MiniPlayer fullscreen, mute, and skip buttons must exist");
+                AssertTrue(win.ClipPreviewFrameImage.IsVisible && win.ClipPlayerHudTimeBadge.IsVisible && win.ClipOverlayPlayButton.IsVisible, "Inline clip player HUD and image controls must exist");
+                AssertTrue(Math.Abs(win.ClipVolumeSlider.Value - 85.0) < 0.01, "ClipVolumeSlider exists with default 85% volume");
+                AssertTrue(win.ClipFullscreenButton.IsEnabled && win.ClipTransportFullscreenButton.IsEnabled && win.ClipViewportMuteButton.IsEnabled && win.ClipMuteButton.IsEnabled && win.ClipBack5Button.IsEnabled && win.ClipForward5Button.IsEnabled && win.ClipLoopButton.IsEnabled, "Clip player fullscreen, mute, skip, and loop buttons must exist");
+                AssertTrue(win.MiniPlayerFullscreenButton.IsEnabled && win.MiniPlayerMuteButton.IsEnabled && win.MiniPlayerBack10Button.IsEnabled && win.MiniPlayerForward10Button.IsEnabled, "History MiniPlayer fullscreen, mute, and skip buttons must exist");
+                AssertTrue(win.StreamsMiniPlayerFullscreenButton.IsEnabled && win.StreamsMiniPlayerMuteButton.IsEnabled && win.StreamsMiniPlayerBack10Button.IsEnabled && win.StreamsMiniPlayerForward10Button.IsEnabled, "Streams MiniPlayer fullscreen, mute, and skip buttons must exist");
                 AssertTrue(win.FindResource("PlayArrowIcon") != null, "PlayArrowIcon vector resource must exist for mini-players");
                 win.EnterFullscreenClipPlayer();
                 Dispatcher.UIThread.RunJobs();
@@ -126,10 +126,10 @@ internal static class Program
                 AssertTrue(win.HandlePlayerKeyShortcut(Key.Space, KeyModifiers.None, win.ClipFullscreenButton), "Space while focused on ClipFullscreenButton must toggle Play/Pause instead of opening fullscreen");
                 Dispatcher.UIThread.RunJobs();
                 AssertTrue(!win.ClipFullscreenOverlay.IsVisible, "Space on ClipFullscreenButton must NOT toggle fullscreen");
-                AssertTrue(win.ClipCenterSpinnerBadge != null && win.FullscreenCenterSpinnerBadge != null, "Clip player frame loading spinners must exist in inline and fullscreen viewports");
-                AssertTrue(win.ClipCenterSpinnerBadge!.Child is DualRingSpinner && win.FullscreenCenterSpinnerBadge!.Child is DualRingSpinner, "Inline and fullscreen center spinner badges must use DualRingSpinner");
+                AssertTrue(win.ClipCenterSpinnerBadge.Child is DualRingSpinner && win.FullscreenCenterSpinnerBadge.Child is DualRingSpinner, "Inline and fullscreen center spinner badges must use DualRingSpinner");
                 AssertTrue(win.ClipPreviewViewport.Focusable, "ClipPreviewViewport must be Focusable for keyboard player shortcuts");
-                AssertTrue(win.ClipPreviewQualityCombo != null && win.FullscreenQualityCombo != null, "Inline and Fullscreen quality selectors must exist");
+                AssertEqual("Auto (Smooth)", win.ClipPreviewQualityCombo.SelectedItem?.ToString());
+                AssertEqual("Auto (Smooth)", win.FullscreenQualityCombo.SelectedItem?.ToString());
 
                 // Exercise keyboard shortcuts while ClipPlayerCard is active
                 win.ClipRangeSliderControl.SetBoundsAndRange(300, 10, 200);

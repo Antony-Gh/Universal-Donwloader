@@ -175,4 +175,34 @@ class ModelsUnitTest {
         assertEquals(45L, vm.parseClipClockSeconds("45"))
         assertEquals(null, vm.parseClipClockSeconds("invalid"))
     }
+
+    @Test
+    fun clipPreviewQualityHelpers_filterStoryboardsAndSelectMatchingStreams() {
+        val vm = com.universaldownloader.app.viewmodel.MainViewModel
+        val formats = listOf(
+            StreamFormat("sb0", "mhtml", 320, 180, null, "images", "none", "storyboard", null, directUrl = "https://i.ytimg.com/sb.mhtml"),
+            StreamFormat("18", "mp4", 640, 360, 30, "avc1", "mp4a", "360p", null, directUrl = "https://rr.googlevideo.com/360.mp4"),
+            StreamFormat("136", "mp4", 1280, 720, 30, "avc1", "none", "720p", null, directUrl = "https://rr.googlevideo.com/720-dash.mp4"),
+            StreamFormat("311", "mp4", 1280, 720, 60, "avc1", "none", "720p60", null, directUrl = "https://manifest.googlevideo.com/api/manifest/hls_playlist/720.m3u8"),
+            StreamFormat("299", "mp4", 1920, 1080, 60, "avc1", "none", "1080p60", null, directUrl = "https://rr.googlevideo.com/1080-dash.mp4"),
+        )
+        assertEquals(listOf("Auto", "1080p", "720p", "360p"), vm.availableClipPreviewQualities(formats))
+        assertEquals("https://rr.googlevideo.com/360.mp4", vm.selectBestClipPreviewStreamUrl(formats, "Auto"))
+        assertEquals(
+            "https://manifest.googlevideo.com/api/manifest/hls_playlist/720.m3u8",
+            vm.selectBestClipPreviewStreamUrl(formats, "720p"),
+        )
+        // VideoView needs audio-capable muxed/HLS streams first, so 1080p picks closest audio-capable stream (720.m3u8) over silent 1080-dash.mp4
+        assertEquals(
+            "https://manifest.googlevideo.com/api/manifest/hls_playlist/720.m3u8",
+            vm.selectBestClipPreviewStreamUrl(formats, "1080p"),
+        )
+        // When only video-only streams exist, 1080p falls back to the exact matching height
+        val dashOnly = formats.filter { it.acodec == "none" && !it.directUrl.orEmpty().contains(".m3u8") }
+        assertEquals("https://rr.googlevideo.com/1080-dash.mp4", vm.selectBestClipPreviewStreamUrl(dashOnly, "1080p"))
+        assertEquals(
+            listOf("Auto", "1080p", "720p", "480p", "360p"),
+            vm.availableClipPreviewQualities(emptyList()),
+        )
+    }
 }
