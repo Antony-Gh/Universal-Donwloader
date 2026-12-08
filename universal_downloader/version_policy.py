@@ -29,7 +29,7 @@ DEFAULT_LATEST_RELEASE_URL = (
 
 DEFAULT_FALLBACK_POLICY: dict[str, Any] = {
     "min_supported_version": "5.2.0",
-    "latest_version": "5.5.0",
+    "latest_version": "5.6.0",
     "blocked_versions": [],
     "sunset_message": (
         "This version of Universal Media Downloader has reached End of Life and is no longer supported.\n"
@@ -111,7 +111,7 @@ def evaluate_version_support(
     """
     active_policy = policy or DEFAULT_FALLBACK_POLICY
     min_ver_str = active_policy.get("min_supported_version", "5.2.0")
-    latest_ver_str = active_policy.get("latest_version", "5.5.0")
+    latest_ver_str = active_policy.get("latest_version", "5.6.0")
     blocked_list = [str(v).strip().lstrip("vV") for v in active_policy.get("blocked_versions", [])]
 
     clean_curr = str(current_version).strip().lstrip("vV")
@@ -147,7 +147,7 @@ def render_sunset_banner(
 ) -> str:
     """Render a prominent ASCII End-of-Life warning / block banner."""
     min_ver = policy.get("min_supported_version", "5.2.0")
-    latest_ver = policy.get("latest_version", "5.5.0")
+    latest_ver = policy.get("latest_version", "5.6.0")
     download_url = policy.get("download_url", DEFAULT_LATEST_RELEASE_URL)
     sunset_msg = policy.get("sunset_message", "").strip()
 

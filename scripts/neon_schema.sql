@@ -509,7 +509,7 @@ ORDER BY device_count DESC;
 CREATE TABLE IF NOT EXISTS app_version_policy (
     id INT PRIMARY KEY DEFAULT 1,
     min_supported_version VARCHAR(32) NOT NULL DEFAULT '5.2.0',
-    latest_version VARCHAR(32) NOT NULL DEFAULT '5.5.0',
+    latest_version VARCHAR(32) NOT NULL DEFAULT '5.6.0',
     blocked_versions TEXT[] DEFAULT ARRAY[]::TEXT[],
     sunset_message TEXT NOT NULL DEFAULT 'This version has reached End of Life and is no longer supported. Please update to the latest release.',
     download_url TEXT NOT NULL DEFAULT 'https://github.com/Antony-Gh/Universal-Donwloader/releases/latest',
@@ -522,7 +522,7 @@ INSERT INTO app_version_policy (id, min_supported_version, latest_version, block
 VALUES (
     1,
     '5.2.0',
-    '5.5.0',
+    '5.6.0',
     ARRAY[]::TEXT[],
     'This version of Universal Media Downloader is deprecated and no longer supported. Please update to continue downloading media.',
     'https://github.com/Antony-Gh/Universal-Donwloader/releases/latest',
@@ -544,7 +544,7 @@ BEGIN
     IF NOT FOUND THEN
         RETURN jsonb_build_object(
             'min_supported_version', '5.2.0',
-            'latest_version', '5.5.0',
+            'latest_version', '5.6.0',
             'blocked_versions', '[]'::JSONB,
             'sunset_message', 'This version is deprecated. Please update.',
             'download_url', 'https://github.com/Antony-Gh/Universal-Donwloader/releases/latest',

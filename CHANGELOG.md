@@ -2,6 +2,30 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [5.6.0] - 2026-12-08
+
+### Media3 ExoPlayer on Android, Playback Speed Controls, Cross-Platform Linux/macOS Audio & Scrub Frame Cache
+
+Universal Media Downloader v5.6.0 delivers a major cross-platform media playback upgrade: Android moves from `VideoView` to hardware-accelerated **Media3 ExoPlayer** with `MergingMediaSource` paired HD A/V playback, Desktop & Android both gain **`0.5x–2.0x` playback speed**, auto-fading **viewport HUD toast badges**, **double-click fullscreen**, **auto-hiding fullscreen controls**, an instant **`0.5s`-bucket LRU scrubbing frame cache**, synchronized **Linux & macOS PCM audio**, modularized player architecture, and zero-warning test suites.
+
+### Added & Improved
+
+- **Android Media3 ExoPlayer & Paired HD A/V (`MainScreen.kt`, `MainViewModel.kt`, `build.gradle.kts`)**:
+  - Upgraded the inline & fullscreen Android clip player from `VideoView` to `androidx.media3:media3-exoplayer` (`1.5.1`) with `MergingMediaSource`, pairing video-only HD DASH tracks (`1080p`/`720p`) with Opus/AAC audio streams via `selectClipPreviewStreams()`.
+  - Shared a single `ExoPlayer` instance across inline and fullscreen `PlayerView`s for instant, zero-rebuffer fullscreen transitions, live `STATE_BUFFERING` dual-ring spinner hooks, speed pills (`0.5x–2.0x`), `[` / `]` shortcuts, and HUD toast feedback.
+- **Playback Speed (`0.5x–2.0x`), HUD Toasts & Fullscreen Cinema UX (`EmbeddedClipPlayer`, `MainWindow.axaml`, `MainWindow.Fullscreen.cs`)**:
+  - Added speed scaling (`setpts=PTS/speed`, chained `atempo`, speed-scaled clip trim durations & master timeline clock reporting) alongside inline/fullscreen speed pills (`ClipSpeedButton`, `FullscreenSpeedButton`) and `[` / `]` keyboard shortcuts.
+  - Added auto-fading frosted HUD toast badges (`ClipViewportToastBadge`, `FullscreenToastBadge`), smooth double-click viewport fullscreen toggle, and 2.5s inactivity auto-hide for fullscreen top/bottom bars while playing.
+- **Bounded LRU Scrub Frame Cache (`EmbeddedClipPlayer`)**:
+  - Cached up to 48 extracted preview JPEG frames keyed by source URL/path + `0.5s` timestamp bucket (`BuildScrubCacheKey`, `TryGetCachedFrame`, `CacheFrame`, `ClearFrameCache`), making repeat timeline scrubs and `±5s` seeks instantaneous without respawning FFmpeg.
+- **Cross-Platform Linux & macOS PCM Audio Clock Backend (`IPcmAudioPlayer`, `UnixPcmAudioPlayer`)**:
+  - Extracted `IPcmAudioPlayer` & `PcmAudioPlayerFactory` and implemented `UnixPcmAudioPlayer` streaming 44.1 kHz stereo `s16le` PCM to PipeWire (`pw-cat`), PulseAudio (`paplay`), ALSA (`aplay`), or `ffplay` with real-time software sample volume scaling and synchronized playback timing across Linux & macOS.
+- **Code Modularization & Clean Test Coverage (`MainWindow.ClipPlayer.cs`, `MainWindow.Fullscreen.cs`, `Core.Tests`, `Avalonia.Tests`, `ModelsUnitTest.kt`)**:
+  - Extracted inline clip/mini-player and fullscreen/keyboard shortcut logic from `MainWindow.axaml.cs` (6,900 -> 4,770 lines) into focused `partial class MainWindow` modules.
+  - Eliminated all compiler warnings (`0 Warning(s)`) in `Avalonia.Tests` and added unit test coverage across `Core.Tests`, `Avalonia.Tests`, and Android `ModelsUnitTest`.
+
+---
+
 ## [5.5.0] - 2026-12-08
 
 ### Embedded YouTube-Style Player, Smooth Multi-Quality Switching, Keyboard Controls & Fullscreen Cinema Mode

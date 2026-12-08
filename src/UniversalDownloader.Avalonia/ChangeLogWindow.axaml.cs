@@ -11,7 +11,7 @@ public partial class ChangeLogWindow : Window
 {
     private readonly bool _isArabic;
 
-    public ChangeLogWindow() : this("5.5.0", false)
+    public ChangeLogWindow() : this("5.6.0", false)
     {
     }
 
@@ -36,20 +36,20 @@ public partial class ChangeLogWindow : Window
             WhatsNewSubtitleText.Text = "تم تحديث برنامج Universal Media Downloader بنجاح. إليك أبرز المزايا والإصلاحات الجديدة.";
             ReleaseStatusBadge.Text = "أحدث إصدار";
             HighlightsHeader.Text = "أبرز التحسينات والمزايا الجديدة";
-            ReleaseSummaryTitle.Text = "مشغل فيديو مدمج فائق السلاسة، تبديل الجودة، واختصارات لوحة المفاتيح";
-            ReleaseSummaryDesc.Text = "يقدم الإصدار 5.5.0 مشغلاً مدمجاً متزامناً مع الصوت بدون نوافذ خارجية، ووضع ملء الشاشة السريع، وتبديل جودة المعاينة بسلاسة، واختصارات لوحة المفاتيح، ومؤشرات التحميل الدائرية المزدوجة.";
+            ReleaseSummaryTitle.Text = "سرعة التشغيل، التخزين المؤقت للإطارات، صوت Linux/macOS و Android ExoPlayer";
+            ReleaseSummaryDesc.Text = "يقدم الإصدار 5.6.0 التحكم بسرعة التشغيل (0.5x–2.0x)، وإشعارات HUD العائمة، والنقر المزدوج لملء الشاشة، والتخزين المؤقت للإطارات، ومزامنة الصوت على Linux وmacOS، وترقية مشغل أندرويد إلى Media3 ExoPlayer.";
 
-            Feature1Title.Text = "مشغل مدمج متزامن مع الصوت ووضع ملء الشاشة";
-            Feature1Desc.Text = "تشغيل الفيديو مباشرة داخل التطبيق بتزامن كامل مع الصوت دون تجميد أو تقطيع، مع وضع ملء الشاشة وأزرار التكرار والكتم والتقديم والترجيع.";
+            Feature1Title.Text = "سرعة التشغيل (0.5x–2.0x) وإشعارات HUD العائمة";
+            Feature1Desc.Text = "تغيير السرعة بضغطة زر أو عبر [ و ]، مع إشعارات فورية أعلى المشغل ونقر مزدوج لوضع ملء الشاشة وإخفاء تلقائي لأزرار التحكم.";
 
-            Feature2Title.Text = "تبديل جودة المعاينة واختصارات لوحة المفاتيح";
-            Feature2Desc.Text = "التبديل بين Auto و360p و480p و720p و1080p بسلاسة، والتحكم بالأسهم (±5ث) وJ/L (±10ث) وSpace/K وM وF وR وI/O دون التأثير على حقول الكتابة.";
+            Feature2Title.Text = "تخزين مؤقت فوري للإطارات وصوت متزامن لـ Linux وmacOS";
+            Feature2Desc.Text = "ذاكرة LRU ذكية لـ 48 إطاراً للاستجابة الفورية عند السحب المتكرر، مع دعم PipeWire وPulseAudio وALSA وffplay على Linux وmacOS.";
 
-            Feature3Title.Text = "مؤشرات التحميل المزدوجة ومسح السجل الفوري";
-            Feature3Desc.Text = "مؤشر Dual Counter-Rotating Rings يظهر فوراً أثناء السحب أو التقديم، مع إصلاح زر مسح السجل الكامل ومنع الأعطال المفاجئة.";
+            Feature3Title.Text = "ترقية مشغل أندرويد إلى Media3 ExoPlayer بجودة HD مع الصوت";
+            Feature3Desc.Text = "دمج مسارات الفيديو عالية الدقة مع الصوت عبر MergingMediaSource مع انتقال لحظي لملء الشاشة دون إعادة تحميل وسرعات تشغيل متعددة.";
 
-            Feature4Title.Text = "بناء سريع للملف التنفيذي (--exe-only) ومزامنة التحديثات";
-            Feature4Desc.Text = "خيار بناء وتشغيل ملف exe مباشرة للمطورين مع مزامنة تلقائية لسياسة الإصدارات عند النشر عبر GitHub.";
+            Feature4Title.Text = "تقسيم ملفات المشغل واختبارات خالية من التحذيرات";
+            Feature4Desc.Text = "فصل كود المشغل وملء الشاشة في ملفات منظمة مع تغطية اختبارات شاملة لسطح المكتب وأندرويد بدون أي تحذيرات.";
 
             FullChangelogHeader.Text = "سجل التغييرات الكامل";
             ViewOnlineButton.Content = "عرض السجل كاملاً على GitHub";
@@ -97,11 +97,11 @@ public partial class ChangeLogWindow : Window
         }
 
         ChangelogRawText.Text = $"Universal Media Downloader v{currentVersion}\n" +
-                                "- Hardware-audio-synced embedded video player directly above the timeline slider on Desktop & Android.\n" +
-                                "- Smooth Fullscreen Cinema Mode, Mute, Loop, -5s/+5s seek, and instant-feedback Dual Counter-Rotating Ring spinners.\n" +
-                                "- Live quality switching (Auto Smooth / 360p / 480p / 720p / 1080p) and YouTube-style keyboard shortcuts.\n" +
-                                "- Instant Clear All History fix, crash-safe audio/bitmap lifecycle, and --exe-only quick build option.\n" +
-                                "- Automated Neon app_version_policy synchronization on tag releases and VPS telemetry worker.";
+                                "- 0.5x-2.0x playback speed controls, [ / ] shortcuts, and auto-fading HUD toast badges (Desktop & Android).\n" +
+                                "- Double-click viewport to toggle fullscreen & 2.5s auto-hiding fullscreen controls while playing.\n" +
+                                "- Bounded 48-frame 0.5s LRU scrub frame cache for instant repeat seeks without respawning FFmpeg.\n" +
+                                "- Cross-platform Linux & macOS PCM audio clock backend (PipeWire, PulseAudio, ALSA, ffplay).\n" +
+                                "- Android Media3 ExoPlayer upgrade with MergingMediaSource paired HD video + Opus/AAC audio & zero-rebuffer fullscreen.";
     }
 
     private void ViewOnlineButton_Click(object? sender, RoutedEventArgs e)

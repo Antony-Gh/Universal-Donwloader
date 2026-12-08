@@ -26,7 +26,7 @@ data class VersionPolicyResult(
     val isSupported: Boolean = true,
     val isBlockedVersion: Boolean = false,
     val minSupportedVersion: String = "5.2.0",
-    val latestVersion: String = "5.5.0",
+    val latestVersion: String = "5.6.0",
     val sunsetMessage: String = "",
     val downloadUrl: String = "https://github.com/Antony-Gh/Universal-Donwloader/releases/latest",
     val enforcementMode: String = "block",
