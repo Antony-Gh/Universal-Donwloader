@@ -7,8 +7,18 @@ import android.content.Intent
 import android.net.Uri
 import android.webkit.MimeTypeMap
 import android.widget.Toast
-import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.MergingMediaSource
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
 import androidx.activity.result.contract.ActivityResultContracts
 import com.universaldownloader.app.BuildConfig
 import com.universaldownloader.app.R
@@ -2540,6 +2550,7 @@ private fun DownloadTab(
                 )
 
                 if (state.isClipMode) {
+                    val clipCtx = LocalContext.current
                     val totalDurSec = (state.metadata?.durationSeconds ?: 0L).coerceAtLeast(1L)
                     val totalDurF = totalDurSec.toFloat()
                     val parsedStart = MainViewModel.parseClipClockSeconds(state.options.startTime) ?: 0L
@@ -2547,73 +2558,130 @@ private fun DownloadTab(
                     val safeStartSec = parsedStart.coerceIn(0L, totalDurSec)
                     val safeEndSec = parsedEnd.coerceIn(safeStartSec, totalDurSec)
 
-                    val previewUrl = remember(state.metadata, state.streams, state.selectedClipPreviewQuality) {
-                        viewModel.getBestClipPreviewStreamUrl()
+                    val previewStreams = remember(state.metadata, state.streams, state.selectedClipPreviewQuality) {
+                        viewModel.getBestClipPreviewStreams()
                     }
+                    val previewUrl = previewStreams.videoUrl
+                    val previewAudioUrl = previewStreams.audioUrl
                     val qualityOptions = remember(state.metadata, state.streams) {
                         viewModel.getAvailableClipPreviewQualities()
                     }
+                    val speedOptions = remember { listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f) }
                     var qualityMenuOpen by remember { mutableStateOf(false) }
                     var fsQualityMenuOpen by remember { mutableStateOf(false) }
                     var isClipPlaying by remember { mutableStateOf(false) }
                     var isClipFrameBusy by remember { mutableStateOf(false) }
                     var isClipMuted by remember { mutableStateOf(false) }
                     var isClipLoop by remember { mutableStateOf(false) }
+                    var playbackSpeed by remember { mutableStateOf(1.0f) }
+                    var clipHudToast by remember { mutableStateOf<String?>(null) }
+                    var toastSeq by remember { mutableStateOf(0) }
                     var isClipFullscreen by remember { mutableStateOf(false) }
                     var playheadSec by remember(state.urlInput, state.metadata?.title) { mutableStateOf(safeStartSec) }
-                    var videoViewRef by remember { mutableStateOf<VideoView?>(null) }
-                    var mediaPlayerRef by remember { mutableStateOf<android.media.MediaPlayer?>(null) }
 
-                    val applyClipMute: (Boolean) -> Unit = { muted ->
-                        isClipMuted = muted
-                        val vol = if (muted) 0f else 1f
-                        try { mediaPlayerRef?.setVolume(vol, vol) } catch (_: Exception) {}
+                    val showClipToast: (String) -> Unit = { msg ->
+                        clipHudToast = msg
+                        toastSeq++
                     }
 
-                    val seekPreviewTo: (Long) -> Unit = { targetSec ->
-                        val ms = (targetSec.coerceIn(0L, totalDurSec) * 1000L)
-                        val mp = mediaPlayerRef
-                        if (mp != null) isClipFrameBusy = true
-                        if (mp != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                            try {
-                                mp.seekTo(ms, android.media.MediaPlayer.SEEK_CLOSEST)
-                            } catch (_: Exception) {
-                                videoViewRef?.seekTo(ms.toInt())
-                                isClipFrameBusy = false
-                            }
-                        } else {
-                            videoViewRef?.seekTo(ms.toInt())
-                            if (mp == null) isClipFrameBusy = false
+                    LaunchedEffect(toastSeq) {
+                        if (clipHudToast != null) {
+                            delay(1300L)
+                            clipHudToast = null
                         }
                     }
 
-                    DisposableEffect(Unit) {
-                        onDispose {
-                            mediaPlayerRef = null
-                            try {
-                                videoViewRef?.stopPlayback()
-                            } catch (_: Exception) {
-                            }
+                    val exoPlayer = remember {
+                        ExoPlayer.Builder(clipCtx).build().apply {
+                            volume = 1f
                         }
                     }
 
-                    LaunchedEffect(isClipPlaying, isClipLoop, isClipFullscreen, safeEndSec) {
-                        while (isClipPlaying && !isClipFullscreen) {
-                            val vv = videoViewRef
-                            if (vv != null && vv.isPlaying) {
-                                if (isClipFrameBusy) isClipFrameBusy = false
-                                val curSec = (vv.currentPosition / 1000L).coerceIn(0L, totalDurSec)
-                                playheadSec = curSec
-                                if (curSec >= safeEndSec && safeEndSec > safeStartSec) {
+                    DisposableEffect(exoPlayer) {
+                        val listener = object : Player.Listener {
+                            override fun onPlaybackStateChanged(playbackState: Int) {
+                                isClipFrameBusy = playbackState == Player.STATE_BUFFERING
+                                if (playbackState == Player.STATE_ENDED) {
                                     if (isClipLoop) {
-                                        seekPreviewTo(safeStartSec)
-                                        playheadSec = safeStartSec
+                                        exoPlayer.seekTo((safeStartSec * 1000L).coerceAtLeast(0L))
+                                        exoPlayer.playWhenReady = true
                                     } else {
-                                        vv.pause()
-                                        seekPreviewTo(safeStartSec)
+                                        exoPlayer.pause()
+                                        exoPlayer.seekTo((safeStartSec * 1000L).coerceAtLeast(0L))
                                         isClipPlaying = false
                                         playheadSec = safeStartSec
                                     }
+                                }
+                            }
+
+                            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                                isClipPlaying = isPlaying
+                            }
+
+                            override fun onPlayerError(error: PlaybackException) {
+                                isClipFrameBusy = false
+                                isClipPlaying = false
+                            }
+                        }
+                        exoPlayer.addListener(listener)
+                        onDispose {
+                            exoPlayer.removeListener(listener)
+                            exoPlayer.release()
+                        }
+                    }
+
+                    LaunchedEffect(previewUrl, previewAudioUrl) {
+                        if (!previewUrl.isNullOrBlank()) {
+                            isClipFrameBusy = true
+                            val resumeMs = (playheadSec * 1000L).coerceIn(0L, totalDurSec * 1000L)
+                            val source = createMediaSourceForClipPreview(clipCtx, previewUrl, previewAudioUrl)
+                            exoPlayer.setMediaSource(source)
+                            exoPlayer.setPlaybackSpeed(playbackSpeed)
+                            exoPlayer.seekTo(resumeMs)
+                            exoPlayer.prepare()
+                            exoPlayer.playWhenReady = isClipPlaying
+                        } else {
+                            exoPlayer.stop()
+                            exoPlayer.clearMediaItems()
+                            isClipFrameBusy = false
+                            isClipPlaying = false
+                        }
+                    }
+
+                    val applyClipMute: (Boolean) -> Unit = { muted ->
+                        isClipMuted = muted
+                        exoPlayer.volume = if (muted) 0f else 1f
+                        showClipToast(if (muted) "Muted" else "Unmuted")
+                    }
+
+                    val applyPlaybackSpeed: (Float) -> Unit = { nextSpeed ->
+                        val clamped = nextSpeed.coerceIn(0.5f, 2.0f)
+                        playbackSpeed = clamped
+                        exoPlayer.setPlaybackSpeed(clamped)
+                        showClipToast("Speed ${formatClipSpeedLabel(clamped)}")
+                    }
+
+                    val seekPreviewTo: (Long) -> Unit = { targetSec ->
+                        val clampedSec = targetSec.coerceIn(0L, totalDurSec)
+                        playheadSec = clampedSec
+                        if (!previewUrl.isNullOrBlank()) {
+                            exoPlayer.seekTo(clampedSec * 1000L)
+                        }
+                    }
+
+                    LaunchedEffect(isClipPlaying, isClipLoop, safeEndSec) {
+                        while (isClipPlaying) {
+                            val curSec = (exoPlayer.currentPosition / 1000L).coerceIn(0L, totalDurSec)
+                            playheadSec = curSec
+                            if (curSec >= safeEndSec && safeEndSec > safeStartSec) {
+                                if (isClipLoop) {
+                                    exoPlayer.seekTo(safeStartSec * 1000L)
+                                    playheadSec = safeStartSec
+                                } else {
+                                    exoPlayer.pause()
+                                    exoPlayer.seekTo(safeStartSec * 1000L)
+                                    isClipPlaying = false
+                                    playheadSec = safeStartSec
                                 }
                             }
                             delay(100L)
@@ -2621,20 +2689,20 @@ private fun DownloadTab(
                     }
 
                     val toggleClipPlayback: () -> Unit = {
-                        val vv = videoViewRef
-                        if (vv != null && !previewUrl.isNullOrBlank()) {
-                            if (isClipPlaying) {
-                                vv.pause()
+                        if (!previewUrl.isNullOrBlank()) {
+                            if (exoPlayer.isPlaying || isClipPlaying) {
+                                exoPlayer.pause()
                                 isClipPlaying = false
                             } else {
                                 if (playheadSec < safeStartSec || playheadSec >= safeEndSec) {
-                                    vv.seekTo((safeStartSec * 1000L).toInt())
+                                    exoPlayer.seekTo(safeStartSec * 1000L)
                                     playheadSec = safeStartSec
                                 }
-                                vv.start()
+                                exoPlayer.playWhenReady = true
+                                exoPlayer.play()
                                 isClipPlaying = true
                             }
-                        } else if (previewUrl.isNullOrBlank() && !state.isLoadingClipPreview) {
+                        } else if (!state.isLoadingClipPreview) {
                             viewModel.ensureClipPreviewReady()
                         }
                     }
@@ -2650,27 +2718,23 @@ private fun DownloadTab(
                                 if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                                 when (ev.key) {
                                     Key.DirectionLeft -> {
-                                        val target = (playheadSec - 5L).coerceIn(safeStartSec, safeEndSec)
-                                        playheadSec = target
-                                        seekPreviewTo(target)
+                                        seekPreviewTo((playheadSec - 5L).coerceIn(safeStartSec, safeEndSec))
+                                        showClipToast("-5s")
                                         true
                                     }
                                     Key.DirectionRight -> {
-                                        val target = (playheadSec + 5L).coerceIn(safeStartSec, safeEndSec)
-                                        playheadSec = target
-                                        seekPreviewTo(target)
+                                        seekPreviewTo((playheadSec + 5L).coerceIn(safeStartSec, safeEndSec))
+                                        showClipToast("+5s")
                                         true
                                     }
                                     Key.J -> {
-                                        val target = (playheadSec - 10L).coerceIn(safeStartSec, safeEndSec)
-                                        playheadSec = target
-                                        seekPreviewTo(target)
+                                        seekPreviewTo((playheadSec - 10L).coerceIn(safeStartSec, safeEndSec))
+                                        showClipToast("-10s")
                                         true
                                     }
                                     Key.L -> {
-                                        val target = (playheadSec + 10L).coerceIn(safeStartSec, safeEndSec)
-                                        playheadSec = target
-                                        seekPreviewTo(target)
+                                        seekPreviewTo((playheadSec + 10L).coerceIn(safeStartSec, safeEndSec))
+                                        showClipToast("+10s")
                                         true
                                     }
                                     Key.Spacebar, Key.K -> {
@@ -2683,12 +2747,22 @@ private fun DownloadTab(
                                     }
                                     Key.R -> {
                                         isClipLoop = !isClipLoop
+                                        showClipToast(if (isClipLoop) "Loop: ON" else "Loop: OFF")
+                                        true
+                                    }
+                                    Key.LeftBracket -> {
+                                        val idx = speedOptions.indexOfFirst { kotlin.math.abs(it - playbackSpeed) < 0.05f }.let { if (it < 0) 2 else it }
+                                        applyPlaybackSpeed(speedOptions[(idx - 1).coerceAtLeast(0)])
+                                        true
+                                    }
+                                    Key.RightBracket -> {
+                                        val idx = speedOptions.indexOfFirst { kotlin.math.abs(it - playbackSpeed) < 0.05f }.let { if (it < 0) 2 else it }
+                                        applyPlaybackSpeed(speedOptions[(idx + 1).coerceAtMost(speedOptions.lastIndex)])
                                         true
                                     }
                                     Key.F -> {
                                         if (!previewUrl.isNullOrBlank()) {
-                                            videoViewRef?.pause()
-                                            isClipFullscreen = true
+                                            isClipFullscreen = !isClipFullscreen
                                             true
                                         } else {
                                             false
@@ -2709,7 +2783,7 @@ private fun DownloadTab(
                             ) {
                                 InfoLabel(
                                     title = "CLIP PLAYER (${MainViewModel.formatClipClock(safeStartSec)} → ${MainViewModel.formatClipClock(safeEndSec)})",
-                                    explanation = "Dedicated inline clip player right above the slider. Drag Start/End thumbs or scrub the timeline, or use hardware keyboard shortcuts (←/→ ±5s, J/L ±10s, Space/K Play, M Mute, F Fullscreen, R Loop).",
+                                    explanation = "Media3 ExoPlayer inline stage with paired HD A/V playback. Drag thumbs or scrub, or use shortcuts (←/→ ±5s, J/L ±10s, Space/K Play, [/] Speed, M Mute, F Fullscreen, R Loop).",
                                 )
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -2745,6 +2819,7 @@ private fun DownloadTab(
                                                     onClick = {
                                                         qualityMenuOpen = false
                                                         viewModel.setClipPreviewQuality(q)
+                                                        showClipToast("Quality: $q")
                                                     },
                                                 )
                                             }
@@ -2753,7 +2828,7 @@ private fun DownloadTab(
                                     TextButton(
                                         onClick = {
                                             isClipPlaying = false
-                                            try { videoViewRef?.stopPlayback() } catch (_: Exception) {}
+                                            try { exoPlayer.pause() } catch (_: Exception) {}
                                             viewModel.resetClipRange()
                                         },
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
@@ -2763,7 +2838,7 @@ private fun DownloadTab(
                                 }
                             }
 
-                            // Dedicated Inline Player Viewport Directly Above the Slider (YouTube-style, no separate window)
+                            // Dedicated Inline Player Viewport Directly Above the Slider (Media3 ExoPlayer)
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -2775,46 +2850,18 @@ private fun DownloadTab(
                                 if (!previewUrl.isNullOrBlank()) {
                                     AndroidView(
                                         factory = { ctx ->
-                                            VideoView(ctx).apply {
-                                                tag = previewUrl
-                                                isClipFrameBusy = true
-                                                setOnPreparedListener { mp ->
-                                                    mediaPlayerRef = mp
-                                                    mp.setOnSeekCompleteListener { isClipFrameBusy = false }
-                                                    mp.setOnInfoListener { _, what, _ ->
-                                                        if (what == android.media.MediaPlayer.MEDIA_INFO_BUFFERING_START) {
-                                                            isClipFrameBusy = true
-                                                        } else if (what == android.media.MediaPlayer.MEDIA_INFO_BUFFERING_END || what == android.media.MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
-                                                            isClipFrameBusy = false
-                                                        }
-                                                        false
-                                                    }
-                                                    val vol = if (isClipMuted) 0f else 1f
-                                                    try { mp.setVolume(vol, vol) } catch (_: Exception) {}
-                                                    seekPreviewTo(playheadSec)
-                                                    isClipFrameBusy = false
-                                                    if (isClipPlaying && !isClipFullscreen) start()
-                                                }
-                                                setOnCompletionListener {
-                                                    isClipPlaying = false
-                                                    isClipFrameBusy = false
-                                                    playheadSec = safeStartSec
-                                                }
-                                                setOnErrorListener { _, _, _ ->
-                                                    isClipPlaying = false
-                                                    isClipFrameBusy = false
-                                                    true
-                                                }
-                                                setVideoURI(Uri.parse(previewUrl))
-                                                videoViewRef = this
+                                            createConfiguredClipPlayerView(ctx).apply {
+                                                player = if (!isClipFullscreen) exoPlayer else null
                                             }
                                         },
-                                        update = { vv ->
-                                            if (vv.tag != previewUrl) {
-                                                vv.tag = previewUrl
-                                                isClipFrameBusy = true
-                                                vv.setVideoURI(Uri.parse(previewUrl))
+                                        update = { pv ->
+                                            val desired = if (!isClipFullscreen) exoPlayer else null
+                                            if (pv.player !== desired) {
+                                                pv.player = desired
                                             }
+                                        },
+                                        onRelease = { pv ->
+                                            pv.player = null
                                         },
                                         modifier = Modifier.fillMaxSize(),
                                     )
@@ -2848,6 +2895,25 @@ private fun DownloadTab(
                                     )
                                 }
 
+                                if (clipHudToast != null && !isClipFullscreen) {
+                                    Surface(
+                                        color = Color(0xE60F172A),
+                                        border = BorderStroke(1.dp, AccentSky),
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier
+                                            .align(Alignment.TopCenter)
+                                            .padding(8.dp),
+                                    ) {
+                                        Text(
+                                            text = clipHudToast.orEmpty(),
+                                            color = Color.White,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        )
+                                    }
+                                }
+
                                 if (state.isLoadingClipPreview || isClipFrameBusy) {
                                     Surface(
                                         color = Color(0xD90B1020),
@@ -2876,7 +2942,7 @@ private fun DownloadTab(
                                         ) {
                                             DualRingSpinner(modifier = Modifier.size(14.dp))
                                             Text(
-                                                if (state.isLoadingClipPreview) "Loading stream..." else "Loading frame...",
+                                                if (state.isLoadingClipPreview) "Loading stream..." else "Buffering...",
                                                 color = Color(0xFFE0F2FE),
                                                 fontSize = 10.sp,
                                                 fontWeight = FontWeight.SemiBold,
@@ -2936,7 +3002,6 @@ private fun DownloadTab(
                                         modifier = Modifier
                                             .size(32.dp)
                                             .clickable(enabled = !previewUrl.isNullOrBlank()) {
-                                                videoViewRef?.pause()
                                                 isClipFullscreen = true
                                             },
                                     ) {
@@ -2957,9 +3022,7 @@ private fun DownloadTab(
                                     Slider(
                                         value = playheadSec.toFloat().coerceIn(0f, totalDurF),
                                         onValueChange = { posF ->
-                                            val target = posF.toLong()
-                                            playheadSec = target
-                                            seekPreviewTo(target)
+                                            seekPreviewTo(posF.toLong())
                                         },
                                         valueRange = 0f..totalDurF,
                                         colors = SliderDefaults.colors(
@@ -2976,7 +3039,6 @@ private fun DownloadTab(
                                         val s = range.start.toLong()
                                         val e = range.endInclusive.toLong().coerceAtLeast(s)
                                         val movedSec = if (kotlin.math.abs(s - safeStartSec) >= kotlin.math.abs(e - safeEndSec)) s else e
-                                        playheadSec = movedSec
                                         seekPreviewTo(movedSec)
                                         viewModel.updateClipRange(s, e)
                                     },
@@ -3032,9 +3094,8 @@ private fun DownloadTab(
 
                                 IconButton(
                                     onClick = {
-                                        val target = (playheadSec - 5L).coerceIn(safeStartSec, safeEndSec)
-                                        playheadSec = target
-                                        seekPreviewTo(target)
+                                        seekPreviewTo((playheadSec - 5L).coerceIn(safeStartSec, safeEndSec))
+                                        showClipToast("-5s")
                                     },
                                     enabled = !previewUrl.isNullOrBlank(),
                                     modifier = Modifier.size(34.dp),
@@ -3045,11 +3106,8 @@ private fun DownloadTab(
                                 IconButton(
                                     onClick = {
                                         isClipPlaying = false
-                                        videoViewRef?.let { vv ->
-                                            vv.pause()
-                                            seekPreviewTo(safeStartSec)
-                                        }
-                                        playheadSec = safeStartSec
+                                        try { exoPlayer.pause() } catch (_: Exception) {}
+                                        seekPreviewTo(safeStartSec)
                                     },
                                     modifier = Modifier.size(34.dp),
                                 ) {
@@ -3058,9 +3116,8 @@ private fun DownloadTab(
 
                                 IconButton(
                                     onClick = {
-                                        val target = (playheadSec + 5L).coerceIn(safeStartSec, safeEndSec)
-                                        playheadSec = target
-                                        seekPreviewTo(target)
+                                        seekPreviewTo((playheadSec + 5L).coerceIn(safeStartSec, safeEndSec))
+                                        showClipToast("+5s")
                                     },
                                     enabled = !previewUrl.isNullOrBlank(),
                                     modifier = Modifier.size(34.dp),
@@ -3069,7 +3126,10 @@ private fun DownloadTab(
                                 }
 
                                 IconButton(
-                                    onClick = { isClipLoop = !isClipLoop },
+                                    onClick = {
+                                        isClipLoop = !isClipLoop
+                                        showClipToast(if (isClipLoop) "Loop: ON" else "Loop: OFF")
+                                    },
                                     modifier = Modifier.size(34.dp),
                                 ) {
                                     Icon(
@@ -3077,6 +3137,22 @@ private fun DownloadTab(
                                         contentDescription = "Loop Clip",
                                         tint = if (isClipLoop) AccentIndigo else TextSecondary,
                                         modifier = Modifier.size(18.dp),
+                                    )
+                                }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        val idx = speedOptions.indexOfFirst { kotlin.math.abs(it - playbackSpeed) < 0.05f }.let { if (it < 0) 2 else it }
+                                        applyPlaybackSpeed(speedOptions[(idx + 1) % speedOptions.size])
+                                    },
+                                    border = BorderStroke(1.dp, if (kotlin.math.abs(playbackSpeed - 1.0f) > 0.05f) AccentIndigo else BorderSubtle),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                ) {
+                                    Text(
+                                        text = formatClipSpeedLabel(playbackSpeed),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (kotlin.math.abs(playbackSpeed - 1.0f) > 0.05f) AccentSky else TextPrimary,
                                     )
                                 }
 
@@ -3095,6 +3171,7 @@ private fun DownloadTab(
                                 OutlinedButton(
                                     onClick = {
                                         viewModel.updateClipRange(playheadSec.coerceAtMost(safeEndSec), safeEndSec)
+                                        showClipToast("In Set")
                                     },
                                     border = BorderStroke(1.dp, BorderSubtle),
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
@@ -3105,6 +3182,7 @@ private fun DownloadTab(
                                 OutlinedButton(
                                     onClick = {
                                         viewModel.updateClipRange(safeStartSec, playheadSec.coerceAtLeast(safeStartSec))
+                                        showClipToast("Out Set")
                                     },
                                     border = BorderStroke(1.dp, BorderSubtle),
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
@@ -3114,7 +3192,6 @@ private fun DownloadTab(
 
                                 OutlinedButton(
                                     onClick = {
-                                        videoViewRef?.pause()
                                         isClipFullscreen = true
                                     },
                                     enabled = !previewUrl.isNullOrBlank(),
@@ -3133,50 +3210,9 @@ private fun DownloadTab(
                         Dialog(
                             onDismissRequest = {
                                 isClipFullscreen = false
-                                seekPreviewTo(playheadSec)
                             },
                             properties = DialogProperties(usePlatformDefaultWidth = false),
                         ) {
-                            var fsVideoView by remember { mutableStateOf<VideoView?>(null) }
-                            var fsMediaPlayer by remember { mutableStateOf<android.media.MediaPlayer?>(null) }
-                            var fsPlaying by remember { mutableStateOf(isClipPlaying) }
-                            var fsBusy by remember { mutableStateOf(true) }
-
-                            val fsSeekTo: (Long) -> Unit = { targetSec ->
-                                val ms = (targetSec.coerceIn(0L, totalDurSec) * 1000L)
-                                val mp = fsMediaPlayer
-                                fsBusy = true
-                                if (mp != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                                    try { mp.seekTo(ms, android.media.MediaPlayer.SEEK_CLOSEST) } catch (_: Exception) { fsVideoView?.seekTo(ms.toInt()); fsBusy = false }
-                                } else {
-                                    fsVideoView?.seekTo(ms.toInt())
-                                    if (mp == null) fsBusy = false
-                                }
-                            }
-
-                            LaunchedEffect(fsPlaying, isClipLoop, safeEndSec) {
-                                while (fsPlaying) {
-                                    val vv = fsVideoView
-                                    if (vv != null && vv.isPlaying) {
-                                        val curSec = (vv.currentPosition / 1000L).coerceIn(0L, totalDurSec)
-                                        playheadSec = curSec
-                                        if (curSec >= safeEndSec && safeEndSec > safeStartSec) {
-                                            if (isClipLoop) {
-                                                fsSeekTo(safeStartSec)
-                                                playheadSec = safeStartSec
-                                            } else {
-                                                vv.pause()
-                                                fsSeekTo(safeStartSec)
-                                                fsPlaying = false
-                                                isClipPlaying = false
-                                                playheadSec = safeStartSec
-                                            }
-                                        }
-                                    }
-                                    delay(100L)
-                                }
-                            }
-
                             Surface(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -3185,61 +3221,50 @@ private fun DownloadTab(
                                         if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                                         when (ev.key) {
                                             Key.Escape, Key.F -> {
-                                                fsPlaying = false
-                                                isClipPlaying = false
-                                                try { fsVideoView?.stopPlayback() } catch (_: Exception) {}
                                                 isClipFullscreen = false
-                                                seekPreviewTo(playheadSec)
                                                 true
                                             }
                                             Key.Spacebar, Key.K -> {
-                                                val vv = fsVideoView
-                                                if (vv != null) {
-                                                    if (fsPlaying) {
-                                                        vv.pause()
-                                                        fsPlaying = false
-                                                        isClipPlaying = false
-                                                    } else {
-                                                        vv.start()
-                                                        fsPlaying = true
-                                                        isClipPlaying = true
-                                                    }
-                                                }
+                                                toggleClipPlayback()
                                                 true
                                             }
                                             Key.DirectionLeft -> {
-                                                val target = (playheadSec - 5L).coerceIn(safeStartSec, safeEndSec)
-                                                playheadSec = target
-                                                fsSeekTo(target)
+                                                seekPreviewTo((playheadSec - 5L).coerceIn(safeStartSec, safeEndSec))
+                                                showClipToast("-5s")
                                                 true
                                             }
                                             Key.DirectionRight -> {
-                                                val target = (playheadSec + 5L).coerceIn(safeStartSec, safeEndSec)
-                                                playheadSec = target
-                                                fsSeekTo(target)
+                                                seekPreviewTo((playheadSec + 5L).coerceIn(safeStartSec, safeEndSec))
+                                                showClipToast("+5s")
                                                 true
                                             }
                                             Key.J -> {
-                                                val target = (playheadSec - 10L).coerceIn(safeStartSec, safeEndSec)
-                                                playheadSec = target
-                                                fsSeekTo(target)
+                                                seekPreviewTo((playheadSec - 10L).coerceIn(safeStartSec, safeEndSec))
+                                                showClipToast("-10s")
                                                 true
                                             }
                                             Key.L -> {
-                                                val target = (playheadSec + 10L).coerceIn(safeStartSec, safeEndSec)
-                                                playheadSec = target
-                                                fsSeekTo(target)
+                                                seekPreviewTo((playheadSec + 10L).coerceIn(safeStartSec, safeEndSec))
+                                                showClipToast("+10s")
                                                 true
                                             }
                                             Key.M -> {
-                                                val nextMuted = !isClipMuted
-                                                applyClipMute(nextMuted)
-                                                val v = if (nextMuted) 0f else 1f
-                                                try { fsMediaPlayer?.setVolume(v, v) } catch (_: Exception) {}
+                                                applyClipMute(!isClipMuted)
                                                 true
                                             }
                                             Key.R -> {
                                                 isClipLoop = !isClipLoop
+                                                showClipToast(if (isClipLoop) "Loop: ON" else "Loop: OFF")
+                                                true
+                                            }
+                                            Key.LeftBracket -> {
+                                                val idx = speedOptions.indexOfFirst { kotlin.math.abs(it - playbackSpeed) < 0.05f }.let { if (it < 0) 2 else it }
+                                                applyPlaybackSpeed(speedOptions[(idx - 1).coerceAtLeast(0)])
+                                                true
+                                            }
+                                            Key.RightBracket -> {
+                                                val idx = speedOptions.indexOfFirst { kotlin.math.abs(it - playbackSpeed) < 0.05f }.let { if (it < 0) 2 else it }
+                                                applyPlaybackSpeed(speedOptions[(idx + 1).coerceAtMost(speedOptions.lastIndex)])
                                                 true
                                             }
                                             else -> false
@@ -3250,58 +3275,43 @@ private fun DownloadTab(
                                 Box(modifier = Modifier.fillMaxSize()) {
                                     AndroidView(
                                         factory = { ctx ->
-                                            VideoView(ctx).apply {
-                                                tag = previewUrl
-                                                fsBusy = true
-                                                setOnPreparedListener { mp ->
-                                                    fsMediaPlayer = mp
-                                                    mp.setOnSeekCompleteListener { fsBusy = false }
-                                                    val vol = if (isClipMuted) 0f else 1f
-                                                    try { mp.setVolume(vol, vol) } catch (_: Exception) {}
-                                                    fsSeekTo(playheadSec)
-                                                    fsBusy = false
-                                                    if (fsPlaying) start()
-                                                }
-                                                setOnCompletionListener {
-                                                    fsPlaying = false
-                                                    fsBusy = false
-                                                    isClipPlaying = false
-                                                }
-                                                setOnErrorListener { _, _, _ ->
-                                                    fsPlaying = false
-                                                    fsBusy = false
-                                                    true
-                                                }
-                                                setVideoURI(Uri.parse(previewUrl))
-                                                fsVideoView = this
+                                            createConfiguredClipPlayerView(ctx).apply {
+                                                player = exoPlayer
                                             }
                                         },
-                                        update = { vv ->
-                                            if (vv.tag != previewUrl) {
-                                                vv.tag = previewUrl
-                                                fsBusy = true
-                                                vv.setVideoURI(Uri.parse(previewUrl))
+                                        update = { pv ->
+                                            if (pv.player !== exoPlayer) {
+                                                pv.player = exoPlayer
                                             }
+                                        },
+                                        onRelease = { pv ->
+                                            pv.player = null
                                         },
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .clickable {
-                                                val vv = fsVideoView
-                                                if (vv != null) {
-                                                    if (fsPlaying) {
-                                                        vv.pause()
-                                                        fsPlaying = false
-                                                        isClipPlaying = false
-                                                    } else {
-                                                        vv.start()
-                                                        fsPlaying = true
-                                                        isClipPlaying = true
-                                                    }
-                                                }
-                                            },
+                                            .clickable { toggleClipPlayback() },
                                     )
 
-                                    if (fsBusy) {
+                                    if (clipHudToast != null) {
+                                        Surface(
+                                            color = Color(0xE60F172A),
+                                            border = BorderStroke(1.dp, AccentSky),
+                                            shape = RoundedCornerShape(16.dp),
+                                            modifier = Modifier
+                                                .align(Alignment.TopCenter)
+                                                .padding(top = 54.dp),
+                                        ) {
+                                            Text(
+                                                text = clipHudToast.orEmpty(),
+                                                color = Color.White,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                                            )
+                                        }
+                                    }
+
+                                    if (isClipFrameBusy) {
                                         Surface(
                                             color = Color(0xD90B1020),
                                             shape = CircleShape,
@@ -3366,18 +3376,13 @@ private fun DownloadTab(
                                                             onClick = {
                                                                 fsQualityMenuOpen = false
                                                                 viewModel.setClipPreviewQuality(q)
+                                                                showClipToast("Quality: $q")
                                                             },
                                                         )
                                                     }
                                                 }
                                             }
-                                            IconButton(onClick = {
-                                                fsPlaying = false
-                                                isClipPlaying = false
-                                                try { fsVideoView?.stopPlayback() } catch (_: Exception) {}
-                                                isClipFullscreen = false
-                                                seekPreviewTo(playheadSec)
-                                            }) {
+                                            IconButton(onClick = { isClipFullscreen = false }) {
                                                 Icon(Icons.Default.FullscreenExit, contentDescription = "Exit Fullscreen", tint = Color.White)
                                             }
                                         }
@@ -3394,9 +3399,7 @@ private fun DownloadTab(
                                         Slider(
                                             value = playheadSec.toFloat().coerceIn(0f, totalDurF),
                                             onValueChange = { posF ->
-                                                val target = posF.toLong()
-                                                playheadSec = target
-                                                fsSeekTo(target)
+                                                seekPreviewTo(posF.toLong())
                                             },
                                             valueRange = 0f..totalDurF,
                                             colors = SliderDefaults.colors(
@@ -3410,48 +3413,42 @@ private fun DownloadTab(
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             IconButton(onClick = {
-                                                val target = (playheadSec - 5L).coerceIn(safeStartSec, safeEndSec)
-                                                playheadSec = target
-                                                fsSeekTo(target)
+                                                seekPreviewTo((playheadSec - 5L).coerceIn(safeStartSec, safeEndSec))
+                                                showClipToast("-5s")
                                             }) {
                                                 Icon(Icons.Default.Replay5, contentDescription = "-5s", tint = Color.White)
                                             }
-                                            IconButton(onClick = {
-                                                val vv = fsVideoView
-                                                if (vv != null) {
-                                                    if (fsPlaying) {
-                                                        vv.pause()
-                                                        fsPlaying = false
-                                                        isClipPlaying = false
-                                                    } else {
-                                                        vv.start()
-                                                        fsPlaying = true
-                                                        isClipPlaying = true
-                                                    }
-                                                }
-                                            }) {
+                                            IconButton(onClick = toggleClipPlayback) {
                                                 Icon(
-                                                    if (fsPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                                    if (isClipPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                                                     contentDescription = "Play/Pause",
                                                     tint = Color.White,
                                                 )
                                             }
                                             IconButton(onClick = {
-                                                val target = (playheadSec + 5L).coerceIn(safeStartSec, safeEndSec)
-                                                playheadSec = target
-                                                fsSeekTo(target)
+                                                seekPreviewTo((playheadSec + 5L).coerceIn(safeStartSec, safeEndSec))
+                                                showClipToast("+5s")
                                             }) {
                                                 Icon(Icons.Default.Forward5, contentDescription = "+5s", tint = Color.White)
                                             }
-                                            IconButton(onClick = { isClipLoop = !isClipLoop }) {
+                                            IconButton(onClick = {
+                                                isClipLoop = !isClipLoop
+                                                showClipToast(if (isClipLoop) "Loop: ON" else "Loop: OFF")
+                                            }) {
                                                 Icon(Icons.Default.Repeat, contentDescription = "Loop", tint = if (isClipLoop) AccentIndigo else Color.White)
                                             }
-                                            IconButton(onClick = {
-                                                val nextMuted = !isClipMuted
-                                                applyClipMute(nextMuted)
-                                                val v = if (nextMuted) 0f else 1f
-                                                try { fsMediaPlayer?.setVolume(v, v) } catch (_: Exception) {}
-                                            }) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    val idx = speedOptions.indexOfFirst { kotlin.math.abs(it - playbackSpeed) < 0.05f }.let { if (it < 0) 2 else it }
+                                                    applyPlaybackSpeed(speedOptions[(idx + 1) % speedOptions.size])
+                                                },
+                                                border = BorderStroke(1.dp, if (kotlin.math.abs(playbackSpeed - 1.0f) > 0.05f) AccentIndigo else AccentSky),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                modifier = Modifier.height(30.dp),
+                                            ) {
+                                                Text(formatClipSpeedLabel(playbackSpeed), fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                            }
+                                            IconButton(onClick = { applyClipMute(!isClipMuted) }) {
                                                 Icon(if (isClipMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Mute", tint = if (isClipMuted) ErrorRed else Color.White)
                                             }
                                         }
@@ -4682,6 +4679,45 @@ internal fun ChangeLogDialog(
                 }
             },
         )
+    }
+}
+
+@androidx.annotation.OptIn(UnstableApi::class)
+private fun createMediaSourceForClipPreview(
+    context: Context,
+    videoUrl: String,
+    audioUrl: String?,
+): MediaSource {
+    val httpFactory = DefaultHttpDataSource.Factory()
+        .setUserAgent("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36")
+        .setAllowCrossProtocolRedirects(true)
+        .setConnectTimeoutMs(10_000)
+        .setReadTimeoutMs(12_000)
+    val factory = DefaultMediaSourceFactory(context).setDataSourceFactory(httpFactory)
+    val videoSource = factory.createMediaSource(MediaItem.fromUri(videoUrl))
+    return if (!audioUrl.isNullOrBlank() && audioUrl != videoUrl) {
+        val audioSource = factory.createMediaSource(MediaItem.fromUri(audioUrl))
+        MergingMediaSource(videoSource, audioSource)
+    } else {
+        videoSource
+    }
+}
+
+@androidx.annotation.OptIn(UnstableApi::class)
+private fun createConfiguredClipPlayerView(context: Context): PlayerView {
+    return PlayerView(context).apply {
+        useController = false
+        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+        setShutterBackgroundColor(android.graphics.Color.rgb(9, 10, 15))
+    }
+}
+
+private fun formatClipSpeedLabel(speed: Float): String {
+    val rounded = kotlin.math.round(speed * 100f) / 100f
+    return if (kotlin.math.abs(rounded - kotlin.math.round(rounded)) < 0.01f) {
+        "${rounded.toInt()}x"
+    } else {
+        "${rounded}x"
     }
 }
 

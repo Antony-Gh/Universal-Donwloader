@@ -204,5 +204,22 @@ class ModelsUnitTest {
             listOf("Auto", "1080p", "720p", "480p", "360p"),
             vm.availableClipPreviewQualities(emptyList()),
         )
+
+        // ExoPlayer MergingMediaSource paired A/V selection for video-only DASH + Opus/AAC audio
+        val pairedFormats = formats + listOf(
+            StreamFormat("251", "webm", null, null, null, "none", "opus", "audio", null, tbrKbps = 128.0, directUrl = "https://rr.googlevideo.com/251.webm"),
+            StreamFormat("140", "m4a", null, null, null, "none", "mp4a", "audio", null, tbrKbps = 128.0, directUrl = "https://rr.googlevideo.com/140.m4a"),
+        )
+        val autoStreams = vm.selectClipPreviewStreams(pairedFormats, "Auto")
+        assertEquals("https://rr.googlevideo.com/360.mp4", autoStreams.videoUrl)
+        assertEquals(null, autoStreams.audioUrl)
+
+        val hlsStreams = vm.selectClipPreviewStreams(pairedFormats, "720p")
+        assertEquals("https://manifest.googlevideo.com/api/manifest/hls_playlist/720.m3u8", hlsStreams.videoUrl)
+        assertEquals(null, hlsStreams.audioUrl)
+
+        val fhdPaired = vm.selectClipPreviewStreams(pairedFormats, "1080p")
+        assertEquals("https://rr.googlevideo.com/1080-dash.mp4", fhdPaired.videoUrl)
+        assertEquals("https://rr.googlevideo.com/251.webm", fhdPaired.audioUrl)
     }
 }

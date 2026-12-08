@@ -969,7 +969,112 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return selectBestClipPreviewStreamUrl(fmts, pref)
     }
 
+    fun getBestClipPreviewStreams(qualityOverride: String? = null): ClipPreviewStreams {
+        val fmts = _uiState.value.metadata?.formats.orEmpty() + _uiState.value.streams
+        val pref = (qualityOverride ?: _uiState.value.selectedClipPreviewQuality).trim()
+        return selectClipPreviewStreams(fmts, pref)
+    }
+
+    data class ClipPreviewStreams(
+        val videoUrl: String?,
+        val audioUrl: String?,
+    )
+
     companion object {
+        private fun codecSpeedRank(vcodec: String?): Int {
+            val v = vcodec.orEmpty()
+            return when {
+                v.startsWith("avc", ignoreCase = true) || v.contains("h264", ignoreCase = true) -> 3
+                v.startsWith("vp9", ignoreCase = true) || v.startsWith("vp09", ignoreCase = true) -> 2
+                v.startsWith("av01", ignoreCase = true) -> 0
+                else -> 1
+            }
+        }
+
+        /**
+         * Selects optimal preview video + optional paired audio stream URLs for ExoPlayer MergingMediaSource.
+         * Supports Auto (instant progressive muxed playback) and target heights (720p/1080p HLS or DASH + Opus/AAC).
+         */
+        fun selectClipPreviewStreams(
+            formats: List<com.universaldownloader.app.model.StreamFormat>,
+            qualityPreference: String = "Auto",
+        ): ClipPreviewStreams {
+            val playable = formats.filter {
+                !it.isImage &&
+                    !it.directUrl.isNullOrBlank() &&
+                    !it.extension.equals("mhtml", ignoreCase = true) &&
+                    !it.vcodec.equals("images", ignoreCase = true)
+            }
+            if (playable.isEmpty()) return ClipPreviewStreams(null, null)
+
+            val pref = qualityPreference.trim()
+            val desiredHeight = pref.removeSuffix("p").removeSuffix("P").toIntOrNull()
+
+            val chosenVideo = if (pref.isEmpty() || pref.startsWith("Auto", ignoreCase = true) || desiredHeight == null || desiredHeight <= 0) {
+                playable
+                    .filter { it.isVideo && !it.acodec.isNullOrBlank() && !it.acodec.equals("none", ignoreCase = true) && !isM3u8StreamUrl(it.directUrl) }
+                    .sortedWith(
+                        compareByDescending<com.universaldownloader.app.model.StreamFormat> {
+                            val h = it.height ?: 0
+                            when {
+                                h in 360..720 -> 2
+                                h <= 1080 -> 1
+                                else -> 0
+                            }
+                        }.thenBy { kotlin.math.abs((it.height ?: 480) - 480) }
+                    )
+                    .firstOrNull()
+                    ?: playable.firstOrNull { it.isVideo && !it.acodec.isNullOrBlank() && !it.acodec.equals("none", ignoreCase = true) }
+                    ?: playable.firstOrNull { it.isVideo }
+            } else {
+                playable
+                    .filter { it.isVideo }
+                    .sortedWith(
+                        compareByDescending<com.universaldownloader.app.model.StreamFormat> { (it.height ?: 0) <= desiredHeight }
+                            .thenBy { kotlin.math.abs((it.height ?: desiredHeight) - desiredHeight) }
+                            .thenByDescending {
+                                val hasAudio = !it.acodec.isNullOrBlank() && !it.acodec.equals("none", ignoreCase = true)
+                                when {
+                                    hasAudio && !isM3u8StreamUrl(it.directUrl) -> 3
+                                    isM3u8StreamUrl(it.directUrl) -> 2
+                                    else -> 1
+                                }
+                            }
+                            .thenByDescending { codecSpeedRank(it.vcodec) }
+                    )
+                    .firstOrNull()
+            }
+
+            if (chosenVideo == null) {
+                val fallbackAudio = playable.firstOrNull { !it.acodec.isNullOrBlank() && !it.acodec.equals("none", ignoreCase = true) }
+                return ClipPreviewStreams(fallbackAudio?.directUrl, null)
+            }
+
+            val videoHasAudio = !chosenVideo.acodec.isNullOrBlank() && !chosenVideo.acodec.equals("none", ignoreCase = true)
+            if (videoHasAudio || isM3u8StreamUrl(chosenVideo.directUrl)) {
+                return ClipPreviewStreams(chosenVideo.directUrl, null)
+            }
+
+            // Video-only DASH stream -> pair with fast Opus or AAC stereo audio track for MergingMediaSource
+            val pairedAudio = playable
+                .filter { !it.isVideo && !it.acodec.isNullOrBlank() && !it.acodec.equals("none", ignoreCase = true) }
+                .sortedWith(
+                    compareByDescending<com.universaldownloader.app.model.StreamFormat> { !isM3u8StreamUrl(it.directUrl) }
+                        .thenByDescending {
+                            val ac = it.acodec.orEmpty()
+                            when {
+                                ac.equals("opus", ignoreCase = true) -> 3
+                                ac.startsWith("mp4a", ignoreCase = true) -> 2
+                                else -> 1
+                            }
+                        }
+                        .thenByDescending { (it.tbrKbps ?: 0.0) in 64.0..192.0 }
+                )
+                .firstOrNull()
+                ?: playable.firstOrNull { !it.acodec.isNullOrBlank() && !it.acodec.equals("none", ignoreCase = true) && it.directUrl != chosenVideo.directUrl }
+
+            return ClipPreviewStreams(chosenVideo.directUrl, pairedAudio?.directUrl)
+        }
         private fun isM3u8StreamUrl(url: String?): Boolean {
             if (url.isNullOrBlank()) return false
             return url.contains(".m3u8", ignoreCase = true) ||

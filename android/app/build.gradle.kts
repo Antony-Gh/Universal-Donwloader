@@ -176,6 +176,12 @@ dependencies {
     // Async Thumbnail Loading
     implementation("io.coil-kt:coil-compose:2.7.0")
 
+    // Media3 ExoPlayer (smooth HLS/DASH adaptive & paired A/V clip preview playback)
+    val media3Version = "1.5.1"
+    implementation("androidx.media3:media3-exoplayer:$media3Version")
+    implementation("androidx.media3:media3-exoplayer-hls:$media3Version")
+    implementation("androidx.media3:media3-ui:$media3Version")
+
     // Native .7z (LZMA2) Archive Extraction for Ultra-Compressed Release Updates
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("org.tukaani:xz:1.10")
