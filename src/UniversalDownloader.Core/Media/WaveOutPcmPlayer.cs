@@ -9,7 +9,7 @@ namespace UniversalDownloader.Core.Media;
 /// (<see cref="GetPlayedSeconds"/>) so inline video frames can stay tightly synchronized to speaker output.
 /// Safe no-op if no audio output device exists or when running on non-Windows platforms.
 /// </summary>
-public sealed class WaveOutPcmPlayer : IDisposable
+public sealed class WaveOutPcmPlayer : IPcmAudioPlayer
 {
     private const uint WAVE_MAPPER = 0xFFFFFFFF;
     private const uint CALLBACK_NULL = 0x00000000;

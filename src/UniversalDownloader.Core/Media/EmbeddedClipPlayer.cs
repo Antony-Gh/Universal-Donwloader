@@ -58,7 +58,7 @@ public sealed class EmbeddedClipPlayer : IDisposable
     private readonly LinkedList<ScrubCacheEntry> _frameCacheLru = new();
     private Process? _streamProcess;
     private CancellationTokenSource? _streamCts;
-    private WaveOutPcmPlayer? _activeAudioPlayer;
+    private IPcmAudioPlayer? _activeAudioPlayer;
     private TcpListener? _audioListener;
     private int _volumePercent = 85;
 
@@ -87,7 +87,7 @@ public sealed class EmbeddedClipPlayer : IDisposable
     public void SetVolume(int volumePercent)
     {
         int clamped = Math.Clamp(volumePercent, 0, 100);
-        WaveOutPcmPlayer? audio;
+        IPcmAudioPlayer? audio;
         lock (_procLock)
         {
             _volumePercent = clamped;
@@ -564,14 +564,14 @@ public sealed class EmbeddedClipPlayer : IDisposable
         bool hasSeparateAudio = !string.IsNullOrWhiteSpace(audioUrlOrPath) &&
                                 !string.Equals(audioUrlOrPath, videoUrlOrPath, StringComparison.Ordinal);
 
-        WaveOutPcmPlayer? audioPlayer = null;
+        IPcmAudioPlayer? audioPlayer = null;
         TcpListener? tcpListener = null;
         int audioPort = 0;
 
-        if (OperatingSystem.IsWindows())
+        // 24 x 50ms slots = 1.2s jitter cushion for smooth high-resolution synchronized audio on Windows, Linux, and macOS
+        var probePlayer = PcmAudioPlayerFactory.CreatePreferredPlayer(sampleRate: 44100, channels: 2, bitsPerSample: 16, slotCount: 24, slotMs: 50);
+        if (probePlayer != null)
         {
-            // 24 x 50ms slots = 1.2s jitter cushion for smooth high-resolution streams
-            var probePlayer = new WaveOutPcmPlayer(sampleRate: 44100, channels: 2, bitsPerSample: 16, slotCount: 24, slotMs: 50);
             if (probePlayer.TryOpen())
             {
                 probePlayer.SetVolume(VolumePercent);
@@ -937,7 +937,7 @@ public sealed class EmbeddedClipPlayer : IDisposable
     {
         CancellationTokenSource? cts;
         Process? proc;
-        WaveOutPcmPlayer? audio;
+        IPcmAudioPlayer? audio;
         TcpListener? listener;
         lock (_procLock)
         {

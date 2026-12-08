@@ -1485,6 +1485,50 @@ RunTest("EmbeddedClipPlayer: ExtractCompleteJpegFrames splits MJPEG SOI..EOI fra
     AssertEqual("atempo=1.5", UniversalDownloader.Core.Media.EmbeddedClipPlayer.BuildAtempoFilterChain(1.5));
     AssertEqual("atempo=0.5", UniversalDownloader.Core.Media.EmbeddedClipPlayer.BuildAtempoFilterChain(0.5));
 
+    // Cross-platform PCM audio factory & Unix PCM backend volume scaling / command args
+    using (var preferredAudio = UniversalDownloader.Core.Media.PcmAudioPlayerFactory.CreatePreferredPlayer())
+    {
+        AssertTrue(preferredAudio != null, "PcmAudioPlayerFactory resolves a platform PCM player");
+        if (OperatingSystem.IsWindows())
+        {
+            AssertTrue(preferredAudio is UniversalDownloader.Core.Media.WaveOutPcmPlayer, "Windows prefers WaveOutPcmPlayer");
+        }
+    }
+
+    var pwArgs = UniversalDownloader.Core.Media.UnixPcmAudioPlayer.BuildBackendInvocationArgs(
+        UniversalDownloader.Core.Media.UnixPcmAudioPlayer.BackendKind.PwCat, 44100, 2);
+    AssertTrue(pwArgs.Contains("--playback") && pwArgs.Contains("s16") && pwArgs.Contains("44100"), "pw-cat args configured");
+    var paArgs = UniversalDownloader.Core.Media.UnixPcmAudioPlayer.BuildBackendInvocationArgs(
+        UniversalDownloader.Core.Media.UnixPcmAudioPlayer.BackendKind.Paplay, 44100, 2);
+    AssertTrue(paArgs.Contains("--raw") && paArgs.Contains("--format=s16le"), "paplay args configured");
+    var ffArgs = UniversalDownloader.Core.Media.UnixPcmAudioPlayer.BuildBackendInvocationArgs(
+        UniversalDownloader.Core.Media.UnixPcmAudioPlayer.BackendKind.Ffplay, 44100, 2);
+    AssertTrue(ffArgs.Contains("-nodisp") && ffArgs.Contains("s16le"), "ffplay fallback args configured");
+
+    var srcPcm = new byte[4];
+    BitConverter.TryWriteBytes(srcPcm.AsSpan(0, 2), (short)10000);
+    BitConverter.TryWriteBytes(srcPcm.AsSpan(2, 2), (short)-10000);
+    var dstPcm = new byte[4];
+    UniversalDownloader.Core.Media.UnixPcmAudioPlayer.ScalePcm16LeSamples(srcPcm, 0, dstPcm, 0, 4, 0);
+    AssertEqual((short)0, BitConverter.ToInt16(dstPcm, 0));
+    AssertEqual((short)0, BitConverter.ToInt16(dstPcm, 2));
+    UniversalDownloader.Core.Media.UnixPcmAudioPlayer.ScalePcm16LeSamples(srcPcm, 0, dstPcm, 0, 4, 50);
+    AssertEqual((short)2500, BitConverter.ToInt16(dstPcm, 0));
+    AssertEqual((short)-2500, BitConverter.ToInt16(dstPcm, 2));
+    UniversalDownloader.Core.Media.UnixPcmAudioPlayer.ScalePcm16LeSamples(srcPcm, 0, dstPcm, 0, 4, 100);
+    AssertEqual((short)10000, BitConverter.ToInt16(dstPcm, 0));
+    using (var unixPlayer = new UniversalDownloader.Core.Media.UnixPcmAudioPlayer())
+    {
+        unixPlayer.SetVolume(60);
+        if (OperatingSystem.IsWindows())
+        {
+            AssertTrue(!unixPlayer.TryOpen(), "UnixPcmAudioPlayer returns false safely on Windows");
+        }
+        unixPlayer.Dispose();
+        unixPlayer.Dispose();
+        AssertTrue(!unixPlayer.IsOpen, "UnixPcmAudioPlayer reports closed after Dispose");
+    }
+
     // Quality selection helpers resolve canvas sizes and match requested stream heights cleanly
     var (autoW, autoH) = UniversalDownloader.Core.Media.EmbeddedClipPlayer.ResolveCanvasForQuality("Auto (Smooth)");
     AssertEqual(640, autoW);
