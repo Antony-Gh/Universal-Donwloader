@@ -17,6 +17,7 @@ public sealed class WaveOutPcmPlayer : IDisposable
     private const uint WHDR_DONE = 0x00000001;
     private const uint TIME_SAMPLES = 0x0002;
     private const uint TIME_BYTES = 0x0004;
+    private const int WAVERR_STILLPLAYING = 33;
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
     private struct WAVEFORMATEX
@@ -98,7 +99,7 @@ public sealed class WaveOutPcmPlayer : IDisposable
     private readonly AudioSlot[] _slots;
     private readonly object _lock = new();
     private IntPtr _hWaveOut = IntPtr.Zero;
-    private bool _disposed;
+    private volatile bool _disposed;
     private volatile bool _hasHardwareStarted;
     private long _totalBytesSubmitted;
     private int _volumePercent = 85;
@@ -326,25 +327,51 @@ public sealed class WaveOutPcmPlayer : IDisposable
 
     public void Dispose()
     {
+        _disposed = true;
+        _hasHardwareStarted = false;
+
         lock (_lock)
         {
-            if (_disposed) return;
-            _disposed = true;
-            _hasHardwareStarted = false;
-
             if (_hWaveOut != IntPtr.Zero)
             {
-                try { waveOutReset(_hWaveOut); } catch { }
+                IntPtr hWave = _hWaveOut;
+                _hWaveOut = IntPtr.Zero;
+
+                try { waveOutReset(hWave); } catch { }
+
                 uint hdrSize = (uint)Marshal.SizeOf<WAVEHDR>();
+                for (int retry = 0; retry < 15; retry++)
+                {
+                    bool anyStillPlaying = false;
+                    for (int i = 0; i < _slots.Length; i++)
+                    {
+                        var slot = _slots[i];
+                        if (slot == null || !slot.Prepared) continue;
+                        int rc = 0;
+                        try { rc = waveOutUnprepareHeader(hWave, slot.HeaderPtr, hdrSize); } catch { }
+                        if (rc == WAVERR_STILLPLAYING)
+                        {
+                            anyStillPlaying = true;
+                        }
+                        else
+                        {
+                            slot.Prepared = false;
+                            slot.InFlight = false;
+                        }
+                    }
+                    if (!anyStillPlaying) break;
+                    Thread.Sleep(10);
+                }
+
+                // Always close waveOut handle BEFORE freeing unmanaged slot memory so Windows driver
+                // releases all callbacks and buffers cleanly without native access violations.
+                try { waveOutClose(hWave); } catch { }
+
                 for (int i = 0; i < _slots.Length; i++)
                 {
                     var slot = _slots[i];
                     if (slot == null) continue;
-                    if (slot.Prepared)
-                    {
-                        try { waveOutUnprepareHeader(_hWaveOut, slot.HeaderPtr, hdrSize); } catch { }
-                        slot.Prepared = false;
-                    }
+                    _slots[i] = null!;
                     if (slot.HeaderPtr != IntPtr.Zero)
                     {
                         Marshal.FreeHGlobal(slot.HeaderPtr);
@@ -356,8 +383,6 @@ public sealed class WaveOutPcmPlayer : IDisposable
                         slot.DataPtr = IntPtr.Zero;
                     }
                 }
-                try { waveOutClose(_hWaveOut); } catch { }
-                _hWaveOut = IntPtr.Zero;
             }
         }
     }

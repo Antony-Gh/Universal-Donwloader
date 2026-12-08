@@ -1348,7 +1348,7 @@ RunTest("EmbeddedClipPlayer: ExtractCompleteJpegFrames splits MJPEG SOI..EOI fra
     AssertEqual(60, gotRest);
     AssertTrue(srcBytes.SequenceEqual(dstBuf), "ReadExact preserves all bytes cleanly");
 
-    // WaveOutPcmPlayer handles open/volume/enqueue/dispose safely cleanly
+    // WaveOutPcmPlayer handles open/volume/enqueue/dispose safely cleanly (including rapid concurrent Dispose)
     using (var wave = new UniversalDownloader.Core.Media.WaveOutPcmPlayer())
     {
         bool opened = wave.TryOpen();
@@ -1358,6 +1358,9 @@ RunTest("EmbeddedClipPlayer: ExtractCompleteJpegFrames splits MJPEG SOI..EOI fra
             var silence = new byte[1764]; // 10ms stereo 44.1kHz PCM
             AssertTrue(wave.EnqueuePcm(silence, 0, silence.Length, CancellationToken.None), "WaveOutPcmPlayer enqueues PCM cleanly");
         }
+        wave.Dispose();
+        wave.Dispose(); // Double-dispose safety
+        AssertTrue(!wave.IsOpen, "WaveOutPcmPlayer reports closed after Dispose");
     }
 
     // End-to-end live FFmpeg StartSyncedPlayback smoke test on generated A/V MP4 when ffmpeg exists

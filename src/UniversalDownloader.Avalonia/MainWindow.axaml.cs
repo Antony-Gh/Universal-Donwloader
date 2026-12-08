@@ -55,6 +55,8 @@ public partial class MainWindow : Window
     private bool _isSyncingPreviewQuality = false;
     private int _clipFramePostPending = 0;
     private long _clipStreamAttemptId = 0;
+    private string _lastClipClockText = string.Empty;
+    private string _lastFullscreenClockText = string.Empty;
     private WriteableBitmap? _clipWriteableBitmapA;
     private WriteableBitmap? _clipWriteableBitmapB;
     private bool _useSecondaryWriteableBitmap = false;
@@ -281,25 +283,29 @@ public partial class MainWindow : Window
             if (_isSyncingPreviewQuality) return;
             if (ClipPreviewQualityCombo.SelectedItem is string q && !string.IsNullOrWhiteSpace(q))
             {
-                _ = OnClipPreviewQualityChangedAsync(q);
+                _ = SafeRunPlayerTaskAsync(() => OnClipPreviewQualityChangedAsync(q));
             }
         };
+        ClipPreviewQualityCombo.DropDownClosed += (_, _) => FocusActivePlayerSurface();
         FullscreenQualityCombo.SelectionChanged += (_, _) =>
         {
             if (_isSyncingPreviewQuality) return;
             if (FullscreenQualityCombo.SelectedItem is string q && !string.IsNullOrWhiteSpace(q))
             {
-                _ = OnClipPreviewQualityChangedAsync(q);
+                _ = SafeRunPlayerTaskAsync(() => OnClipPreviewQualityChangedAsync(q));
             }
         };
+        FullscreenQualityCombo.DropDownClosed += (_, _) => FocusActivePlayerSurface();
 
-        KeyDown += (_, e) =>
+        // Use Tunnel routing so Space/Arrows/player shortcuts are intercepted cleanly before
+        // focused player transport buttons (e.g. Fullscreen / Exit) can re-activate on Space.
+        AddHandler(KeyDownEvent, (_, e) =>
         {
             if (HandlePlayerKeyShortcut(e.Key, e.KeyModifiers, e.Source))
             {
                 e.Handled = true;
             }
-        };
+        }, RoutingStrategies.Tunnel);
         StartTimeBox.TextChanged += (_, _) => SyncClipSliderFromTextBoxes();
         EndTimeBox.TextChanged += (_, _) => SyncClipSliderFromTextBoxes();
 
@@ -4296,6 +4302,15 @@ public partial class MainWindow : Window
         ClipPlayerHudTimeBadge.Text = clockText;
     }
 
+    private static void DisposeBitmapDeferred(Bitmap? bmp)
+    {
+        if (bmp == null) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            try { bmp.Dispose(); } catch { }
+        }, DispatcherPriority.Background);
+    }
+
     private void SetClipPreviewBitmap(byte[] jpegBytes)
     {
         if (jpegBytes == null || jpegBytes.Length == 0) return;
@@ -4303,15 +4318,23 @@ public partial class MainWindow : Window
         {
             using var ms = new MemoryStream(jpegBytes);
             var nextBmp = new Bitmap(ms);
-            var previous = ClipPreviewFrameImage.Source as Bitmap;
-            ClipPreviewFrameImage.Source = nextBmp;
+            var previousInline = ClipPreviewFrameImage.Source as Bitmap;
+            var previousFs = FullscreenVideoImage.Source as Bitmap;
             if (_fullscreenSourceMode == "clip" && ClipFullscreenOverlay.IsVisible)
             {
                 FullscreenVideoImage.Source = nextBmp;
             }
-            if (previous != null && !ReferenceEquals(previous, ThumbnailImage.Source))
+            else
             {
-                previous.Dispose();
+                ClipPreviewFrameImage.Source = nextBmp;
+            }
+            if (previousInline != null && !ReferenceEquals(previousInline, ThumbnailImage.Source) && !ReferenceEquals(previousInline, FullscreenVideoImage.Source))
+            {
+                DisposeBitmapDeferred(previousInline);
+            }
+            if (previousFs != null && !ReferenceEquals(previousFs, previousInline) && !ReferenceEquals(previousFs, ThumbnailImage.Source) && !ReferenceEquals(previousFs, ClipPreviewFrameImage.Source))
+            {
+                DisposeBitmapDeferred(previousFs);
             }
         }
         catch { }
@@ -4334,7 +4357,6 @@ public partial class MainWindow : Window
 
     private void RenderPendingClipBgraFrame()
     {
-        Interlocked.Exchange(ref _clipFramePostPending, 0);
         if (_fullscreenSourceMode is "mini" or "streams")
         {
             if (!ClipFullscreenOverlay.IsVisible || _fullscreenStandalonePaused) return;
@@ -4348,12 +4370,10 @@ public partial class MainWindow : Window
         {
             int frameW;
             int frameH;
-            int copyBytes;
             lock (_clipBgraLock)
             {
                 frameW = Math.Max(16, _clipActiveFrameWidth);
                 frameH = Math.Max(16, _clipActiveFrameHeight);
-                copyBytes = Math.Min(_clipBgraBytes, _clipLatestBgraBuffer.Length);
             }
 
             if (_clipWriteableBitmapA == null ||
@@ -4361,18 +4381,18 @@ public partial class MainWindow : Window
                 _clipWriteableBitmapA.PixelSize.Width != frameW ||
                 _clipWriteableBitmapA.PixelSize.Height != frameH)
             {
-                if (ReferenceEquals(ClipPreviewFrameImage.Source, _clipWriteableBitmapA) ||
-                    ReferenceEquals(ClipPreviewFrameImage.Source, _clipWriteableBitmapB))
+                var oldA = _clipWriteableBitmapA;
+                var oldB = _clipWriteableBitmapB;
+                if (ReferenceEquals(ClipPreviewFrameImage.Source, oldA) ||
+                    ReferenceEquals(ClipPreviewFrameImage.Source, oldB))
                 {
                     ClipPreviewFrameImage.Source = null;
                 }
-                if (ReferenceEquals(FullscreenVideoImage.Source, _clipWriteableBitmapA) ||
-                    ReferenceEquals(FullscreenVideoImage.Source, _clipWriteableBitmapB))
+                if (ReferenceEquals(FullscreenVideoImage.Source, oldA) ||
+                    ReferenceEquals(FullscreenVideoImage.Source, oldB))
                 {
                     FullscreenVideoImage.Source = null;
                 }
-                _clipWriteableBitmapA?.Dispose();
-                _clipWriteableBitmapB?.Dispose();
                 _clipWriteableBitmapA = new WriteableBitmap(
                     new PixelSize(frameW, frameH),
                     new Vector(96, 96),
@@ -4383,24 +4403,44 @@ public partial class MainWindow : Window
                     new Vector(96, 96),
                     PixelFormat.Bgra8888,
                     AlphaFormat.Premul);
+                DisposeBitmapDeferred(oldA);
+                DisposeBitmapDeferred(oldB);
             }
 
             var targetBitmap = _useSecondaryWriteableBitmap ? _clipWriteableBitmapB! : _clipWriteableBitmapA!;
             _useSecondaryWriteableBitmap = !_useSecondaryWriteableBitmap;
 
+            bool copiedFrame = false;
             using (var fb = targetBitmap.Lock())
             {
                 lock (_clipBgraLock)
                 {
-                    int maxFbBytes = fb.RowBytes * fb.Size.Height;
-                    int safeCount = Math.Min(_clipBgraBytes, Math.Min(_clipLatestBgraBuffer.Length, maxFbBytes));
-                    Marshal.Copy(_clipLatestBgraBuffer, 0, fb.Address, safeCount);
+                    if (_clipActiveFrameWidth == frameW && _clipActiveFrameHeight == frameH)
+                    {
+                        int maxFbBytes = fb.RowBytes * fb.Size.Height;
+                        int safeCount = Math.Min(_clipBgraBytes, Math.Min(_clipLatestBgraBuffer.Length, maxFbBytes));
+                        if (safeCount > 0)
+                        {
+                            Marshal.Copy(_clipLatestBgraBuffer, 0, fb.Address, safeCount);
+                            copiedFrame = true;
+                        }
+                    }
                 }
             }
+            if (!copiedFrame) return;
 
-            if (_fullscreenSourceMode is "mini" or "streams")
+            if (ClipFullscreenOverlay.IsVisible)
             {
+                var oldFs = FullscreenVideoImage.Source as Bitmap;
                 FullscreenVideoImage.Source = targetBitmap;
+                if (oldFs != null &&
+                    !ReferenceEquals(oldFs, ThumbnailImage.Source) &&
+                    !ReferenceEquals(oldFs, ClipPreviewFrameImage.Source) &&
+                    !ReferenceEquals(oldFs, _clipWriteableBitmapA) &&
+                    !ReferenceEquals(oldFs, _clipWriteableBitmapB))
+                {
+                    DisposeBitmapDeferred(oldFs);
+                }
                 return;
             }
 
@@ -4411,12 +4451,7 @@ public partial class MainWindow : Window
                 !ReferenceEquals(previous, _clipWriteableBitmapA) &&
                 !ReferenceEquals(previous, _clipWriteableBitmapB))
             {
-                previous.Dispose();
-            }
-
-            if (ClipFullscreenOverlay.IsVisible && _fullscreenSourceMode == "clip")
-            {
-                FullscreenVideoImage.Source = targetBitmap;
+                DisposeBitmapDeferred(previous);
             }
         }
         catch { }
@@ -4426,23 +4461,26 @@ public partial class MainWindow : Window
     {
         Interlocked.Exchange(ref _clipFramePostPending, 0);
         var previous = ClipPreviewFrameImage.Source as Bitmap;
+        var oldA = _clipWriteableBitmapA;
+        var oldB = _clipWriteableBitmapB;
         ClipPreviewFrameImage.Source = null;
-        if (ReferenceEquals(FullscreenVideoImage.Source, _clipWriteableBitmapA) ||
-            ReferenceEquals(FullscreenVideoImage.Source, _clipWriteableBitmapB))
+        if (ReferenceEquals(FullscreenVideoImage.Source, oldA) ||
+            ReferenceEquals(FullscreenVideoImage.Source, oldB) ||
+            ReferenceEquals(FullscreenVideoImage.Source, previous))
         {
             FullscreenVideoImage.Source = null;
         }
+        _clipWriteableBitmapA = null;
+        _clipWriteableBitmapB = null;
         if (previous != null &&
             !ReferenceEquals(previous, ThumbnailImage.Source) &&
-            !ReferenceEquals(previous, _clipWriteableBitmapA) &&
-            !ReferenceEquals(previous, _clipWriteableBitmapB))
+            !ReferenceEquals(previous, oldA) &&
+            !ReferenceEquals(previous, oldB))
         {
-            previous.Dispose();
+            DisposeBitmapDeferred(previous);
         }
-        _clipWriteableBitmapA?.Dispose();
-        _clipWriteableBitmapA = null;
-        _clipWriteableBitmapB?.Dispose();
-        _clipWriteableBitmapB = null;
+        DisposeBitmapDeferred(oldA);
+        DisposeBitmapDeferred(oldB);
     }
 
     private async Task<(string? VideoUrl, string? AudioUrl)> EnsureClipPlayableUrlsAsync(CancellationToken ct = default)
@@ -4627,16 +4665,20 @@ public partial class MainWindow : Window
     {
         if (_isClipPlayerSession && !_isClipPaused)
         {
+            Interlocked.Increment(ref _clipStreamAttemptId);
             _isClipPaused = true;
             _embeddedClipPlayer.Stop();
             _miniPlayer.Stop();
             _miniPlayer.Close();
             _miniPlayerTimer.Stop();
+            SetClipFrameLoading(false);
             ClipOverlayPlayButton.IsVisible = true;
             ClipPlayIcon.IsVisible = true;
             ClipPauseIcon.IsVisible = false;
             ClipPlayPauseText.Text = "Resume Clip";
             ClipPlayerStatusHint.Text = $"Paused at {VideoSection.FormatClock(ClipRangeSliderControl.PlaybackPosition ?? ClipRangeSliderControl.StartValue)}";
+            SyncFullscreenHudFromClipState();
+            FocusActivePlayerSurface();
             return;
         }
 
@@ -4647,6 +4689,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        FocusActivePlayerSurface();
         ClipPlayPauseButton.IsEnabled = false;
         SetClipFrameLoading(true, "Buffering clip...");
         ClipPlayerStatusHint.Text = "Starting inline clip playback...";
@@ -4752,13 +4795,25 @@ public partial class MainWindow : Window
                     string clock = totalTimeline > 0
                         ? $"{VideoSection.FormatClock(pos)} / {VideoSection.FormatClock(totalTimeline)}"
                         : $"{VideoSection.FormatClock(pos)} / --:--";
-                    ClipPlayerTimeText.Text = clock;
-                    ClipPlayerHudTimeBadge.Text = clock;
+                    if (!string.Equals(_lastClipClockText, clock, StringComparison.Ordinal))
+                    {
+                        _lastClipClockText = clock;
+                        ClipPlayerTimeText.Text = clock;
+                        ClipPlayerHudTimeBadge.Text = clock;
+                    }
                     if (ClipFullscreenOverlay.IsVisible && _fullscreenSourceMode == "clip" && !_isFullscreenSeeking)
                     {
-                        FullscreenTimeBadge.Text = clock;
-                        FullscreenSeekSlider.Maximum = Math.Max(1.0, totalTimeline);
-                        FullscreenSeekSlider.Value = Math.Clamp(pos, 0.0, FullscreenSeekSlider.Maximum);
+                        if (!string.Equals(_lastFullscreenClockText, clock, StringComparison.Ordinal))
+                        {
+                            _lastFullscreenClockText = clock;
+                            FullscreenTimeBadge.Text = clock;
+                        }
+                        double fsMax = Math.Max(1.0, totalTimeline);
+                        if (Math.Abs(FullscreenSeekSlider.Maximum - fsMax) > 0.5)
+                        {
+                            FullscreenSeekSlider.Maximum = fsMax;
+                        }
+                        FullscreenSeekSlider.Value = Math.Clamp(pos, 0.0, fsMax);
                     }
                 }),
                 onCompleted: () => Dispatcher.UIThread.Post(() =>
@@ -5211,6 +5266,7 @@ public partial class MainWindow : Window
         double cur = ClipRangeSliderControl.PlaybackPosition ?? ClipRangeSliderControl.StartValue;
         double target = Math.Clamp(cur - 5.0, ClipRangeSliderControl.StartValue, ClipRangeSliderControl.EndValue);
         OnClipPlayerScrubRequested(target);
+        FocusActivePlayerSurface();
     }
 
     private void ClipForward5Button_Click(object? sender, RoutedEventArgs e)
@@ -5218,6 +5274,7 @@ public partial class MainWindow : Window
         double cur = ClipRangeSliderControl.PlaybackPosition ?? ClipRangeSliderControl.StartValue;
         double target = Math.Clamp(cur + 5.0, ClipRangeSliderControl.StartValue, ClipRangeSliderControl.EndValue);
         OnClipPlayerScrubRequested(target);
+        FocusActivePlayerSurface();
     }
 
     private void ClipLoopButton_Click(object? sender, RoutedEventArgs e)
@@ -5237,6 +5294,7 @@ public partial class MainWindow : Window
         FullscreenLoopButton.Foreground = _clipLoopEnabled ? activeFg : idleFg;
         FullscreenLoopIcon.Foreground = _clipLoopEnabled ? activeFg : idleFg;
         FullscreenLoopText.Text = _clipLoopEnabled ? "Loop: ON" : "Loop";
+        FocusActivePlayerSurface();
     }
 
     private void ClipFullscreenButton_Click(object? sender, RoutedEventArgs e)
@@ -5253,15 +5311,29 @@ public partial class MainWindow : Window
 
     internal void EnterFullscreenClipPlayer()
     {
+        if (ClipFullscreenOverlay.IsVisible) return;
         _fullscreenSourceMode = "clip";
         _savedWindowState = WindowState;
+        _lastFullscreenClockText = string.Empty;
         FullscreenTitleText.Text = _currentMetadata?.Title ?? "Clip Player";
         FullscreenVideoImage.Source = ClipPreviewFrameImage.Source;
         FullscreenVolumeSlider.Value = ClipVolumeSlider.Value;
         UpdateFullscreenMuteIcons((int)ClipVolumeSlider.Value == 0);
         SyncFullscreenHudFromClipState();
         ClipFullscreenOverlay.IsVisible = true;
-        try { WindowState = WindowState.FullScreen; } catch { }
+        MainWorkspaceRoot.IsVisible = false;
+        ClipFullscreenOverlay.Focus();
+        Dispatcher.UIThread.Post(() =>
+        {
+            try
+            {
+                if (ClipFullscreenOverlay.IsVisible && WindowState != WindowState.FullScreen)
+                {
+                    WindowState = WindowState.FullScreen;
+                }
+            }
+            catch { }
+        }, DispatcherPriority.Background);
     }
 
     private void EnterFullscreenStandalone(string mode, string title, string mediaPath, double durationSeconds, double startPosSeconds)
@@ -5272,6 +5344,7 @@ public partial class MainWindow : Window
         _fullscreenDuration = Math.Max(0.0, durationSeconds);
         _fullscreenCurrentPos = Math.Clamp(startPosSeconds, 0.0, _fullscreenDuration > 0 ? _fullscreenDuration : Math.Max(0.0, startPosSeconds));
         _fullscreenStandalonePaused = false;
+        _lastFullscreenClockText = string.Empty;
 
         _miniPlayer.Stop();
         _miniPlayer.Close();
@@ -5289,7 +5362,19 @@ public partial class MainWindow : Window
         UpdateFullscreenMuteIcons(initVol == 0);
 
         ClipFullscreenOverlay.IsVisible = true;
-        try { WindowState = WindowState.FullScreen; } catch { }
+        MainWorkspaceRoot.IsVisible = false;
+        ClipFullscreenOverlay.Focus();
+        Dispatcher.UIThread.Post(() =>
+        {
+            try
+            {
+                if (ClipFullscreenOverlay.IsVisible && WindowState != WindowState.FullScreen)
+                {
+                    WindowState = WindowState.FullScreen;
+                }
+            }
+            catch { }
+        }, DispatcherPriority.Background);
         StartStandaloneFullscreenStream(_fullscreenCurrentPos);
     }
 
@@ -5416,13 +5501,26 @@ public partial class MainWindow : Window
             _embeddedClipPlayer.Stop();
             _fullscreenMediaPath = null;
         }
+        else if (_fullscreenSourceMode == "clip" && FullscreenVideoImage.Source != null)
+        {
+            ClipPreviewFrameImage.Source = FullscreenVideoImage.Source;
+        }
+        FullscreenVideoImage.Source = null;
         ClipFullscreenOverlay.IsVisible = false;
         _fullscreenSourceMode = null;
-        try
+        MainWorkspaceRoot.IsVisible = true;
+        Dispatcher.UIThread.Post(() =>
         {
-            WindowState = _savedWindowState == WindowState.FullScreen ? WindowState.Maximized : _savedWindowState;
-        }
-        catch { }
+            try
+            {
+                if (!ClipFullscreenOverlay.IsVisible && WindowState == WindowState.FullScreen)
+                {
+                    WindowState = _savedWindowState == WindowState.FullScreen ? WindowState.Maximized : _savedWindowState;
+                }
+            }
+            catch { }
+            FocusActivePlayerSurface();
+        }, DispatcherPriority.Background);
     }
 
     private void SeekFullscreenTarget(double targetSeconds)
@@ -5455,6 +5553,7 @@ public partial class MainWindow : Window
     private void FullscreenVideoViewport_PointerPressed(object? sender, PointerPressedEventArgs e)
     {
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        ClipFullscreenOverlay.Focus();
         e.Handled = true;
         FullscreenPlayPauseButton_Click(sender, e);
     }
@@ -5482,6 +5581,7 @@ public partial class MainWindow : Window
                 StartStandaloneFullscreenStream(_fullscreenCurrentPos);
             }
         }
+        FocusActivePlayerSurface();
     }
 
     private void FullscreenStopButton_Click(object? sender, RoutedEventArgs e)
@@ -5502,6 +5602,7 @@ public partial class MainWindow : Window
             FullscreenPauseIcon.IsVisible = false;
             FullscreenPlayPauseText.Text = "Play";
         }
+        FocusActivePlayerSurface();
     }
 
     private void FullscreenBack5Button_Click(object? sender, RoutedEventArgs e)
@@ -5640,6 +5741,51 @@ public partial class MainWindow : Window
         }
     }
 
+    private static async Task SafeRunPlayerTaskAsync(Func<Task> action)
+    {
+        try
+        {
+            await action();
+        }
+        catch
+        {
+            // Prevent unhandled background/dispatcher task exceptions from crashing the UI process
+        }
+    }
+
+    private void FocusActivePlayerSurface()
+    {
+        try
+        {
+            if (ClipFullscreenOverlay.IsVisible)
+            {
+                ClipFullscreenOverlay.Focus();
+            }
+            else if (ClipPlayerCard.IsVisible)
+            {
+                ClipPreviewViewport.Focus();
+            }
+        }
+        catch { }
+    }
+
+    private bool IsControlInsidePlayer(Control? control)
+    {
+        var cur = control as global::Avalonia.StyledElement;
+        for (int depth = 0; cur != null && depth < 18; depth++)
+        {
+            if (ReferenceEquals(cur, ClipPlayerCard) ||
+                ReferenceEquals(cur, ClipFullscreenOverlay) ||
+                ReferenceEquals(cur, MiniPlayerCard) ||
+                ReferenceEquals(cur, StreamsMiniPlayerCard))
+            {
+                return true;
+            }
+            cur = cur.Parent;
+        }
+        return false;
+    }
+
     internal bool HandlePlayerKeyShortcut(Key key, KeyModifiers modifiers, object? source = null)
     {
         if ((modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) != 0)
@@ -5647,24 +5793,21 @@ public partial class MainWindow : Window
             return false;
         }
 
-        var focusedControl = source as Control ?? TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Control;
-        if (focusedControl is TextBox)
+        var trueFocused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Control;
+        var focusedControl = source as Control ?? trueFocused;
+        if (trueFocused is TextBox || focusedControl is TextBox)
         {
             return false;
         }
 
-        if (focusedControl is ComboBox cb && cb.IsDropDownOpen)
+        if ((trueFocused is ComboBox tcb && tcb.IsDropDownOpen) ||
+            (focusedControl is ComboBox cb && cb.IsDropDownOpen))
         {
             return false;
         }
 
         if (ClipFullscreenOverlay.IsVisible)
         {
-            if (key == Key.Space && focusedControl is Button or Slider or ComboBox)
-            {
-                return false;
-            }
-
             switch (key)
             {
                 case Key.Escape:
@@ -5744,7 +5887,8 @@ public partial class MainWindow : Window
             return false;
         }
 
-        if (focusedControl is ComboBox or ComboBoxItem or ListBox or ListBoxItem or NumericUpDown)
+        bool insidePlayer = IsControlInsidePlayer(trueFocused) || IsControlInsidePlayer(focusedControl);
+        if (!insidePlayer && focusedControl is ComboBox or ComboBoxItem or ListBox or ListBoxItem or NumericUpDown)
         {
             return false;
         }
@@ -5756,7 +5900,7 @@ public partial class MainWindow : Window
         {
             return false;
         }
-        if (key == Key.Space && focusedControl is Button or CheckBox or global::Avalonia.Controls.Primitives.ToggleButton or TabItem or Slider)
+        if (key == Key.Space && !insidePlayer && focusedControl is Button or CheckBox or global::Avalonia.Controls.Primitives.ToggleButton or TabItem or Slider or ComboBox or ListBox)
         {
             return false;
         }

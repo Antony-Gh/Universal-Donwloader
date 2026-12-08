@@ -114,9 +114,18 @@ internal static class Program
                 win.EnterFullscreenClipPlayer();
                 Dispatcher.UIThread.RunJobs();
                 AssertTrue(win.ClipFullscreenOverlay.IsVisible, "EnterFullscreenClipPlayer opens ClipFullscreenOverlay");
+                AssertTrue(!win.MainWorkspaceRoot.IsVisible, "MainWorkspaceRoot hides during fullscreen so background tabs do not lag layout");
+                AssertTrue(win.ClipFullscreenOverlay.Focusable, "ClipFullscreenOverlay must be Focusable");
+                AssertTrue(win.HandlePlayerKeyShortcut(Key.Space, KeyModifiers.None, win.FullscreenExitButton), "Space while focused on FullscreenExitButton must toggle Play/Pause instead of exiting fullscreen");
+                Dispatcher.UIThread.RunJobs();
+                AssertTrue(win.ClipFullscreenOverlay.IsVisible, "Space in fullscreen must NOT exit ClipFullscreenOverlay");
                 win.ExitFullscreenPlayer();
                 Dispatcher.UIThread.RunJobs();
                 AssertTrue(!win.ClipFullscreenOverlay.IsVisible, "ExitFullscreenPlayer closes ClipFullscreenOverlay");
+                AssertTrue(win.MainWorkspaceRoot.IsVisible, "MainWorkspaceRoot restores when exiting fullscreen");
+                AssertTrue(win.HandlePlayerKeyShortcut(Key.Space, KeyModifiers.None, win.ClipFullscreenButton), "Space while focused on ClipFullscreenButton must toggle Play/Pause instead of opening fullscreen");
+                Dispatcher.UIThread.RunJobs();
+                AssertTrue(!win.ClipFullscreenOverlay.IsVisible, "Space on ClipFullscreenButton must NOT toggle fullscreen");
                 AssertTrue(win.ClipCenterSpinnerBadge != null && win.FullscreenCenterSpinnerBadge != null, "Clip player frame loading spinners must exist in inline and fullscreen viewports");
                 AssertTrue(win.ClipCenterSpinnerBadge!.Child is DualRingSpinner && win.FullscreenCenterSpinnerBadge!.Child is DualRingSpinner, "Inline and fullscreen center spinner badges must use DualRingSpinner");
                 AssertTrue(win.ClipPreviewViewport.Focusable, "ClipPreviewViewport must be Focusable for keyboard player shortcuts");

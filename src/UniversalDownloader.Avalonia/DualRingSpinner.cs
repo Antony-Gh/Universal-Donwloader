@@ -130,7 +130,6 @@ public sealed class DualRingSpinner : Grid
         };
 
         EffectiveViewportChanged += (_, _) => SyncAnimationState();
-        LayoutUpdated += (_, _) => SyncAnimationState();
         UpdateGeometryMetrics();
     }
 
