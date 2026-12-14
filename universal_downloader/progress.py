@@ -60,11 +60,70 @@ class ProgressRenderer:
         self.last_percent = -1
         self.last_emit_time = 0.0
         self.last_render_time = 0.0
+        self._start_time: Optional[float] = None
+        self._prev_sample_time: Optional[float] = None
+        self._prev_sample_bytes = 0
+        self._smoothed_speed: Optional[float] = None
 
     def reset(self) -> None:
         self.last_percent = -1
         self.last_emit_time = 0.0
         self.last_render_time = 0.0
+        self._start_time = None
+        self._prev_sample_time = None
+        self._prev_sample_bytes = 0
+        self._smoothed_speed = None
+
+    def _resolve_speed_and_eta(
+        self,
+        data: dict[str, Any],
+        downloaded: int,
+        total: Optional[int],
+        now: float,
+    ) -> tuple[Optional[float], Optional[int]]:
+        if self._start_time is None:
+            self._start_time = now
+
+        raw_speed = data.get("speed")
+        speed: Optional[float] = None
+        if raw_speed is not None:
+            try:
+                val = float(raw_speed)
+                if val > 0:
+                    speed = val
+                    self._smoothed_speed = val
+            except (TypeError, ValueError):
+                speed = None
+
+        if speed is None and downloaded > 0:
+            if self._prev_sample_time is not None:
+                dt = now - self._prev_sample_time
+                delta = downloaded - self._prev_sample_bytes
+                if dt >= 0.03 and delta > 0:
+                    inst = delta / dt
+                    self._smoothed_speed = inst if self._smoothed_speed is None else (0.45 * inst + 0.55 * self._smoothed_speed)
+            if self._smoothed_speed is None:
+                elapsed = max(now - self._start_time, 0.05)
+                self._smoothed_speed = downloaded / elapsed
+            speed = self._smoothed_speed
+
+        self._prev_sample_time = now
+        self._prev_sample_bytes = max(self._prev_sample_bytes, downloaded)
+
+        raw_eta = data.get("eta")
+        eta: Optional[int] = None
+        if raw_eta is not None:
+            try:
+                eta = max(0, int(raw_eta))
+            except (TypeError, ValueError):
+                eta = None
+        elif total is not None and total > 0:
+            if downloaded >= total:
+                eta = 0
+            elif speed is not None and speed > 0:
+                eta = max(0, int((total - downloaded) / speed))
+
+        return speed, eta
 
     def clear_line(self) -> None:
         if self.last_percent >= 0:
@@ -81,12 +140,14 @@ class ProgressRenderer:
 
         if self.config.json_stream:
             if status == "downloading":
-                downloaded = data.get("downloaded_bytes", 0) or 0
+                downloaded = int(data.get("downloaded_bytes", 0) or 0)
                 total = data.get("total_bytes") or data.get("total_bytes_estimate")
                 percent = (downloaded / total * 100) if total else 0.0
-                
-                # Rate limit streaming events to ~12 updates/sec unless finished or 100%
-                if (now - self.last_emit_time >= 0.08) or (percent >= 100.0):
+                is_first = self.last_emit_time == 0.0
+
+                # Rate limit streaming events to ~12 updates/sec unless first chunk or 100%
+                if is_first or (now - self.last_emit_time >= 0.08) or (percent >= 100.0):
+                    eff_speed, eff_eta = self._resolve_speed_and_eta(data, downloaded, total, now)
                     self.last_emit_time = now
                     emit_json_event(
                         "progress",
@@ -95,8 +156,8 @@ class ProgressRenderer:
                             "downloaded_bytes": downloaded,
                             "total_bytes": total,
                             "percent": round(percent, 2),
-                            "speed": data.get("speed"),
-                            "eta": data.get("eta"),
+                            "speed": eff_speed,
+                            "eta": eff_eta,
                             "filename": data.get("filename"),
                         },
                     )
@@ -113,12 +174,13 @@ class ProgressRenderer:
             return
 
         if status == "downloading":
-            downloaded = data.get("downloaded_bytes", 0) or 0
+            downloaded = int(data.get("downloaded_bytes", 0) or 0)
             total = data.get("total_bytes") or data.get("total_bytes_estimate")
 
             if total:
                 percent = downloaded / total * 100
-                if (now - self.last_render_time >= 0.08) or (percent >= 100.0):
+                if self.last_render_time == 0.0 or (now - self.last_render_time >= 0.08) or (percent >= 100.0):
+                    eff_speed, eff_eta = self._resolve_speed_and_eta(data, downloaded, total, now)
                     self.last_render_time = now
                     bar_width = 30
                     filled = int(bar_width * percent / 100)
@@ -128,8 +190,8 @@ class ProgressRenderer:
                         sys.stdout.write(
                             f"\r{bar} {percent:6.2f}% "
                             f"| {human_size(downloaded)}/{human_size(total)} "
-                            f"| {human_speed(data.get('speed'))} "
-                            f"| ETA {human_eta(data.get('eta'))}"
+                            f"| {human_speed(eff_speed)} "
+                            f"| ETA {human_eta(eff_eta)}"
                         )
                         sys.stdout.flush()
                     except (OSError, IOError, BrokenPipeError, UnicodeError):

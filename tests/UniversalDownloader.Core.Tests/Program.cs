@@ -1597,6 +1597,21 @@ RunTest("EmbeddedClipPlayer: ExtractCompleteJpegFrames splits MJPEG SOI..EOI fra
     }
 });
 
+RunTest("DownloadProgressEvent never reports 'Calculating...' once download reaches 100%", () =>
+{
+    var startingEvt = new DownloadProgressEvent { DownloadedBytes = 0, TotalBytes = 4194304, Percent = 0.0, Speed = null, Eta = null };
+    AssertEqual("Starting...", startingEvt.SpeedFormatted);
+    AssertEqual("--:--", startingEvt.EtaFormatted);
+
+    var liveEvt = new DownloadProgressEvent { DownloadedBytes = 2097152, TotalBytes = 4194304, Percent = 50.0, Speed = 2097152.0, Eta = 1 };
+    AssertEqual("2.00 MB/s", liveEvt.SpeedFormatted);
+    AssertEqual("00:01", liveEvt.EtaFormatted);
+
+    var doneEvt = new DownloadProgressEvent { DownloadedBytes = 4194304, TotalBytes = 4194304, Percent = 100.0, Speed = null, Eta = null };
+    AssertEqual("Done", doneEvt.SpeedFormatted);
+    AssertEqual("00:00", doneEvt.EtaFormatted);
+});
+
 
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;

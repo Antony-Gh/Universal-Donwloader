@@ -763,6 +763,9 @@ class DownloadEngine:
                 raise DownloadError(f"Download server returned HTML/challenge instead of media: {reason}")
             total_size = int(resp.headers.get("Content-Length", 0))
             downloaded = 0
+            progress.reset()
+            if self.config.json_stream:
+                emit_json_event("stage", {"stage": "downloading", "message": "Downloading media stream..."})
             with open(dest_file, "wb") as f:
                 while True:
                     chunk = resp.read(64 * 1024)
@@ -770,14 +773,19 @@ class DownloadEngine:
                         break
                     f.write(chunk)
                     downloaded += len(chunk)
-                    if total_size > 0:
-                        progress({
-                            "status": "downloading",
-                            "downloaded_bytes": downloaded,
-                            "total_bytes": total_size,
-                            "filename": str(dest_file),
-                        })
+                    progress({
+                        "status": "downloading",
+                        "downloaded_bytes": downloaded,
+                        "total_bytes": total_size if total_size > 0 else None,
+                        "filename": str(dest_file),
+                    })
 
+        progress({
+            "status": "finished",
+            "downloaded_bytes": downloaded,
+            "total_bytes": total_size if total_size > 0 else downloaded,
+            "filename": str(dest_file),
+        })
         progress.clear_line()
 
         # Handle audio extraction if requested

@@ -192,6 +192,22 @@ internal static class Program
                 AssertEqual(string.Empty, win.StartTimeBox.Text ?? string.Empty);
                 AssertEqual(string.Empty, win.EndTimeBox.Text ?? string.Empty);
 
+                // Progress updates replace 'Extracting...' status, compute fallback speed when omitted, and populate LiveBandwidthGraph
+                win.LiveBandwidthGraph.Reset();
+                win.StatusLabel.Text = "Extracting media streams and stream metadata...";
+                win.OnProgressChanged(win, new UniversalDownloader.Core.Models.DownloadProgressEvent
+                {
+                    DownloadedBytes = 2 * 1024 * 1024,
+                    TotalBytes = 4 * 1024 * 1024,
+                    Percent = 50.0,
+                    Speed = null,
+                    Eta = null,
+                });
+                Dispatcher.UIThread.RunJobs();
+                AssertTrue(win.StatusLabel.Text!.StartsWith("Downloading media", StringComparison.Ordinal), "Progress event transitions StatusLabel to Downloading");
+                AssertTrue(!win.DetailsLabel.Text!.Contains("Calculating", StringComparison.OrdinalIgnoreCase), "DetailsLabel never stays stuck on Calculating...");
+                AssertTrue(win.LiveBandwidthGraph.SampleCount >= 1 && win.LiveBandwidthGraph.CurrentSpeed > 0, "LiveBandwidthGraph receives non-zero fallback bandwidth sample immediately");
+
                 var infoIcons = win.GetLogicalDescendants()
                     .OfType<PathIcon>()
                     .Where(p => p.Classes.Contains("info-icon"))

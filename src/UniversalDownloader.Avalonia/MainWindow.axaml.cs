@@ -89,6 +89,10 @@ public partial class MainWindow : Window
     internal bool SuppressSaveOnCloseForTest { get; set; }
     public void ForceExit() => _isExiting = true;
     private long _lastProgressUpdateMs = 0;
+    private long _downloadStartedMs = 0;
+    private long _downloadLastSpeedSampleMs = 0;
+    private long _downloadLastBytes = 0;
+    private double _downloadSmoothedSpeed = 0.0;
     private LogWindow? _logWindow;
     private DropZoneWindow? _dropZoneWindow;
     private CancellationTokenSource? _cts;
@@ -1585,25 +1589,88 @@ public partial class MainWindow : Window
         });
     }
 
-    private void OnProgressChanged(object? sender, DownloadProgressEvent e)
+    internal void OnProgressChanged(object? sender, DownloadProgressEvent e)
     {
         var now = Environment.TickCount64;
+        double? effectiveSpeed = e.Speed is > 0 ? e.Speed.Value : null;
+
+        if (!effectiveSpeed.HasValue && e.DownloadedBytes > 0)
+        {
+            long refMs = _downloadLastSpeedSampleMs > 0 ? _downloadLastSpeedSampleMs : _downloadStartedMs;
+            double dtSec = refMs > 0 ? Math.Max(0.03, (now - refMs) / 1000.0) : 0.25;
+            long deltaBytes = Math.Max(0L, e.DownloadedBytes - _downloadLastBytes);
+            double inst = deltaBytes > 0
+                ? deltaBytes / dtSec
+                : (_downloadStartedMs > 0 ? e.DownloadedBytes / Math.Max(0.05, (now - _downloadStartedMs) / 1000.0) : 0.0);
+            if (inst > 0)
+            {
+                _downloadSmoothedSpeed = _downloadSmoothedSpeed > 0
+                    ? (0.45 * inst + 0.55 * _downloadSmoothedSpeed)
+                    : inst;
+            }
+            if (_downloadSmoothedSpeed > 0)
+            {
+                effectiveSpeed = _downloadSmoothedSpeed;
+            }
+        }
+        else if (effectiveSpeed.HasValue)
+        {
+            _downloadSmoothedSpeed = effectiveSpeed.Value;
+        }
+
+        if (e.DownloadedBytes > _downloadLastBytes)
+        {
+            _downloadLastBytes = e.DownloadedBytes;
+            _downloadLastSpeedSampleMs = now;
+        }
+
         if (e.Percent >= 100 || now - _lastProgressUpdateMs >= 60)
         {
             _lastProgressUpdateMs = now;
+            string speedText = effectiveSpeed is > 0
+                ? $"{PlatformUtils.FormatBytes((long)effectiveSpeed.Value)}/s"
+                : (e.Percent >= 100.0 ? "Done" : "Starting...");
+
+            string etaText;
+            if (e.Percent >= 100.0)
+            {
+                etaText = "00:00";
+            }
+            else if (e.Eta.HasValue && e.Eta.Value > 0)
+            {
+                etaText = e.EtaFormatted;
+            }
+            else if (e.TotalBytes is > 0 && effectiveSpeed is > 0)
+            {
+                long rem = Math.Max(0L, e.TotalBytes.Value - e.DownloadedBytes);
+                var ts = TimeSpan.FromSeconds((long)(rem / effectiveSpeed.Value));
+                etaText = ts.Hours > 0
+                    ? $"{ts.Hours:D2}:{ts.Minutes:D2}:{ts.Seconds:D2}"
+                    : $"{ts.Minutes:D2}:{ts.Seconds:D2}";
+            }
+            else
+            {
+                etaText = "--:--";
+            }
+
             Dispatcher.UIThread.Post(() =>
             {
                 DownloadProgressBar.IsIndeterminate = false;
                 DownloadProgressBar.Value = Math.Clamp(e.Percent, 0, 100);
                 PercentLabel.Text = $"{e.Percent:F1}%";
-                DetailsLabel.Text = $"{e.DownloadedFormatted} / {e.TotalFormatted} • {e.SpeedFormatted}";
-                EtaLabel.Text = $"ETA: {e.EtaFormatted}";
-                GlobalStatusText.Text = $"Downloading: {e.Percent:F1}% at {e.SpeedFormatted}";
-                if (e.Speed.HasValue)
+                StatusLabel.Text = e.Percent >= 100.0
+                    ? "Processing downloaded file..."
+                    : $"Downloading media ({e.Percent:F1}%)...";
+                DetailsLabel.Text = $"{e.DownloadedFormatted} / {e.TotalFormatted} • {speedText}";
+                EtaLabel.Text = $"ETA: {etaText}";
+                GlobalStatusText.Text = e.Percent >= 100.0
+                    ? "Finalizing downloaded file..."
+                    : $"Downloading: {e.Percent:F1}% at {speedText}";
+                if (effectiveSpeed is > 0)
                 {
-                    LiveBandwidthGraph.AddSample(e.Speed.Value);
+                    LiveBandwidthGraph.AddSample(effectiveSpeed.Value);
                 }
-            }, DispatcherPriority.Background);
+            }, DispatcherPriority.Normal);
         }
     }
 
@@ -1630,6 +1697,19 @@ public partial class MainWindow : Window
             DownloadProgressBar.Value = 100;
             PercentLabel.Text = "100%";
             StatusLabel.Text = "Download finished!";
+            EtaLabel.Text = "ETA: 00:00";
+            if (_downloadLastBytes > 0)
+            {
+                var finalSize = PlatformUtils.FormatBytes(_downloadLastBytes);
+                DetailsLabel.Text = _downloadSmoothedSpeed > 0
+                    ? $"{finalSize} / {finalSize} • Peak {PlatformUtils.FormatBytes((long)LiveBandwidthGraph.PeakSpeed)}/s"
+                    : $"{finalSize} / {finalSize} • Complete";
+            }
+            else if (DetailsLabel.Text?.Contains("Calculating", StringComparison.OrdinalIgnoreCase) == true ||
+                     DetailsLabel.Text?.Contains("Connecting", StringComparison.OrdinalIgnoreCase) == true)
+            {
+                DetailsLabel.Text = "Download finished!";
+            }
             GlobalStatusText.Text = $"Successfully downloaded: {e.Title ?? e.Url}";
             SetDownloading(false);
             await LoadHistoryAsync();
@@ -2078,6 +2158,10 @@ public partial class MainWindow : Window
 
     private async Task StartDownloadWithUrl(string url, DownloadOptions options)
     {
+        _downloadStartedMs = Environment.TickCount64;
+        _downloadLastSpeedSampleMs = _downloadStartedMs;
+        _downloadLastBytes = 0;
+        _downloadSmoothedSpeed = 0.0;
         SetDownloading(true);
         ProgressCard.IsVisible = true;
         LiveBandwidthGraph.Reset();

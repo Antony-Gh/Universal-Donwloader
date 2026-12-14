@@ -32,7 +32,15 @@ public record DownloadProgressEvent
     public string? Filename { get; init; }
 
     // Human-friendly helpers
-    public string SpeedFormatted => Speed.HasValue ? $"{FormatBytes(Speed.Value)}/s" : "Calculating...";
+    public string SpeedFormatted
+    {
+        get
+        {
+            if (Speed.HasValue && Speed.Value > 0) return $"{FormatBytes(Speed.Value)}/s";
+            if (Percent >= 100.0 || string.Equals(Status, "finished", StringComparison.OrdinalIgnoreCase)) return "Done";
+            return "Starting...";
+        }
+    }
 
     public string DownloadedFormatted => FormatBytes(DownloadedBytes);
 
@@ -44,7 +52,8 @@ public record DownloadProgressEvent
     {
         get
         {
-            if (!Eta.HasValue || Eta.Value <= 0) return "--:--";
+            if (Percent >= 100.0 || string.Equals(Status, "finished", StringComparison.OrdinalIgnoreCase)) return "00:00";
+            if (!Eta.HasValue || Eta.Value < 0) return "--:--";
             var time = TimeSpan.FromSeconds(Eta.Value);
             return time.Hours > 0
                 ? $"{time.Hours:D2}:{time.Minutes:D2}:{time.Seconds:D2}"

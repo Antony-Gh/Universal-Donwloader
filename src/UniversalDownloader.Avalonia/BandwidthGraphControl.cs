@@ -21,6 +21,7 @@ public class BandwidthGraphControl : Control
 
     public double CurrentSpeed => _currentSpeed;
     public double PeakSpeed => _peakSpeed;
+    public int SampleCount => _samples.Count;
 
     public BandwidthGraphControl()
     {
@@ -74,7 +75,7 @@ public class BandwidthGraphControl : Control
         double midY = height / 2.0;
         context.DrawLine(guidePen, new Point(0, midY), new Point(width, midY));
 
-        if (_samples.Count < 2)
+        if (_samples.Count == 0)
         {
             // Empty / waiting state
             var emptyText = new FormattedText(
@@ -89,18 +90,20 @@ public class BandwidthGraphControl : Control
             return;
         }
 
-        // Build polygon points for area fill and stroke
+        // Build polygon points (if 1 sample has arrived so far, span horizontally across the chart so fast downloads still plot!)
+        IReadOnlyList<double> renderSamples = _samples.Count == 1 ? new[] { _samples[0], _samples[0] } : _samples;
         double stepX = width / (MaxSamples - 1);
-        int startIndex = MaxSamples - _samples.Count;
+        int startIndex = _samples.Count == 1 ? 0 : (MaxSamples - renderSamples.Count);
+        double singleSpanStep = _samples.Count == 1 ? width : stepX;
         double topPadding = 6.0;
         double bottomPadding = 6.0;
         double usableHeight = height - topPadding - bottomPadding;
 
-        var points = new List<Point>(_samples.Count);
-        for (int i = 0; i < _samples.Count; i++)
+        var points = new List<Point>(renderSamples.Count);
+        for (int i = 0; i < renderSamples.Count; i++)
         {
-            double x = (startIndex + i) * stepX;
-            double ratio = Math.Clamp(_samples[i] / _peakSpeed, 0.0, 1.0);
+            double x = _samples.Count == 1 ? (i * singleSpanStep) : ((startIndex + i) * stepX);
+            double ratio = Math.Clamp(renderSamples[i] / _peakSpeed, 0.0, 1.0);
             double y = height - bottomPadding - (ratio * usableHeight);
             points.Add(new Point(x, y));
         }
