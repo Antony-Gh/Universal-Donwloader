@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import subprocess
+import sys
 from pathlib import Path
 from typing import Optional
 
@@ -72,28 +73,59 @@ def deduce_hash_algorithm(hash_str: str) -> Optional[str]:
     return None
 
 
+def _read_windows_clipboard_unicode_text() -> str:
+    """Safely read CF_UNICODETEXT from Windows clipboard with 64-bit pointer prototypes."""
+    if not sys.platform.startswith("win"):
+        return ""
+
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+    # Declare full 64-bit argtypes/restype to prevent default c_int (32-bit) pointer truncation on x64 Windows
+    user32.OpenClipboard.argtypes = [wintypes.HWND]
+    user32.OpenClipboard.restype = wintypes.BOOL
+    user32.CloseClipboard.argtypes = []
+    user32.CloseClipboard.restype = wintypes.BOOL
+    user32.GetClipboardData.argtypes = [wintypes.UINT]
+    user32.GetClipboardData.restype = wintypes.HANDLE
+    kernel32.GlobalLock.argtypes = [wintypes.HGLOBAL]
+    kernel32.GlobalLock.restype = wintypes.LPVOID
+    kernel32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+    kernel32.GlobalUnlock.restype = wintypes.BOOL
+
+    CF_UNICODETEXT = 13
+    if not user32.OpenClipboard(None):
+        return ""
+
+    try:
+        h_data = user32.GetClipboardData(CF_UNICODETEXT)
+        if not h_data:
+            return ""
+        p_data = kernel32.GlobalLock(h_data)
+        if not p_data:
+            return ""
+        try:
+            return ctypes.c_wchar_p(p_data).value or ""
+        finally:
+            kernel32.GlobalUnlock(h_data)
+    finally:
+        user32.CloseClipboard()
+
+
 def detect_clipboard_checksum() -> Optional[tuple[str, str]]:
     """Inspect clipboard for valid hexadecimal hash strings (SHA-256, MD5, SHA-1, SHA-512)."""
     import re
 
     text = ""
-    # Try ctypes Windows clipboard first
-    try:
-        import ctypes
-        import ctypes.wintypes
-
-        CF_UNICODETEXT = 13
-        if ctypes.windll.user32.OpenClipboard(None):
-            h_data = ctypes.windll.user32.GetClipboardData(CF_UNICODETEXT)
-            if h_data:
-                p_data = ctypes.windll.kernel32.GlobalLock(h_data)
-                text = ctypes.c_wchar_p(p_data).value or ""
-                ctypes.windll.kernel32.GlobalUnlock(h_data)
-            ctypes.windll.user32.CloseClipboard()
-    except Exception:
-        pass
-
-    if not text:
+    if sys.platform.startswith("win"):
+        try:
+            text = _read_windows_clipboard_unicode_text()
+        except Exception:
+            text = ""
+    else:
         try:
             import tkinter as tk
             root = tk.Tk()

@@ -75,11 +75,33 @@ def forward_to_desktop_ipc(payload: str) -> bool:
         import ctypes
         from ctypes import wintypes
 
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.CreateFileW.argtypes = [
+            wintypes.LPCWSTR,
+            wintypes.DWORD,
+            wintypes.DWORD,
+            wintypes.LPVOID,
+            wintypes.DWORD,
+            wintypes.DWORD,
+            wintypes.HANDLE,
+        ]
+        kernel32.CreateFileW.restype = wintypes.HANDLE
+        kernel32.WriteFile.argtypes = [
+            wintypes.HANDLE,
+            wintypes.LPCVOID,
+            wintypes.DWORD,
+            ctypes.POINTER(wintypes.DWORD),
+            wintypes.LPVOID,
+        ]
+        kernel32.WriteFile.restype = wintypes.BOOL
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
+
         GENERIC_WRITE = 0x40000000
         OPEN_EXISTING = 3
-        INVALID_HANDLE_VALUE = -1
+        INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
 
-        handle = ctypes.windll.kernel32.CreateFileW(
+        handle = kernel32.CreateFileW(
             r"\\.\pipe\UniversalDownloader_IPC",
             GENERIC_WRITE,
             0,
@@ -88,20 +110,22 @@ def forward_to_desktop_ipc(payload: str) -> bool:
             0,
             None,
         )
-        if handle == INVALID_HANDLE_VALUE or handle == 0:
+        if not handle or handle == INVALID_HANDLE_VALUE:
             return False
 
-        data = (payload.strip() + "\n").encode("utf-8")
-        written = wintypes.DWORD(0)
-        success = ctypes.windll.kernel32.WriteFile(
-            handle,
-            data,
-            len(data),
-            ctypes.byref(written),
-            None,
-        )
-        ctypes.windll.kernel32.CloseHandle(handle)
-        return bool(success)
+        try:
+            data = (payload.strip() + "\n").encode("utf-8")
+            written = wintypes.DWORD(0)
+            success = kernel32.WriteFile(
+                handle,
+                data,
+                len(data),
+                ctypes.byref(written),
+                None,
+            )
+            return bool(success)
+        finally:
+            kernel32.CloseHandle(handle)
     except Exception:
         return False
 

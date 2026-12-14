@@ -49,6 +49,8 @@ def suppress_windows_error_dialogs() -> None:
     if sys.platform == "win32":
         try:
             import ctypes
+            from ctypes import wintypes
+
             # SEM_FAILCRITICALERRORS = 0x0001: Return error code to caller, don't show message box
             # SEM_NOGPFAULTERRORBOX  = 0x0002: Do not display Windows Error Reporting dialog
             # SEM_NOOPENFILEERRORBOX = 0x8000: Do not show message box on missing files
@@ -56,9 +58,14 @@ def suppress_windows_error_dialogs() -> None:
             SEM_NOGPFAULTERRORBOX = 0x0002
             SEM_NOOPENFILEERRORBOX = 0x8000
             flags = SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX
-            ctypes.windll.kernel32.SetErrorMode(flags)
-            if hasattr(ctypes.windll.kernel32, "SetThreadErrorMode"):
-                ctypes.windll.kernel32.SetThreadErrorMode(flags, None)
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=False)
+            kernel32.SetErrorMode.argtypes = [wintypes.UINT]
+            kernel32.SetErrorMode.restype = wintypes.UINT
+            kernel32.SetErrorMode(flags)
+            if hasattr(kernel32, "SetThreadErrorMode"):
+                kernel32.SetThreadErrorMode.argtypes = [wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
+                kernel32.SetThreadErrorMode.restype = wintypes.BOOL
+                kernel32.SetThreadErrorMode(flags, None)
         except Exception:
             pass
 
