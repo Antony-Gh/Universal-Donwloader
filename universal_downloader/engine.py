@@ -739,46 +739,91 @@ class DownloadEngine:
         output_template: str,
         progress: ProgressRenderer,
     ) -> dict[str, Any]:
-        import urllib.request
         import re
+        import urllib.error
+        import urllib.request
+
         dl_url = info_data["_fallback_download_url"]
         clean_title = re.sub(r'[\\/*?:"<>|]', "_", info_data.get("title") or "tiktok_video")[:60].strip() or "tiktok_video"
         out_dir = self.config.output_dir / platform_directory(target.platform)
         out_dir.mkdir(parents=True, exist_ok=True)
         dest_file = out_dir / f"{clean_title}.mp4"
+        part_file = dest_file.with_suffix(".mp4.part")
 
-        req = urllib.request.Request(
-            dl_url,
-            headers={
+        max_attempts = max(1, min(3, int(getattr(self.config, "retries", 3) or 1)))
+        progress.reset()
+        if self.config.json_stream:
+            emit_json_event("stage", {"stage": "downloading", "message": "Downloading media stream..."})
+
+        downloaded = 0
+        total_size = 0
+
+        for attempt in range(max_attempts):
+            resume_offset = part_file.stat().st_size if part_file.is_file() else 0
+            headers = {
                 "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
                 "Referer": "https://tikmate.app/",
                 "Accept": "*/*",
                 "Connection": "keep-alive",
-            },
-        )
-        with urllib.request.urlopen(req, timeout=45) as resp:
-            headers_dict = dict(resp.headers)
-            is_html, reason = is_html_or_challenge(headers=headers_dict)
-            if is_html:
-                raise DownloadError(f"Download server returned HTML/challenge instead of media: {reason}")
-            total_size = int(resp.headers.get("Content-Length", 0))
-            downloaded = 0
-            progress.reset()
-            if self.config.json_stream:
-                emit_json_event("stage", {"stage": "downloading", "message": "Downloading media stream..."})
-            with open(dest_file, "wb") as f:
-                while True:
-                    chunk = resp.read(64 * 1024)
-                    if not chunk:
-                        break
-                    f.write(chunk)
-                    downloaded += len(chunk)
-                    progress({
-                        "status": "downloading",
-                        "downloaded_bytes": downloaded,
-                        "total_bytes": total_size if total_size > 0 else None,
-                        "filename": str(dest_file),
-                    })
+            }
+            if resume_offset > 0:
+                headers["Range"] = f"bytes={resume_offset}-"
+
+            req = urllib.request.Request(dl_url, headers=headers)
+            try:
+                with urllib.request.urlopen(req, timeout=45) as resp:
+                    headers_dict = dict(resp.headers)
+                    is_html, reason = is_html_or_challenge(headers=headers_dict)
+                    if is_html:
+                        raise DownloadError(f"Download server returned HTML/challenge instead of media: {reason}")
+
+                    status_code = getattr(resp, "status", None) or getattr(resp, "code", 200)
+                    content_length = int(resp.headers.get("Content-Length", 0) or 0)
+                    content_range = str(resp.headers.get("Content-Range", "") or "")
+                    is_resumed = resume_offset > 0 and (status_code == 206 or content_range.lower().startswith("bytes "))
+
+                    if is_resumed:
+                        downloaded = resume_offset
+                        range_total = 0
+                        if "/" in content_range:
+                            tail = content_range.rsplit("/", 1)[-1].strip()
+                            if tail.isdigit():
+                                range_total = int(tail)
+                        total_size = range_total if range_total > 0 else (
+                            resume_offset + content_length if content_length > 0 else 0
+                        )
+                        mode = "ab"
+                    else:
+                        downloaded = 0
+                        total_size = content_length
+                        mode = "wb"
+
+                    with open(part_file, mode) as f:
+                        while True:
+                            chunk = resp.read(64 * 1024)
+                            if not chunk:
+                                break
+                            f.write(chunk)
+                            downloaded += len(chunk)
+                            progress({
+                                "status": "downloading",
+                                "downloaded_bytes": downloaded,
+                                "total_bytes": total_size if total_size > 0 else None,
+                                "filename": str(dest_file),
+                            })
+                    break
+            except urllib.error.HTTPError as exc:
+                if exc.code == 416 and part_file.is_file() and attempt + 1 < max_attempts:
+                    # Stale .part length no longer valid on server; reset and restart from byte 0
+                    part_file.unlink(missing_ok=True)
+                    continue
+                raise
+            except (urllib.error.URLError, TimeoutError, OSError):
+                if attempt + 1 >= max_attempts:
+                    raise
+
+        if part_file.is_file():
+            part_file.replace(dest_file)
 
         progress({
             "status": "finished",

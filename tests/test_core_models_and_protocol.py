@@ -231,12 +231,16 @@ def test_watcher_posix_clipboard_and_debounce_loop() -> None:
 
 
 class _FakeHttpResponse:
-    def __init__(self, headers: dict[str, str], chunks: list[bytes]) -> None:
+    def __init__(self, headers: dict[str, str], chunks: list[bytes], status: int = 200) -> None:
         self.headers = headers
+        self.status = status
         self._chunks = iter(chunks)
 
     def read(self, _size: int = -1) -> bytes:
-        return next(self._chunks, b"")
+        nxt = next(self._chunks, b"")
+        if isinstance(nxt, BaseException):
+            raise nxt
+        return nxt
 
     def __enter__(self) -> "_FakeHttpResponse":
         return self
@@ -271,6 +275,7 @@ def test_engine_direct_fallback_streams_progress_and_writes_file(tmp_path: Path,
     out_path = Path(result["_filename"])
     assert out_path.is_file()
     assert out_path.read_bytes() == payload
+    assert not out_path.with_suffix(".mp4.part").exists()
 
     lines = [json.loads(line) for line in capsys.readouterr().out.strip().splitlines() if line.strip()]
     events = [item["event"] for item in lines]
@@ -281,6 +286,99 @@ def test_engine_direct_fallback_streams_progress_and_writes_file(tmp_path: Path,
     assert progress_events[-1]["percent"] == 100.0
     assert lines[-1]["event"] == "postprocess"
     assert lines[-1]["status"] == "processing"
+
+
+def test_engine_direct_fallback_resumes_from_part_file_with_range(tmp_path: Path) -> None:
+    cfg = AppConfig(output_dir=tmp_path, json_stream=False, audio_only=False, retries=3)
+    engine = DownloadEngine(cfg)
+    target = DetectedTarget(
+        original_url="https://www.tiktok.com/@u/video/3",
+        normalized_url="https://www.tiktok.com/@u/video/3",
+        platform=Platform.TIKTOK,
+        content_type=ContentType.VIDEO,
+    )
+    info_data = {
+        "title": "ResumeVideo",
+        "_fallback_download_url": "https://cdn.example.com/resume.mp4",
+    }
+
+    part_dir = tmp_path / "tiktok"
+    part_dir.mkdir(parents=True, exist_ok=True)
+    part_file = part_dir / "ResumeVideo.mp4.part"
+    part_file.write_bytes(b"HEAD-")
+
+    seen_ranges: list[str | None] = []
+    # Attempt 1 fails partway after writing "MID-"; Attempt 2 sends Range and finishes with "TAIL"
+    resp1 = _FakeHttpResponse(
+        headers={"Content-Type": "video/mp4", "Content-Range": "bytes 5-8/13", "Content-Length": "8"},
+        chunks=[b"MID-", TimeoutError("transient drop")],
+        status=206,
+    )
+    resp2 = _FakeHttpResponse(
+        headers={"Content-Type": "video/mp4", "Content-Range": "bytes 9-12/13", "Content-Length": "4"},
+        chunks=[b"TAIL"],
+        status=206,
+    )
+    responses = iter([resp1, resp2])
+
+    def fake_urlopen(req, timeout=45):
+        seen_ranges.append(req.headers.get("Range"))
+        return next(responses)
+
+    with patch("urllib.request.urlopen", side_effect=fake_urlopen):
+        result = engine._download_direct_fallback(target, info_data, "", ProgressRenderer(cfg))
+
+    out_path = Path(result["_filename"])
+    assert out_path.is_file()
+    assert out_path.read_bytes() == b"HEAD-MID-TAIL"
+    assert not part_file.exists()
+    assert seen_ranges == ["bytes=5-", "bytes=9-"]
+
+
+def test_watcher_win32_clipboard_sets_64bit_ctypes_prototypes() -> None:
+    import ctypes
+
+    if not sys.platform.startswith("win"):
+        return
+
+    text_buf = ctypes.create_unicode_buffer("https://youtu.be/win64test")
+    ptr_addr = ctypes.addressof(text_buf)
+    recorded: dict[str, int] = {}
+
+    class FakeFn:
+        def __init__(self, impl):
+            self._impl = impl
+            self.argtypes = None
+            self.restype = None
+
+        def __call__(self, *args):
+            return self._impl(*args)
+
+    fake_user32 = type(
+        "FakeUser32",
+        (),
+        {
+            "OpenClipboard": FakeFn(lambda _hwnd: True),
+            "CloseClipboard": FakeFn(lambda: recorded.__setitem__("closed", 1) or True),
+            "GetClipboardData": FakeFn(lambda _fmt: 0x000001FA00005678),
+        },
+    )()
+    fake_kernel32 = type(
+        "FakeKernel32",
+        (),
+        {
+            "GlobalLock": FakeFn(lambda h: recorded.__setitem__("handle", h) or ptr_addr),
+            "GlobalUnlock": FakeFn(lambda _h: recorded.__setitem__("unlocked", 1) or True),
+        },
+    )()
+
+    with patch.object(ctypes, "windll", type("FakeWindll", (), {"user32": fake_user32, "kernel32": fake_kernel32})()):
+        clip_text = watcher.get_windows_clipboard_text()
+
+    assert clip_text == "https://youtu.be/win64test"
+    assert recorded["handle"] == 0x000001FA00005678
+    assert recorded["unlocked"] == 1
+    assert recorded["closed"] == 1
 
 
 def test_engine_direct_fallback_rejects_html_challenge(tmp_path: Path) -> None:
