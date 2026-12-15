@@ -24,7 +24,7 @@
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <TextBlock x:Name="WhatsNewTitleText" Text="What's New" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF"/>
                         <Border Background="#4F46E5" CornerRadius="12" Padding="8,2" VerticalAlignment="Center">
-                            <TextBlock x:Name="VersionBadgeText" Text="v5.6.1" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF"/>
+                            <TextBlock x:Name="VersionBadgeText" Text="v5.7.0" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF"/>
                         </Border>
                     </StackPanel>
                     <TextBlock x:Name="WhatsNewSubtitleText" Text="Universal Media Downloader has been updated. Here are the latest improvements and features." FontSize="12" Foreground="#94A3B8" TextWrapping="Wrap"/>
@@ -49,7 +49,7 @@
                             <TextBlock x:Name="ReleaseSummaryTitle" Text="Post-Download Stability Fix &amp; Live Bandwidth / Speed Telemetry" FontSize="14" FontWeight="Bold" Foreground="#A5B4FC" TextWrapping="Wrap" VerticalAlignment="Center"/>
                         </StackPanel>
                             <TextBlock x:Name="ReleaseSummaryDesc" FontSize="12" Foreground="#CBD5E1" TextWrapping="Wrap"
-                                       Text="Version 5.6.1 fixes the Windows -1073741819 (0xC0000005) post-download crash when Auto-Verify Checksum is enabled, and restores real-time Downloading status, speed/ETA readouts, and live bandwidth curves across all streams."/>
+                                       Text="Version 5.7.0 fixes the Windows -1073741819 (0xC0000005) post-download crash when Auto-Verify Checksum is enabled, and restores real-time Downloading status, speed/ETA readouts, and live bandwidth curves across all streams."/>
                         </StackPanel>
                     </Border>
 

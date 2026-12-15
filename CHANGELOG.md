@@ -2,6 +2,29 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [5.7.0] - 2026-12-15
+
+### Resilient HTTP Range Resumption, Modular Desktop Architecture, Portrait Sizing & Expanded Cross-Platform Tests
+
+Universal Media Downloader v5.7.0 strengthens download reliability, modularizes desktop queue and history handlers, aligns vertical/portrait video size estimates on Android, expands unit/UI test suites across all four runtimes, and tightens CI checks.
+
+### Added & Improved
+
+- **Resilient Direct Fallback `.part` Staging & HTTP `Range` Resume (`engine.py`)**:
+  - Updated `_download_direct_fallback()` to stage streams inside `.mp4.part` temporary files before atomic promotion, send `Range: bytes=<offset>-` headers on partial files (`206 Partial Content` append vs `200` reset, `416` stale `.part` reset), and retry transient socket/timeout drops automatically up to the configured retry limit.
+- **Core AOT JSON & Testable Portable Sync (`DownloaderJsonContext.cs`, `BackupSyncService.cs`)**:
+  - Registered `SearchResultModel`, `List<SearchResultModel>`, `SniffedMediaModel`, and `List<SniffedMediaModel>` in source-generated `DownloaderJsonContext`.
+  - Parameterized optional `settingsPath` and `rulesPath` overrides in `BackupSyncService.ExportPortableBundle()` and `ImportPortableBundle()` so portable ZIP backups can be tested and routed in complete isolation.
+- **Desktop Partial-Class Modularization (`MainWindow.Queue.cs`, `MainWindow.History.cs`, `MainWindow.axaml.cs`)**:
+  - Extracted queue management (single/batch queuing, smart scheduler, parallel semaphore execution, item move/remove/clear, URL refresh) into `MainWindow.Queue.cs` and history/subscription workflows into `MainWindow.History.cs`.
+- **Android Portrait Size Estimation Parity (`Models.kt`)**:
+  - Unified `StreamFormat.effectiveHeight` (`minOf(width, height)` for vertical Reels/TikTok/Shorts) across `MediaMetadata.getSupportedQualities()` and `estimateSize()` so portrait streams match exact stream sizes and accurate bitrate fallback tiers.
+- **Comprehensive Test & CI Upgrades (`ci.yml`, `pytest`, `Core.Tests`, `Avalonia.Tests`, Android JUnit / Robolectric)**:
+  - Enabled `pytest-cov` reporting and `./gradlew testDebugUnitTest --no-daemon` wrapper alignment in `.github/workflows/ci.yml`.
+  - Added `test_core_models_and_protocol.py`, loopback proxy-bypass + backup/player/JSON coverage in `UniversalDownloader.Core.Tests`, graph/slider/theme/queue/lifecycle headless tests in `UniversalDownloader.Avalonia.Tests`, EN/AR reflection + portrait size tests in `ModelsUnitTest.kt`, and Robolectric `MainViewModelTest.kt`.
+
+---
+
 ## [5.6.1] - 2026-12-15
 
 ### Windows Post-Download Crash Fix (`-1073741819`) & Real-Time Speed / Bandwidth Graph Fixes

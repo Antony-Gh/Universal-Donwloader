@@ -11,7 +11,7 @@ public partial class ChangeLogWindow : Window
 {
     private readonly bool _isArabic;
 
-    public ChangeLogWindow() : this("5.6.1", false)
+    public ChangeLogWindow() : this("5.7.0", false)
     {
     }
 
