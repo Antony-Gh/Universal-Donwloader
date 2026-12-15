@@ -1799,6 +1799,27 @@ RunTest("EmbeddedClipPlayer: ComputeAlignedSeek, split-chunk JPEG extraction, an
     AssertEqual(0, clipPlayer.CachedFrameCount);
 });
 
+RunTest("DownloaderClient.ParseSearchResultsJson and ParseSniffedMediaJson use source-generated deserialization safely", () =>
+{
+    var searchPayload = "{\"results\":[{\"id\":\"v1\",\"url\":\"https://youtu.be/v1\",\"title\":\"Track 1\",\"uploader\":\"Ch\",\"duration\":95.5,\"duration_string\":\"1:35\",\"view_count\":42000}]}";
+    var searchResults = DownloaderClient.ParseSearchResultsJson(searchPayload);
+    AssertEqual(1, searchResults.Count);
+    AssertEqual("v1", searchResults[0].Id);
+    AssertEqual("Track 1", searchResults[0].Title);
+    AssertEqual(42000L, searchResults[0].ViewCount);
+    AssertEqual("YouTube", searchResults[0].Source); // Default preserved when omitted
+
+    var sniffPayload = "{\"media\":[{\"url\":\"https://cdn.example.com/hls.m3u8\",\"media_type\":\"hls\",\"source\":\"video_tag\",\"mime_type\":\"application/vnd.apple.mpegurl\",\"title\":\"Stream\"}]}";
+    var sniffResults = DownloaderClient.ParseSniffedMediaJson(sniffPayload);
+    AssertEqual(1, sniffResults.Count);
+    AssertEqual("hls", sniffResults[0].MediaType);
+    AssertEqual("Stream", sniffResults[0].Title);
+
+    AssertEqual(0, DownloaderClient.ParseSearchResultsJson("").Count);
+    AssertEqual(0, DownloaderClient.ParseSearchResultsJson("{bad json").Count);
+    AssertEqual(0, DownloaderClient.ParseSniffedMediaJson("{\"other\":[]}").Count);
+});
+
 
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;

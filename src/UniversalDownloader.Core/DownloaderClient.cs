@@ -1256,27 +1256,23 @@ public class DownloaderClient
             return new();
         }
 
+        return ParseSearchResultsJson(output);
+    }
+
+    /// <summary>
+    /// Parses JSON payload returned by `--search` via the source-generated AOT context.
+    /// </summary>
+    public static List<SearchResultModel> ParseSearchResultsJson(string output)
+    {
+        if (string.IsNullOrWhiteSpace(output)) return new();
         try
         {
             using var doc = JsonDocument.Parse(output);
             if (doc.RootElement.TryGetProperty("results", out var resultsEl) && resultsEl.ValueKind == JsonValueKind.Array)
             {
-                var list = new List<SearchResultModel>();
-                foreach (var el in resultsEl.EnumerateArray())
-                {
-                    list.Add(new SearchResultModel
-                    {
-                        Id = el.TryGetProperty("id", out var id) ? id.GetString() ?? "" : "",
-                        Url = el.TryGetProperty("url", out var url) ? url.GetString() ?? "" : "",
-                        Title = el.TryGetProperty("title", out var title) ? title.GetString() ?? "" : "",
-                        Uploader = el.TryGetProperty("uploader", out var up) ? up.GetString() ?? "" : "",
-                        Duration = el.TryGetProperty("duration", out var dur) && dur.ValueKind == JsonValueKind.Number ? dur.GetDouble() : null,
-                        DurationString = el.TryGetProperty("duration_string", out var ds) ? ds.GetString() : null,
-                        Thumbnail = el.TryGetProperty("thumbnail", out var th) ? th.GetString() : null,
-                        ViewCount = el.TryGetProperty("view_count", out var vc) && vc.ValueKind == JsonValueKind.Number ? vc.GetInt64() : null,
-                    });
-                }
-                return list;
+                return JsonSerializer.Deserialize(
+                    resultsEl.GetRawText(),
+                    DownloaderJsonContext.Default.ListSearchResultModel) ?? new();
             }
         }
         catch
@@ -1353,25 +1349,23 @@ public class DownloaderClient
 
         var output = await RunProcessAndCaptureOutputAsync(arguments, cancellationToken);
         if (string.IsNullOrWhiteSpace(output)) return new();
+        return ParseSniffedMediaJson(output);
+    }
 
+    /// <summary>
+    /// Parses JSON payload returned by `--sniff` via the source-generated AOT context.
+    /// </summary>
+    public static List<SniffedMediaModel> ParseSniffedMediaJson(string output)
+    {
+        if (string.IsNullOrWhiteSpace(output)) return new();
         try
         {
             using var doc = JsonDocument.Parse(output);
             if (doc.RootElement.TryGetProperty("media", out var mediaEl) && mediaEl.ValueKind == JsonValueKind.Array)
             {
-                var list = new List<SniffedMediaModel>();
-                foreach (var el in mediaEl.EnumerateArray())
-                {
-                    list.Add(new SniffedMediaModel
-                    {
-                        Url = el.TryGetProperty("url", out var u) ? u.GetString() ?? "" : "",
-                        MediaType = el.TryGetProperty("media_type", out var mt) ? mt.GetString() ?? "video" : "video",
-                        Source = el.TryGetProperty("source", out var src) ? src.GetString() ?? "" : "",
-                        MimeType = el.TryGetProperty("mime_type", out var mime) && mime.ValueKind == JsonValueKind.String ? mime.GetString() : null,
-                        Title = el.TryGetProperty("title", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() : null,
-                    });
-                }
-                return list;
+                return JsonSerializer.Deserialize(
+                    mediaEl.GetRawText(),
+                    DownloaderJsonContext.Default.ListSniffedMediaModel) ?? new();
             }
         }
         catch
