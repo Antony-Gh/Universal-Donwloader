@@ -2024,6 +2024,45 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         appendLog("Added to queue: ${item.title}")
     }
 
+    /**
+     * Parses newline-separated URLs, normalizes and validates each link, skips duplicates
+     * already present in the queue, and appends new [QueueItem] entries in a single state update.
+     */
+    fun addBatchToQueue(rawUrls: String): Int {
+        if (rawUrls.isBlank()) return 0
+
+        val currentQueue = _uiState.value.queue
+        val seenUrls = currentQueue.map { it.url }.toHashSet()
+        val newItems = mutableListOf<QueueItem>()
+
+        for (rawLine in rawUrls.lineSequence()) {
+            val cleaned = repo.normalizeUrl(rawLine)
+            if (cleaned.isBlank() || !repo.isValidUrl(cleaned)) continue
+            if (!seenUrls.add(cleaned)) continue
+
+            newItems.add(
+                QueueItem(
+                    id = UUID.randomUUID().toString().take(8),
+                    url = cleaned,
+                    title = cleaned,
+                    options = _uiState.value.options.copy(explicitFormatId = null),
+                ),
+            )
+        }
+
+        if (newItems.isEmpty()) return 0
+
+        _uiState.update { state ->
+            val updated = state.queue + newItems
+            state.copy(
+                queue = updated,
+                globalStatus = "Added ${newItems.size} URL(s) to queue (${updated.size} total)",
+            )
+        }
+        appendLog("[Queue] Batch added ${newItems.size} URL(s) to queue.")
+        return newItems.size
+    }
+
     fun removeQueueItem(id: String) {
         _uiState.update { state ->
             state.copy(queue = state.queue.filterNot { it.id == id && it.status != QueueItemStatus.DOWNLOADING })

@@ -61,5 +61,34 @@ class MainViewModelTest {
 
         vm.removeQueueItem(firstId)
         assertEquals(listOf(secondId), vm.uiState.value.queue.map { it.id })
+
+        // Batch queue import skips invalid lines & duplicates while keeping order
+        val addedCount = vm.addBatchToQueue(
+            """
+            not a url
+            https://vimeo.com/123456
+            udloader://https://youtu.be/abc12345678
+            https://youtu.be/abc12345678
+            https://www.tiktok.com/@creator/video/9988776655
+            """.trimIndent(),
+        )
+        assertEquals(2, addedCount)
+        assertEquals(
+            listOf(
+                "https://vimeo.com/123456",
+                "https://www.youtube.com/watch?v=abc12345678",
+                "https://www.tiktok.com/@creator/video/9988776655",
+            ),
+            vm.uiState.value.queue.map { it.url },
+        )
+        assertEquals(0, vm.addBatchToQueue("   \ninvalid"))
+
+        // Refresh URL dialog validation & open/close transitions
+        vm.openRefreshUrlDialog(currentUrl = "https://vimeo.com/123456")
+        assertTrue(vm.uiState.value.isRefreshingUrlDialogOpen)
+        vm.probeAndApplyRefreshUrl("   ")
+        assertEquals("Please enter a valid URL.", vm.uiState.value.refreshUrlStatusMessage)
+        vm.closeRefreshUrlDialog()
+        assertFalse(vm.uiState.value.isRefreshingUrlDialogOpen)
     }
 }
