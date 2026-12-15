@@ -11,7 +11,7 @@ public partial class ChangeLogWindow : Window
 {
     private readonly bool _isArabic;
 
-    public ChangeLogWindow() : this("5.6.0", false)
+    public ChangeLogWindow() : this("5.6.1", false)
     {
     }
 
@@ -36,20 +36,20 @@ public partial class ChangeLogWindow : Window
             WhatsNewSubtitleText.Text = "تم تحديث برنامج Universal Media Downloader بنجاح. إليك أبرز المزايا والإصلاحات الجديدة.";
             ReleaseStatusBadge.Text = "أحدث إصدار";
             HighlightsHeader.Text = "أبرز التحسينات والمزايا الجديدة";
-            ReleaseSummaryTitle.Text = "سرعة التشغيل، التخزين المؤقت للإطارات، صوت Linux/macOS و Android ExoPlayer";
-            ReleaseSummaryDesc.Text = "يقدم الإصدار 5.6.0 التحكم بسرعة التشغيل (0.5x–2.0x)، وإشعارات HUD العائمة، والنقر المزدوج لملء الشاشة، والتخزين المؤقت للإطارات، ومزامنة الصوت على Linux وmacOS، وترقية مشغل أندرويد إلى Media3 ExoPlayer.";
+            ReleaseSummaryTitle.Text = "إصلاح خطأ ما بعد التحميل (-1073741819) ورسم السرعة والمخطط البياني المباشر";
+            ReleaseSummaryDesc.Text = "يصلح الإصدار 5.6.1 خطأ الذاكرة (-1073741819) بعد التحميل عند تفعيل التحقق التلقائي من البصمة على ويندوز 64-بت، ويُعيد عرض حالة التحميل والسرعة والوقت المتبقي ومخطط النطاق الترددي المباشر لجميع الروابط.";
 
-            Feature1Title.Text = "سرعة التشغيل (0.5x–2.0x) وإشعارات HUD العائمة";
-            Feature1Desc.Text = "تغيير السرعة بضغطة زر أو عبر [ و ]، مع إشعارات فورية أعلى المشغل ونقر مزدوج لوضع ملء الشاشة وإخفاء تلقائي لأزرار التحكم.";
+            Feature1Title.Text = "إصلاح خطأ -1073741819 بعد التحميل على ويندوز";
+            Feature1Desc.Text = "تحديد أنواع مؤشرات Win32 64-bit الصريحة لفحص الحافظة وتمرير الأوامر لمنع أي تعطل للذاكرة عند التحقق من البصمة بعد انتهاء التحميل.";
 
-            Feature2Title.Text = "تخزين مؤقت فوري للإطارات وصوت متزامن لـ Linux وmacOS";
-            Feature2Desc.Text = "ذاكرة LRU ذكية لـ 48 إطاراً للاستجابة الفورية عند السحب المتكرر، مع دعم PipeWire وPulseAudio وALSA وffplay على Linux وmacOS.";
+            Feature2Title.Text = "عرض حالة التحميل الفورية والسرعة والوقت المتبقي";
+            Feature2Desc.Text = "تحديث الحالة مباشرة من 'استخراج الوسائط' إلى 'جاري التحميل' وحساب السرعة والوقت المتبقي تلقائياً لروابط TikTok والتحميل المباشر دون البقاء على 'Calculating...'.";
 
-            Feature3Title.Text = "ترقية مشغل أندرويد إلى Media3 ExoPlayer بجودة HD مع الصوت";
-            Feature3Desc.Text = "دمج مسارات الفيديو عالية الدقة مع الصوت عبر MergingMediaSource مع انتقال لحظي لملء الشاشة دون إعادة تحميل وسرعات تشغيل متعددة.";
+            Feature3Title.Text = "رسم منحنيات السرعة ومخطط النطاق الترددي فوراً";
+            Feature3Desc.Text = "رسم المخطط البياني وإحصاءات السرعة القصوى والحالية بدءاً من أول حزمة مستلمة حتى للمقاطع السريعة والصغيرة.";
 
-            Feature4Title.Text = "تقسيم ملفات المشغل واختبارات خالية من التحذيرات";
-            Feature4Desc.Text = "فصل كود المشغل وملء الشاشة في ملفات منظمة مع تغطية اختبارات شاملة لسطح المكتب وأندرويد بدون أي تحذيرات.";
+            Feature4Title.Text = "يتضمن كافة تحسينات مشغل الوسائط v5.6.0";
+            Feature4Desc.Text = "يتضمن مشغل Media3 ExoPlayer لأندرويد، والتحكم بسرعة التشغيل (0.5x–2.0x)، وذاكرة التخزين المؤقت للإطارات، وصوت Linux وmacOS المتزامن.";
 
             FullChangelogHeader.Text = "سجل التغييرات الكامل";
             ViewOnlineButton.Content = "عرض السجل كاملاً على GitHub";
@@ -97,11 +97,11 @@ public partial class ChangeLogWindow : Window
         }
 
         ChangelogRawText.Text = $"Universal Media Downloader v{currentVersion}\n" +
-                                "- 0.5x-2.0x playback speed controls, [ / ] shortcuts, and auto-fading HUD toast badges (Desktop & Android).\n" +
-                                "- Double-click viewport to toggle fullscreen & 2.5s auto-hiding fullscreen controls while playing.\n" +
-                                "- Bounded 48-frame 0.5s LRU scrub frame cache for instant repeat seeks without respawning FFmpeg.\n" +
-                                "- Cross-platform Linux & macOS PCM audio clock backend (PipeWire, PulseAudio, ALSA, ffplay).\n" +
-                                "- Android Media3 ExoPlayer upgrade with MergingMediaSource paired HD video + Opus/AAC audio & zero-rebuffer fullscreen.";
+                                "- Fix -1073741819 (0xC0000005) post-download crash on 64-bit Windows with explicit ctypes WinDLL prototypes.\n" +
+                                "- Transition StatusLabel cleanly from 'Extracting...' to 'Downloading media (...%)' on active downloads.\n" +
+                                "- Compute smoothed byte-rate speed & ETA in ProgressRenderer and C# OnProgressChanged when omitted.\n" +
+                                "- Render LiveBandwidthGraph curves immediately from sample #1 and show 'Done'/'00:00' instead of 'Calculating...'.\n" +
+                                "- Includes full v5.6.0 Media3 ExoPlayer Android upgrade, 0.5x-2.0x speed, LRU frame cache, and Linux/macOS audio.";
     }
 
     private void ViewOnlineButton_Click(object? sender, RoutedEventArgs e)

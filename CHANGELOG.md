@@ -2,6 +2,23 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [5.6.1] - 2026-12-15
+
+### Windows Post-Download Crash Fix (`-1073741819`) & Real-Time Speed / Bandwidth Graph Fixes
+
+Universal Media Downloader v5.6.1 resolves a 64-bit Windows `STATUS_ACCESS_VIOLATION` crash when Auto-Verify Checksum inspects the clipboard after downloading, and fixes frozen status labels, `"Calculating..."` speed readouts, and empty bandwidth charts on direct HTTP downloads.
+
+### Fixed
+
+- **Windows 64-Bit Clipboard Crash (`-1073741819` / `0xC0000005`) (`integrity.py`, `native_host.py`, `ffmpeg_manager.py`)**:
+  - Declared explicit 64-bit `WinDLL` `argtypes`/`restype` (`wintypes.HANDLE`, `wintypes.HGLOBAL`, `wintypes.LPVOID`, `wintypes.BOOL`) for `OpenClipboard`, `GetClipboardData`, `GlobalLock`, and `GlobalUnlock` inside `_read_windows_clipboard_unicode_text()` with `try`/`finally` unlock & close guards, preventing 64-bit clipboard pointer truncation when `--auto-checksum` runs post-download.
+  - Added matching 64-bit Win32 `WinDLL` prototypes for named-pipe IPC (`CreateFileW`/`WriteFile`/`CloseHandle`) and error-mode suppression (`SetErrorMode`/`SetThreadErrorMode`).
+- **Stuck `"Extracting media streams..."`, `"Calculating..."` & `"Awaiting bandwidth data..."` (`progress.py`, `engine.py`, `DownloadProgressEvent.cs`, `BandwidthGraphControl.cs`, `MainWindow.axaml.cs`)**:
+  - Emitted the `"downloading"` stage transition and `"finished"` post-process event in `_download_direct_fallback()` (TikTok/direct HTTP streams), computed smoothed EMA throughput & ETA in `ProgressRenderer` whenever `speed`/`eta` are omitted, and dispatched the initial progress packet immediately without delay.
+  - Updated `MainWindow.OnProgressChanged` to transition `StatusLabel` to `"Downloading media (...%)"`, calculate fallback C# speed when absent, update `LiveBandwidthGraph` at `DispatcherPriority.Normal`, show `"Done"`/`"00:00"` instead of `"Calculating..."` at 100%, and draw bandwidth curves immediately from sample `#1`.
+
+---
+
 ## [5.6.0] - 2026-12-08
 
 ### Media3 ExoPlayer on Android, Playback Speed Controls, Cross-Platform Linux/macOS Audio & Scrub Frame Cache
