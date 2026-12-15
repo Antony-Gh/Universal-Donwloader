@@ -75,44 +75,9 @@ def deduce_hash_algorithm(hash_str: str) -> Optional[str]:
 
 def _read_windows_clipboard_unicode_text() -> str:
     """Safely read CF_UNICODETEXT from Windows clipboard with 64-bit pointer prototypes."""
-    if not sys.platform.startswith("win"):
-        return ""
+    from universal_downloader.utils.fs import read_windows_clipboard_unicode_text
 
-    import ctypes
-    from ctypes import wintypes
-
-    user32 = ctypes.WinDLL("user32", use_last_error=True)
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-
-    # Declare full 64-bit argtypes/restype to prevent default c_int (32-bit) pointer truncation on x64 Windows
-    user32.OpenClipboard.argtypes = [wintypes.HWND]
-    user32.OpenClipboard.restype = wintypes.BOOL
-    user32.CloseClipboard.argtypes = []
-    user32.CloseClipboard.restype = wintypes.BOOL
-    user32.GetClipboardData.argtypes = [wintypes.UINT]
-    user32.GetClipboardData.restype = wintypes.HANDLE
-    kernel32.GlobalLock.argtypes = [wintypes.HGLOBAL]
-    kernel32.GlobalLock.restype = wintypes.LPVOID
-    kernel32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
-    kernel32.GlobalUnlock.restype = wintypes.BOOL
-
-    CF_UNICODETEXT = 13
-    if not user32.OpenClipboard(None):
-        return ""
-
-    try:
-        h_data = user32.GetClipboardData(CF_UNICODETEXT)
-        if not h_data:
-            return ""
-        p_data = kernel32.GlobalLock(h_data)
-        if not p_data:
-            return ""
-        try:
-            return ctypes.c_wchar_p(p_data).value or ""
-        finally:
-            kernel32.GlobalUnlock(h_data)
-    finally:
-        user32.CloseClipboard()
+    return read_windows_clipboard_unicode_text() or ""
 
 
 def detect_clipboard_checksum() -> Optional[tuple[str, str]]:

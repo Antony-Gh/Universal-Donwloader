@@ -449,3 +449,48 @@ def preallocate_file(path: Path | str, size_bytes: int) -> bool:
     except Exception as exc:
         LOGGER.debug("Failed to preallocate file '%s': %s", path, exc)
         return False
+
+
+def read_windows_clipboard_unicode_text() -> Optional[str]:
+    """Read CF_UNICODETEXT from Windows clipboard via isolated WinDLL 64-bit prototypes."""
+    if not sys.platform.startswith("win"):
+        return None
+
+    import ctypes
+    from ctypes import wintypes
+
+    try:
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+        user32.OpenClipboard.argtypes = [wintypes.HWND]
+        user32.OpenClipboard.restype = wintypes.BOOL
+        user32.CloseClipboard.argtypes = []
+        user32.CloseClipboard.restype = wintypes.BOOL
+        user32.GetClipboardData.argtypes = [wintypes.UINT]
+        user32.GetClipboardData.restype = wintypes.HANDLE
+        kernel32.GlobalLock.argtypes = [wintypes.HGLOBAL]
+        kernel32.GlobalLock.restype = wintypes.LPVOID
+        kernel32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+        kernel32.GlobalUnlock.restype = wintypes.BOOL
+
+        if not user32.OpenClipboard(None):
+            return None
+
+        try:
+            CF_UNICODETEXT = 13
+            h_data = user32.GetClipboardData(CF_UNICODETEXT)
+            if not h_data:
+                return None
+            p_data = kernel32.GlobalLock(h_data)
+            if not p_data:
+                return None
+            try:
+                return ctypes.c_wchar_p(p_data).value
+            finally:
+                kernel32.GlobalUnlock(h_data)
+        finally:
+            user32.CloseClipboard()
+    except Exception as exc:
+        LOGGER.debug("Win32 clipboard read failed: %s", exc)
+        return None

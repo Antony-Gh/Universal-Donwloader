@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import ctypes
 import logging
 import os
 import shutil
@@ -14,53 +13,15 @@ from typing import Callable, Optional
 from universal_downloader.console import info, success, warning
 from universal_downloader.engine import DownloadEngine
 from universal_downloader.models import Platform
+from universal_downloader.utils.fs import read_windows_clipboard_unicode_text
 from universal_downloader.utils.net import detect_platform, normalize_url
 
 LOGGER = logging.getLogger("universal_downloader")
 
 
 def get_windows_clipboard_text() -> Optional[str]:
-    """Retrieve text from Windows clipboard via Win32 API without external dependencies."""
-    if not sys.platform.startswith("win"):
-        return None
-
-    try:
-        from ctypes import wintypes
-
-        user32 = ctypes.windll.user32
-        kernel32 = ctypes.windll.kernel32
-
-        user32.OpenClipboard.argtypes = [wintypes.HWND]
-        user32.OpenClipboard.restype = wintypes.BOOL
-        user32.CloseClipboard.argtypes = []
-        user32.CloseClipboard.restype = wintypes.BOOL
-        user32.GetClipboardData.argtypes = [wintypes.UINT]
-        user32.GetClipboardData.restype = wintypes.HANDLE
-        kernel32.GlobalLock.argtypes = [wintypes.HGLOBAL]
-        kernel32.GlobalLock.restype = wintypes.LPVOID
-        kernel32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
-        kernel32.GlobalUnlock.restype = wintypes.BOOL
-
-        if not user32.OpenClipboard(None):
-            return None
-
-        try:
-            CF_UNICODETEXT = 13
-            handle = user32.GetClipboardData(CF_UNICODETEXT)
-            if not handle:
-                return None
-            ptr = kernel32.GlobalLock(handle)
-            if not ptr:
-                return None
-            try:
-                return ctypes.c_wchar_p(ptr).value
-            finally:
-                kernel32.GlobalUnlock(handle)
-        finally:
-            user32.CloseClipboard()
-    except Exception as exc:
-        LOGGER.debug("Win32 clipboard read failed: %s", exc)
-        return None
+    """Retrieve text from Windows clipboard via isolated 64-bit WinDLL prototypes."""
+    return read_windows_clipboard_unicode_text()
 
 
 def get_posix_clipboard_text() -> Optional[str]:

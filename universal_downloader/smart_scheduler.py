@@ -75,8 +75,13 @@ def get_power_status() -> dict[str, Any]:
                     ("BatteryFullLifeTime", c_ulong),
                 ]
 
+            from ctypes import POINTER, wintypes
+
             sps = SYSTEM_POWER_STATUS()
-            if ctypes.windll.kernel32.GetSystemPowerStatus(byref(sps)):
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel32.GetSystemPowerStatus.argtypes = [POINTER(SYSTEM_POWER_STATUS)]
+            kernel32.GetSystemPowerStatus.restype = wintypes.BOOL
+            if kernel32.GetSystemPowerStatus(byref(sps)):
                 on_ac = sps.ACLineStatus == 1
                 percent = int(sps.BatteryLifePercent)
                 if percent > 100:
@@ -157,7 +162,11 @@ def execute_power_action(action: str) -> bool:
     try:
         if clean_action == "lock":
             if os_name == "windows":
-                return bool(ctypes.windll.user32.LockWorkStation())
+                from ctypes import wintypes
+                user32 = ctypes.WinDLL("user32", use_last_error=True)
+                user32.LockWorkStation.argtypes = []
+                user32.LockWorkStation.restype = wintypes.BOOL
+                return bool(user32.LockWorkStation())
             elif os_name == "darwin":
                 subprocess.Popen(["/System/Library/CoreServices/Menu Extras/User.menu/Contents/Resources/CGSession", "-suspend"])
                 return True
@@ -167,8 +176,11 @@ def execute_power_action(action: str) -> bool:
 
         elif clean_action == "sleep":
             if os_name == "windows":
-                # SetSuspendState(0, 1, 0)
-                return bool(ctypes.windll.PowrProf.SetSuspendState(0, 1, 0))
+                from ctypes import wintypes
+                powrprof = ctypes.WinDLL("PowrProf", use_last_error=True)
+                powrprof.SetSuspendState.argtypes = [wintypes.BOOLEAN, wintypes.BOOLEAN, wintypes.BOOLEAN]
+                powrprof.SetSuspendState.restype = wintypes.BOOLEAN
+                return bool(powrprof.SetSuspendState(0, 1, 0))
             elif os_name == "darwin":
                 subprocess.Popen(["pmset", "sleepnow"])
                 return True
@@ -178,8 +190,11 @@ def execute_power_action(action: str) -> bool:
 
         elif clean_action == "hibernate":
             if os_name == "windows":
-                # SetSuspendState(1, 1, 0)
-                return bool(ctypes.windll.PowrProf.SetSuspendState(1, 1, 0))
+                from ctypes import wintypes
+                powrprof = ctypes.WinDLL("PowrProf", use_last_error=True)
+                powrprof.SetSuspendState.argtypes = [wintypes.BOOLEAN, wintypes.BOOLEAN, wintypes.BOOLEAN]
+                powrprof.SetSuspendState.restype = wintypes.BOOLEAN
+                return bool(powrprof.SetSuspendState(1, 1, 0))
             else:
                 subprocess.Popen(["systemctl", "hibernate"])
                 return True

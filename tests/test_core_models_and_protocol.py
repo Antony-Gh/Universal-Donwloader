@@ -337,6 +337,7 @@ def test_engine_direct_fallback_resumes_from_part_file_with_range(tmp_path: Path
 
 def test_watcher_win32_clipboard_sets_64bit_ctypes_prototypes() -> None:
     import ctypes
+    from ctypes import wintypes
 
     if not sys.platform.startswith("win"):
         return
@@ -372,10 +373,16 @@ def test_watcher_win32_clipboard_sets_64bit_ctypes_prototypes() -> None:
         },
     )()
 
-    with patch.object(ctypes, "windll", type("FakeWindll", (), {"user32": fake_user32, "kernel32": fake_kernel32})()):
+    with patch.object(
+        ctypes,
+        "WinDLL",
+        side_effect=lambda name, use_last_error=True: fake_user32 if "user32" in name.lower() else fake_kernel32,
+    ):
         clip_text = watcher.get_windows_clipboard_text()
 
     assert clip_text == "https://youtu.be/win64test"
+    assert fake_user32.GetClipboardData.restype == ctypes.wintypes.HANDLE
+    assert fake_kernel32.GlobalLock.restype == ctypes.wintypes.LPVOID
     assert recorded["handle"] == 0x000001FA00005678
     assert recorded["unlocked"] == 1
     assert recorded["closed"] == 1
