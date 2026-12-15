@@ -75,7 +75,11 @@ public static class BackupSyncService
     /// <summary>
     /// Export desktop settings.json, smart routing rules.json, and SQLite downloads.db into a portable ZIP bundle.
     /// </summary>
-    public static int ExportPortableBundle(string outputZipPath, string? outputDirectory = null)
+    public static int ExportPortableBundle(
+        string outputZipPath,
+        string? outputDirectory = null,
+        string? settingsPath = null,
+        string? rulesPath = null)
     {
         var dir = Path.GetDirectoryName(outputZipPath);
         if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
@@ -93,8 +97,11 @@ public static class BackupSyncService
             }
         }
 
-        TryPack(UserSettings.SettingsFilePath, "settings.json");
-        TryPack(RulesStore.DefaultRulesPath, "rules.json");
+        var resolvedSettings = string.IsNullOrWhiteSpace(settingsPath) ? UserSettings.SettingsFilePath : settingsPath;
+        var resolvedRules = string.IsNullOrWhiteSpace(rulesPath) ? RulesStore.DefaultRulesPath : rulesPath;
+
+        TryPack(resolvedSettings, "settings.json");
+        TryPack(resolvedRules, "rules.json");
         TryPack(ResolveHistoryDbPath(outputDirectory), "downloads.db");
 
         return filesAdded;
@@ -103,7 +110,11 @@ public static class BackupSyncService
     /// <summary>
     /// Restore settings.json, rules.json, and downloads.db from a previously exported portable sync bundle.
     /// </summary>
-    public static int ImportPortableBundle(string inputZipPath, string? outputDirectory = null)
+    public static int ImportPortableBundle(
+        string inputZipPath,
+        string? outputDirectory = null,
+        string? settingsPath = null,
+        string? rulesPath = null)
     {
         if (!File.Exists(inputZipPath))
             throw new FileNotFoundException("Sync bundle file not found.", inputZipPath);
@@ -121,8 +132,11 @@ public static class BackupSyncService
             restored++;
         }
 
-        TryExtract("settings.json", UserSettings.SettingsFilePath);
-        TryExtract("rules.json", RulesStore.DefaultRulesPath);
+        var resolvedSettings = string.IsNullOrWhiteSpace(settingsPath) ? UserSettings.SettingsFilePath : settingsPath;
+        var resolvedRules = string.IsNullOrWhiteSpace(rulesPath) ? RulesStore.DefaultRulesPath : rulesPath;
+
+        TryExtract("settings.json", resolvedSettings);
+        TryExtract("rules.json", resolvedRules);
 
         var targetDb = !string.IsNullOrWhiteSpace(outputDirectory)
             ? Path.Combine(outputDirectory, "downloads.db")

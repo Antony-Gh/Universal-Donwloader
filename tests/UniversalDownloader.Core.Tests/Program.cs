@@ -1647,6 +1647,25 @@ RunTest("BackupSyncService: ResolveHistoryDbPath, incremental folder sync, and e
         try { BackupSyncService.ImportPortableBundle(Path.Combine(tempRoot, "missing.zip")); }
         catch (FileNotFoundException) { threwMissingImport = true; }
         AssertTrue(threwMissingImport, "ImportPortableBundle throws FileNotFoundException on missing zip");
+
+        var settingsSrc = Path.Combine(tempRoot, "settings.json");
+        var rulesSrc = Path.Combine(tempRoot, "rules.json");
+        File.WriteAllText(settingsSrc, "{\"ThemePreset\":\"nord\"}");
+        File.WriteAllText(rulesSrc, "[{\"Id\":\"r1\"}]");
+        var bundleZip = Path.Combine(tempRoot, "sync_bundle.zip");
+
+        int exportedCount = BackupSyncService.ExportPortableBundle(bundleZip, srcDir, settingsSrc, rulesSrc);
+        AssertEqual(3, exportedCount);
+        AssertTrue(File.Exists(bundleZip), "Portable sync ZIP exists");
+
+        var restoreDir = Path.Combine(tempRoot, "restored");
+        var settingsDst = Path.Combine(restoreDir, "settings.json");
+        var rulesDst = Path.Combine(restoreDir, "rules.json");
+        int importedCount = BackupSyncService.ImportPortableBundle(bundleZip, restoreDir, settingsDst, rulesDst);
+        AssertEqual(3, importedCount);
+        AssertEqual("{\"ThemePreset\":\"nord\"}", File.ReadAllText(settingsDst));
+        AssertEqual("[{\"Id\":\"r1\"}]", File.ReadAllText(rulesDst));
+        AssertEqual("sqlite-stub", File.ReadAllText(Path.Combine(restoreDir, "downloads.db")));
     }
     finally
     {
@@ -1677,8 +1696,9 @@ RunTest("DownloaderJsonContext serializes ProfileInfo, TelemetryState, Completio
         ViewCount = 9001,
         Source = "YouTube"
     };
-    AssertEqual("abc123", search.Id);
-    AssertEqual(9001L, search.ViewCount);
+    var searchJson = JsonSerializer.Serialize(search, DownloaderJsonContext.Default.SearchResultModel);
+    var searchBack = JsonSerializer.Deserialize(searchJson, DownloaderJsonContext.Default.SearchResultModel);
+    AssertTrue(searchBack != null && searchBack.Id == "abc123" && searchBack.ViewCount == 9001, "SearchResultModel round-trips");
 
     var sniff = new SniffedMediaModel
     {
@@ -1688,7 +1708,9 @@ RunTest("DownloaderJsonContext serializes ProfileInfo, TelemetryState, Completio
         MimeType = "application/vnd.apple.mpegurl",
         Title = "Stream"
     };
-    AssertEqual("hls", sniff.MediaType);
+    var sniffJson = JsonSerializer.Serialize(sniff, DownloaderJsonContext.Default.SniffedMediaModel);
+    var sniffBack = JsonSerializer.Deserialize(sniffJson, DownloaderJsonContext.Default.SniffedMediaModel);
+    AssertTrue(sniffBack != null && sniffBack.MediaType == "hls", "SniffedMediaModel round-trips");
 
     var telemetry = new LocalDeviceTelemetryState
     {
