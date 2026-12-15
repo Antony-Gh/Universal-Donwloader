@@ -1674,7 +1674,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnStatusChanged(object? sender, string status)
+    internal void OnStatusChanged(object? sender, string status)
     {
         Dispatcher.UIThread.Post(() =>
         {
@@ -1688,7 +1688,7 @@ public partial class MainWindow : Window
         });
     }
 
-    private void OnDownloadCompleted(object? sender, DownloadCompleteEvent e)
+    internal void OnDownloadCompleted(object? sender, DownloadCompleteEvent e)
     {
         _ = PlatformUtils.ReportDownloadOutcomeAsync(e.Url, succeeded: true, settings: _settings);
         Dispatcher.UIThread.Post(async () =>
@@ -1716,7 +1716,7 @@ public partial class MainWindow : Window
         });
     }
 
-    private void OnDownloadFailed(object? sender, DownloadErrorEvent e)
+    internal void OnDownloadFailed(object? sender, DownloadErrorEvent e)
     {
         _ = PlatformUtils.ReportDownloadOutcomeAsync(e.Url, succeeded: false, settings: _settings);
         Dispatcher.UIThread.Post(() =>
@@ -1728,7 +1728,7 @@ public partial class MainWindow : Window
         });
     }
 
-    private DownloadOptions BuildOptionsFromUi()
+    internal DownloadOptions BuildOptionsFromUi()
     {
         var options = new DownloadOptions
         {
@@ -2204,7 +2204,7 @@ public partial class MainWindow : Window
         CancelButton.IsEnabled = false;
     }
 
-    private void AddToQueueButton_Click(object? sender, RoutedEventArgs e)
+    internal void AddToQueueButton_Click(object? sender, RoutedEventArgs e)
     {
         var url = UrlTextBox.Text?.Trim();
         if (string.IsNullOrWhiteSpace(url)) return;

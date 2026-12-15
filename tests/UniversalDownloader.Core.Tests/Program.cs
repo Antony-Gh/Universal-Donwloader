@@ -1097,7 +1097,7 @@ RunTest("LanFileShareServer serves /info, /download, 206 Range requests, and gen
         AssertTrue(qrBytes[0] == 0x89 && qrBytes[1] == 0x50 && qrBytes[2] == 0x4E && qrBytes[3] == 0x47, "QR output has PNG header");
 
         var localBase = $"http://127.0.0.1:{server.Port}";
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+        using var http = new HttpClient(new HttpClientHandler { UseProxy = false }) { Timeout = TimeSpan.FromSeconds(5) };
 
         // 1. /info JSON endpoint
         var infoResp = http.GetStringAsync($"{localBase}/info").GetAwaiter().GetResult();
@@ -1610,6 +1610,171 @@ RunTest("DownloadProgressEvent never reports 'Calculating...' once download reac
     var doneEvt = new DownloadProgressEvent { DownloadedBytes = 4194304, TotalBytes = 4194304, Percent = 100.0, Speed = null, Eta = null };
     AssertEqual("Done", doneEvt.SpeedFormatted);
     AssertEqual("00:00", doneEvt.EtaFormatted);
+});
+
+RunTest("BackupSyncService: ResolveHistoryDbPath, incremental folder sync, and error guards", () =>
+{
+    var tempRoot = Path.Combine(Path.GetTempPath(), $"umd_backup_{Guid.NewGuid():N}");
+    var srcDir = Path.Combine(tempRoot, "src");
+    var dstDir = Path.Combine(tempRoot, "dst");
+    try
+    {
+        Directory.CreateDirectory(srcDir);
+        var dbPath = Path.Combine(srcDir, "downloads.db");
+        File.WriteAllText(dbPath, "sqlite-stub");
+        File.WriteAllText(Path.Combine(srcDir, "clip.mp4"), "video-bytes-12345");
+        File.WriteAllText(Path.Combine(srcDir, "partial.mp4.part"), "incomplete");
+
+        var resolved = BackupSyncService.ResolveHistoryDbPath(srcDir);
+        AssertEqual(dbPath, resolved);
+
+        var folders = BackupSyncService.DetectCloudSyncFolders();
+        AssertTrue(folders != null, "DetectCloudSyncFolders returns non-null list");
+
+        var first = BackupSyncService.SyncDirectoryNowAsync(srcDir, dstDir).GetAwaiter().GetResult();
+        AssertEqual(2, first.CopiedCount);
+        AssertEqual(0, first.SkippedCount);
+        AssertEqual(0, first.FailedCount);
+        AssertTrue(File.Exists(Path.Combine(dstDir, "clip.mp4")), "Completed media is mirrored");
+        AssertTrue(!File.Exists(Path.Combine(dstDir, "partial.mp4.part")), ".part files are skipped");
+
+        var second = BackupSyncService.SyncDirectoryNowAsync(srcDir, dstDir).GetAwaiter().GetResult();
+        AssertEqual(0, second.CopiedCount);
+        AssertEqual(2, second.SkippedCount);
+        AssertEqual(0, second.FailedCount);
+
+        bool threwMissingImport = false;
+        try { BackupSyncService.ImportPortableBundle(Path.Combine(tempRoot, "missing.zip")); }
+        catch (FileNotFoundException) { threwMissingImport = true; }
+        AssertTrue(threwMissingImport, "ImportPortableBundle throws FileNotFoundException on missing zip");
+    }
+    finally
+    {
+        try { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, true); } catch { }
+    }
+});
+
+RunTest("DownloaderJsonContext serializes ProfileInfo, TelemetryState, Completion/Error events, and Search/Sniff models", () =>
+{
+    var profile = new ProfileInfoItemModel
+    {
+        Label = "Followers",
+        Value = "12.4K",
+        CopyValue = "12400"
+    };
+    var profJson = JsonSerializer.Serialize(profile, DownloaderJsonContext.Default.ProfileInfoItemModel);
+    var profBack = JsonSerializer.Deserialize(profJson, DownloaderJsonContext.Default.ProfileInfoItemModel);
+    AssertTrue(profBack != null && profBack.Label == "Followers" && profBack.CopyValue == "12400", "ProfileInfoItemModel round-trips");
+
+    var search = new SearchResultModel
+    {
+        Id = "abc123",
+        Url = "https://youtube.com/watch?v=abc123",
+        Title = "Demo Track",
+        Uploader = "Creator",
+        Duration = 125.0,
+        DurationString = "2:05",
+        ViewCount = 9001,
+        Source = "YouTube"
+    };
+    AssertEqual("abc123", search.Id);
+    AssertEqual(9001L, search.ViewCount);
+
+    var sniff = new SniffedMediaModel
+    {
+        Url = "https://cdn.example.com/stream.m3u8",
+        MediaType = "hls",
+        Source = "video_tag",
+        MimeType = "application/vnd.apple.mpegurl",
+        Title = "Stream"
+    };
+    AssertEqual("hls", sniff.MediaType);
+
+    var telemetry = new LocalDeviceTelemetryState
+    {
+        InstallId = "11111111-1111-1111-1111-111111111111",
+        DownloadsOk = 4,
+        DownloadsFailed = 1,
+        FeatureFlags = new List<string> { "clip_mode", "hls_preview" }
+    };
+    telemetry.ExtractorStats["youtube"] = new ExtractorStatCount { Ok = 3, Fail = 0 };
+    var telJson = JsonSerializer.Serialize(telemetry, DownloaderJsonContext.Default.LocalDeviceTelemetryState);
+    var telBack = JsonSerializer.Deserialize(telJson, DownloaderJsonContext.Default.LocalDeviceTelemetryState);
+    AssertTrue(telBack != null && telBack.DownloadsOk == 4 && telBack.ExtractorStats["youtube"].Ok == 3, "LocalDeviceTelemetryState round-trips");
+
+    var complete = new DownloadCompleteEvent
+    {
+        Url = "https://example.com/v",
+        Files = new List<string> { "C:\\dl\\a.mp4", "C:\\dl\\a.srt" },
+        Title = "A",
+        Uploader = "U"
+    };
+    var compJson = JsonSerializer.Serialize(complete, DownloaderJsonContext.Default.DownloadCompleteEvent);
+    var compBack = JsonSerializer.Deserialize(compJson, DownloaderJsonContext.Default.DownloadCompleteEvent);
+    AssertEqual("C:\\dl\\a.mp4", compBack?.PrimaryFile);
+    AssertEqual(string.Empty, new DownloadCompleteEvent().PrimaryFile);
+
+    var errEvt = new DownloadErrorEvent { Url = "https://example.com/bad", Error = "HTTP 403" };
+    var errJson = JsonSerializer.Serialize(errEvt, DownloaderJsonContext.Default.DownloadErrorEvent);
+    var errBack = JsonSerializer.Deserialize(errJson, DownloaderJsonContext.Default.DownloadErrorEvent);
+    AssertEqual("HTTP 403", errBack?.Error);
+});
+
+RunTest("PlatformUtils.SanitizeFilename handles reserved DOS names, invalid chars, and fallback", () =>
+{
+    AssertEqual("download", PlatformUtils.SanitizeFilename("   "));
+    AssertEqual("_CON", PlatformUtils.SanitizeFilename("CON"));
+    AssertEqual("_nul.txt", PlatformUtils.SanitizeFilename("nul.txt"));
+    AssertEqual("Hello_World_Clip", PlatformUtils.SanitizeFilename("Hello:World?Clip"));
+    AssertTrue(PlatformUtils.SanitizeFilename(new string('a', 260)).Length <= 180, "Clamps length <= 180");
+});
+
+RunTest("CrashReporter.RecordCrash and MiniMediaPlayer handle edge cases without throwing", () =>
+{
+    CrashReporter.RecordCrash(new InvalidOperationException("Quote's test"), "UnitTests");
+    using var player = new UniversalDownloader.Core.Media.MiniMediaPlayer();
+    player.SetVolume(150);
+    player.SetVolume(-20);
+    AssertTrue(!player.Pause(), "Pause returns false when unloaded");
+    AssertTrue(!player.Resume(), "Resume returns false when unloaded");
+    AssertTrue(!player.Seek(5.0), "Seek returns false when unloaded");
+    player.Stop();
+    AssertEqual(0.0, player.GetCurrentPositionSeconds());
+    AssertTrue(!player.IsLoaded && !player.IsPlaying, "MiniMediaPlayer remains unloaded and stopped");
+});
+
+RunTest("EmbeddedClipPlayer: ComputeAlignedSeek, split-chunk JPEG extraction, and cache clear", () =>
+{
+    var neg = UniversalDownloader.Core.Media.EmbeddedClipPlayer.ComputeAlignedSeek(-5.0);
+    AssertEqual(0.0, neg.PreSeekSeconds);
+    AssertEqual(0.0, neg.FineSeekSeconds);
+
+    var small = UniversalDownloader.Core.Media.EmbeddedClipPlayer.ComputeAlignedSeek(1.2);
+    AssertEqual(0.0, small.PreSeekSeconds);
+    AssertEqual(1.2, small.FineSeekSeconds);
+
+    var mid = UniversalDownloader.Core.Media.EmbeddedClipPlayer.ComputeAlignedSeek(12.5);
+    AssertEqual(10.0, mid.PreSeekSeconds);
+    AssertEqual(2.5, mid.FineSeekSeconds);
+
+    var streamBuf = new List<byte>();
+    // Noise + partial SOI + first complete frame (split across chunks) + second complete frame + trailing incomplete frame
+    streamBuf.AddRange(new byte[] { 0x00, 0x11, 0xFF, 0xD8, 0xAA, 0xBB });
+    var firstPass = UniversalDownloader.Core.Media.EmbeddedClipPlayer.ExtractCompleteJpegFrames(streamBuf);
+    AssertEqual(0, firstPass.Count);
+
+    streamBuf.AddRange(new byte[] { 0xFF, 0xD9, 0xFF, 0xD8, 0xCC, 0xFF, 0xD9, 0xFF, 0xD8, 0xDD });
+    var secondPass = UniversalDownloader.Core.Media.EmbeddedClipPlayer.ExtractCompleteJpegFrames(streamBuf);
+    AssertEqual(2, secondPass.Count);
+    AssertEqual(6, secondPass[0].Length);
+    AssertEqual(5, secondPass[1].Length);
+    AssertEqual(3, streamBuf.Count); // trailing incomplete frame remains buffered
+
+    using var clipPlayer = new UniversalDownloader.Core.Media.EmbeddedClipPlayer();
+    clipPlayer.CacheFrame("sample|360", 10.0, new byte[] { 0xFF, 0xD8, 0xFF, 0xD9 });
+    AssertEqual(1, clipPlayer.CachedFrameCount);
+    clipPlayer.ClearFrameCache();
+    AssertEqual(0, clipPlayer.CachedFrameCount);
 });
 
 

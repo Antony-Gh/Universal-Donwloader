@@ -321,6 +321,162 @@ internal static class Program
             }
         });
 
+        Run("BandwidthGraphControl tracks samples, rolling 50-sample window, peak speed, and Reset()", () =>
+        {
+            var graph = new BandwidthGraphControl();
+            AssertEqual(0, graph.SampleCount);
+            AssertEqual(0.0, graph.CurrentSpeed);
+            AssertEqual(1024.0 * 1024.0, graph.PeakSpeed);
+
+            graph.AddSample(-500);
+            AssertEqual(1, graph.SampleCount);
+            AssertEqual(0.0, graph.CurrentSpeed);
+
+            graph.AddSample(1_500_000);
+            graph.AddSample(3_000_000);
+            AssertEqual(3, graph.SampleCount);
+            AssertEqual(3_000_000.0, graph.CurrentSpeed);
+            AssertEqual(3_000_000.0, graph.PeakSpeed);
+
+            for (int i = 0; i < 60; i++)
+            {
+                graph.AddSample(500_000 + i * 1000);
+            }
+            AssertEqual(50, graph.SampleCount);
+            AssertTrue(graph.CurrentSpeed > 500_000, "CurrentSpeed tracks latest added sample");
+            AssertEqual(1024.0 * 1024.0, graph.PeakSpeed);
+
+            graph.Reset();
+            AssertEqual(0, graph.SampleCount);
+            AssertEqual(0.0, graph.CurrentSpeed);
+            AssertEqual(1024.0 * 1024.0, graph.PeakSpeed);
+        });
+
+        Run("ClipRangeSlider and DualRingSpinner enforce bounds and styling defaults cleanly", () =>
+        {
+            var slider = new ClipRangeSlider();
+            slider.SetBoundsAndRange(0.2, -10.0, 5.0);
+            AssertEqual(1.0, slider.Maximum);
+            AssertEqual(0.0, slider.StartValue);
+            AssertEqual(1.0, slider.EndValue);
+
+            slider.SetBoundsAndRange(120.0, 40.0, 15.0);
+            AssertEqual(120.0, slider.Maximum);
+            AssertEqual(40.0, slider.StartValue);
+            AssertEqual(40.0, slider.EndValue);
+
+            slider.PlaybackPosition = 42.5;
+            AssertEqual(42.5, slider.PlaybackPosition);
+
+            var spinner = new DualRingSpinner
+            {
+                Width = 36,
+                Height = 36,
+                OuterBrush = global::Avalonia.Media.Brushes.Cyan,
+                InnerBrush = global::Avalonia.Media.Brushes.Indigo,
+            };
+            AssertTrue(!spinner.IsHitTestVisible, "DualRingSpinner is non-hit-testable overlay");
+            AssertEqual(36.0, spinner.Width);
+        });
+
+        Run("MainWindow download lifecycle, BuildOptionsFromUi, Theme switching, and Queue work end-to-end", () =>
+        {
+            var win = new MainWindow
+            {
+                SuppressSaveOnCloseForTest = true
+            };
+            try
+            {
+                win.ApplyLanguage("en");
+
+                // Verify all 6 theme presets apply without exceptions
+                for (int idx = 0; idx <= 5; idx++)
+                {
+                    win.ThemeComboBox.SelectedIndex = idx;
+                    Dispatcher.UIThread.RunJobs();
+                    AssertEqual(idx, win.ThemeComboBox.SelectedIndex);
+                }
+
+                // Verify BuildOptionsFromUi mirrors control state accurately
+                win.KeepMetadataCheck.IsChecked = true;
+                win.SponsorBlockCheck.IsChecked = true;
+                win.CleanFilenamesCheck.IsChecked = true;
+                win.OrganizeComboBox.SelectedIndex = 2; // date
+                win.FragmentsNumeric.Value = 6;
+                win.ClipModeCheck.IsChecked = true;
+                win.StartTimeBox.Text = "00:15";
+                win.EndTimeBox.Text = "00:45";
+                Dispatcher.UIThread.RunJobs();
+
+                var built = win.BuildOptionsFromUi();
+                AssertTrue(built.KeepMetadata == true, "BuildOptionsFromUi preserves KeepMetadata");
+                AssertEqual("sponsor,intro,outro,selfpromo", built.SponsorBlockRemove);
+                AssertTrue(built.CleanFilenames, "BuildOptionsFromUi preserves CleanFilenames");
+                AssertEqual("date", built.Organize);
+                AssertEqual(6, built.ConcurrentFragments);
+                AssertEqual("00:15", built.StartTime);
+                AssertEqual("00:45", built.EndTime);
+
+                // Verify Status -> Progress -> Completion -> Failure state transitions
+                win.LiveBandwidthGraph.Reset();
+                win.OnStatusChanged(win, "Processing media stream merge...");
+                Dispatcher.UIThread.RunJobs();
+                AssertTrue(win.DownloadProgressBar.IsIndeterminate, "Processing status turns progress bar indeterminate");
+                AssertEqual("Processing media stream merge...", win.StatusLabel.Text);
+
+                win.OnProgressChanged(win, new UniversalDownloader.Core.Models.DownloadProgressEvent
+                {
+                    DownloadedBytes = 3 * 1024 * 1024,
+                    TotalBytes = 6 * 1024 * 1024,
+                    Percent = 50.0,
+                    Speed = 1_500_000,
+                    Eta = 2,
+                });
+                Dispatcher.UIThread.RunJobs();
+                AssertTrue(!win.DownloadProgressBar.IsIndeterminate, "Live progress clears indeterminate state");
+                AssertEqual(50.0, win.DownloadProgressBar.Value);
+                AssertEqual("50.0%", win.PercentLabel.Text);
+                AssertEqual("ETA: 00:02", win.EtaLabel.Text);
+
+                win.OnDownloadCompleted(win, new UniversalDownloader.Core.Models.DownloadCompleteEvent
+                {
+                    Url = "https://example.com/clip.mp4",
+                    Title = "Clip Demo",
+                    Files = new List<string>()
+                });
+                Dispatcher.UIThread.RunJobs();
+                AssertEqual(100.0, win.DownloadProgressBar.Value);
+                AssertEqual("100%", win.PercentLabel.Text);
+                AssertEqual("ETA: 00:00", win.EtaLabel.Text);
+                AssertEqual("Download finished!", win.StatusLabel.Text);
+
+                win.OnDownloadFailed(win, new UniversalDownloader.Core.Models.DownloadErrorEvent
+                {
+                    Url = "https://example.com/bad",
+                    Error = "HTTP 403 Forbidden"
+                });
+                Dispatcher.UIThread.RunJobs();
+                AssertEqual("Download failed", win.StatusLabel.Text);
+                AssertTrue((win.GlobalStatusText.Text ?? string.Empty).Contains("HTTP 403 Forbidden", StringComparison.Ordinal), "GlobalStatusText displays error message");
+
+                // Verify Queue addition & empty guard
+                int initialCount = win.QueueListBox.ItemCount;
+                win.UrlTextBox.Text = "   ";
+                win.AddToQueueButton_Click(win, new global::Avalonia.Interactivity.RoutedEventArgs());
+                AssertEqual(initialCount, win.QueueListBox.ItemCount);
+
+                win.UrlTextBox.Text = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+                win.AddToQueueButton_Click(win, new global::Avalonia.Interactivity.RoutedEventArgs());
+                Dispatcher.UIThread.RunJobs();
+                AssertEqual(initialCount + 1, win.QueueListBox.ItemCount);
+            }
+            finally
+            {
+                win.ForceExit();
+                win.Close();
+            }
+        });
+
         Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
         return failed == 0 ? 0 : 1;
     }
