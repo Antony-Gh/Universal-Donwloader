@@ -274,13 +274,25 @@ class ModelsUnitTest {
             ),
             codecs,
         )
-        // Portrait 720x1280 uses duration/bitrate fallback (30s * 275_000 = 8,250,000 B = ~ 7.9 MB)
-        assertEquals("~ 7.9 MB", meta.estimateSize(com.universaldownloader.app.model.QualityOption.P720))
-        // Landscape 1280x720 matches exact stream (5 MB) + audio (1 MB) = 6 MB (~ 5.7 MB)
+        // Portrait 720x1280 matches 720p stream cleanly via effectiveHeight (5 MB + 1 MB = 6 MB = ~ 5.7 MB)
+        assertEquals("~ 5.7 MB", meta.estimateSize(com.universaldownloader.app.model.QualityOption.P720))
+        // Portrait 1080x1920 without file size uses 1080p bitrate (30s * 562_500 = 16,875,000 B = ~ 16.1 MB), not inflated 2K bitrate
+        val portraitBitrateMeta = meta.copy(
+            formats = listOf(StreamFormat("p1080", "mp4", 1080, 1920, 30, "avc1", "mp4a", "1080p", null)),
+        )
+        assertEquals("~ 16.1 MB", portraitBitrateMeta.estimateSize(com.universaldownloader.app.model.QualityOption.BEST))
+        // Landscape 1280x720 also matches exact stream (5 MB) + audio (1 MB) = 6 MB (~ 5.7 MB)
         val landscapeMeta = meta.copy(
-            formats = portraitFormats + StreamFormat("l2", "mp4", 1280, 720, 30, "avc1", "none", "720p", 5_000_000L),
+            formats = listOf(
+                StreamFormat("l2", "mp4", 1280, 720, 30, "avc1", "none", "720p", 5_000_000L),
+                StreamFormat("a1", "m4a", null, null, null, "none", "mp4a.40.2", "audio", 1_000_000L),
+            ),
         )
         assertEquals("~ 5.7 MB", landscapeMeta.estimateSize(com.universaldownloader.app.model.QualityOption.P720))
+        // Deep-link format hint extraction (#mp3 / #mp4)
+        val hintAudio = com.universaldownloader.app.engine.DownloaderRepository.extractFormatHint("https://youtu.be/dQw4w9WgXcQ#mp3")
+        assertEquals("https://youtu.be/dQw4w9WgXcQ", hintAudio.first)
+        assertEquals("mp3", hintAudio.second)
         // Audio estimation picks audio-only size (1,000,000 B = 976.6 KB)
         assertEquals("976.6 KB", meta.estimateSize(com.universaldownloader.app.model.QualityOption.AUDIO_MP3))
 

@@ -132,11 +132,7 @@ data class MediaMetadata(
         }
 
         // Support both horizontal and vertical/portrait (Reels/TikTok/Shorts) orientations
-        val effectiveMaxHeight = videoFormats.maxOfOrNull {
-            val w = it.width ?: 0
-            val h = it.height ?: 0
-            if (w > 0 && h > 0) minOf(w, h) else maxOf(w, h)
-        } ?: 0
+        val effectiveMaxHeight = videoFormats.maxOfOrNull { it.effectiveHeight } ?: 0
 
         val list = mutableListOf<QualityOption>()
         list.add(QualityOption.BEST)
@@ -227,10 +223,10 @@ data class MediaMetadata(
                 } else {
                     allVideoStreams
                 }
-                val maxHeight = codecFiltered.maxOfOrNull { it.height ?: 0 } ?: 0
+                val maxHeight = codecFiltered.maxOfOrNull { it.effectiveHeight } ?: 0
                 if (maxHeight > 0) effectiveMaxHeight = maxHeight
                 val topTier = if (maxHeight > 0) {
-                    codecFiltered.filter { (it.height ?: 0) == maxHeight }
+                    codecFiltered.filter { it.effectiveHeight == maxHeight }
                 } else {
                     codecFiltered
                 }
@@ -248,7 +244,7 @@ data class MediaMetadata(
             }
         } else {
             val matchingStreams = formats.filter { f ->
-                f.isVideo && resolveStreamBytes(f) != null && (f.height ?: 0) in (targetHeight - 40)..(targetHeight + 40)
+                f.isVideo && resolveStreamBytes(f) != null && f.effectiveHeight in (targetHeight - 40)..(targetHeight + 40)
             }.sortedWith(
                 compareByDescending<StreamFormat> { it.fps ?: 0 }
                     .thenByDescending { resolveStreamBytes(it) ?: 0L }
@@ -308,6 +304,14 @@ data class StreamFormat(
 ) {
     val isImage: Boolean
         get() = vcodec.equals("image", ignoreCase = true)
+
+    /** Normalizes orientation so both 1920x1080 and portrait 1080x1920 resolve to 1080p. */
+    val effectiveHeight: Int
+        get() {
+            val w = width ?: 0
+            val h = height ?: 0
+            return if (w > 0 && h > 0) minOf(w, h) else maxOf(w, h)
+        }
 
     val isVideo: Boolean
         get() = !isImage && !vcodec.isNullOrBlank() && !vcodec.equals("none", ignoreCase = true)
