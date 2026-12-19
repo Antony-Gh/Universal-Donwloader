@@ -969,10 +969,20 @@ public partial class MainWindow
             ? (btn.DataContext is StreamItemViewModel vm ? vm.Format : btn.DataContext as FormatInfoModel)
             : null;
 
-        if (fmt == null) return;
+        if (fmt == null)
+        {
+            OnRawOutputReceived(this, "[Warning] Stream preview was requested without a selected format.");
+            return;
+        }
 
         var target = !string.IsNullOrWhiteSpace(fmt.DirectUrl) ? fmt.DirectUrl : UrlTextBox.Text?.Trim();
-        if (string.IsNullOrWhiteSpace(target)) return;
+        if (string.IsNullOrWhiteSpace(target))
+        {
+            OnRawOutputReceived(this, "[Warning] Stream preview could not start because no preview URL is available.");
+            return;
+        }
+
+        OnRawOutputReceived(this, $"[Info] Stream preview requested for {fmt.ResolutionFormatted} ({fmt.Extension}); using {(string.IsNullOrWhiteSpace(fmt.DirectUrl) ? "the source page" : "the direct stream URL")}.");
 
         if (fmt.IsImage)
         {
@@ -987,22 +997,35 @@ public partial class MainWindow
                     await File.WriteAllBytesAsync(tmpImg, bytes);
                     var viewer = new ImageViewerWindow(tmpImg, $"{fmt.ResolutionFormatted} • {fmt.FormatNote}", _settings.Language == "ar");
                     await viewer.ShowDialog(this);
+                    OnRawOutputReceived(this, "[Success] Image stream preview opened.");
                     return;
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                OnRawOutputReceived(this, $"[Warning] In-app image preview failed ({ex.GetType().Name}); opening the stream externally.");
+            }
             finally
             {
                 EndGlobalActivity();
             }
-            PlatformUtils.OpenFile(target);
+            if (OpenStreamPreviewTarget(target))
+            {
+                OnRawOutputReceived(this, "[Info] Opened the image stream in the default browser.");
+            }
+            else
+            {
+                OnRawOutputReceived(this, "[Error] Could not open the image stream in the default browser.");
+            }
             return;
         }
 
         bool isVideo = fmt.HasVideo || (!fmt.HasAudio && !string.Equals(fmt.Resolution, "audio only", StringComparison.OrdinalIgnoreCase));
         double durationSec = _currentMetadata?.Duration ?? 0.0;
 
-        if (_miniPlayer.Load(target, isVideoHint: isVideo, durationSeconds: durationSec) && _miniPlayer.Play())
+        var playerLoaded = _miniPlayer.Load(target, isVideoHint: isVideo, durationSeconds: durationSec);
+        var playbackStarted = playerLoaded && _miniPlayer.Play();
+        if (playbackStarted)
         {
             StreamsMiniPlayerCard.IsVisible = true;
             StreamsMiniPlayerTitle.Text = $"{fmt.ResolutionFormatted} • {fmt.CodecSummary}";
@@ -1012,14 +1035,34 @@ public partial class MainWindow
             StreamsMiniPlayerPlayIcon.IsVisible = false;
             _miniPlayerTimer.Start();
             GlobalStatusText.Text = $"Previewing {fmt.ResolutionFormatted} ({fmt.Extension})...";
+            OnRawOutputReceived(this, "[Success] In-app stream preview started.");
         }
         else
         {
+            OnRawOutputReceived(this, playerLoaded
+                ? "[Warning] In-app stream playback did not start; trying the default browser."
+                : "[Warning] The in-app player could not load this stream; trying the default browser.");
             _miniPlayer.Close();
             StreamsMiniPlayerCard.IsVisible = false;
-            PlatformUtils.OpenFile(target);
-            GlobalStatusText.Text = "Opened stream preview in external player/browser.";
+            if (OpenStreamPreviewTarget(target))
+            {
+                GlobalStatusText.Text = "Opened stream preview in the default browser.";
+                OnRawOutputReceived(this, "[Info] Opened the stream preview in the default browser.");
+            }
+            else
+            {
+                GlobalStatusText.Text = "Stream preview could not be opened.";
+                OnRawOutputReceived(this, "[Error] Could not open the stream preview in the default browser.");
+            }
         }
+    }
+
+    private static bool OpenStreamPreviewTarget(string target)
+    {
+        return Uri.TryCreate(target, UriKind.Absolute, out var uri) &&
+               (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+            ? PlatformUtils.OpenUrl(target)
+            : PlatformUtils.OpenFile(target);
     }
 
     private void StreamsMiniPlayerPlayToggle_Click(object? sender, RoutedEventArgs e)

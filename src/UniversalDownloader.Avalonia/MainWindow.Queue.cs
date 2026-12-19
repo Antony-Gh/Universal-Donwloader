@@ -34,6 +34,7 @@ public partial class MainWindow
         });
         UpdateQueueSummary();
         GlobalStatusText.Text = $"Added to queue ({_queueItems.Count} total).";
+        OnRawOutputReceived(this, $"[Info] Added one item to the download queue ({_queueItems.Count} total).");
     }
 
     private void QueueAddBatchButton_Click(object? sender, RoutedEventArgs e)
@@ -61,6 +62,7 @@ public partial class MainWindow
         QueueBatchUrlsBox.Text = string.Empty;
         UpdateQueueSummary();
         GlobalStatusText.Text = $"Added {lines.Count} URL(s) to queue.";
+        OnRawOutputReceived(this, $"[Info] Added {lines.Count} item(s) to the download queue.");
     }
 
     private async void StartQueueButton_Click(object? sender, RoutedEventArgs e)
@@ -73,6 +75,7 @@ public partial class MainWindow
         if (_isQueueRunning) return;
         var pending = _queueItems.Where(q => q.Status == QueueItemStatus.Queued || q.Status == QueueItemStatus.Failed || q.Status == QueueItemStatus.Canceled).ToList();
         if (pending.Count == 0) return;
+        OnRawOutputReceived(this, $"[Info] Download queue started with {pending.Count} item(s).");
 
         // Smart Scheduling check: wait until target wall-clock time if enabled
         if (QueueScheduleCheck.IsChecked == true && !string.IsNullOrWhiteSpace(QueueScheduleTimeBox.Text))
@@ -125,7 +128,7 @@ public partial class MainWindow
 
         try
         {
-            var tasks = pending.Select(async item =>
+            var tasks = pending.Select(async (item, index) =>
             {
                 await semaphore.WaitAsync(token);
                 try
@@ -143,6 +146,7 @@ public partial class MainWindow
                         item.Status = QueueItemStatus.Downloading;
                         item.StatusDetail = "Starting download...";
                     });
+                    OnRawOutputReceived(this, $"[Info] Queue item {index + 1}/{pending.Count} started.");
 
                     var worker = new DownloaderClient();
                     worker.RawOutputReceived += OnRawOutputReceived;
@@ -160,6 +164,7 @@ public partial class MainWindow
                     };
 
                     var result = await worker.DownloadAsync(item.Url, item.Options, token);
+                    OnRawOutputReceived(this, $"[Success] Queue item {index + 1}/{pending.Count} completed.");
                     Dispatcher.UIThread.Post(() =>
                     {
                         if (!string.IsNullOrWhiteSpace(result.Title)) item.Title = result.Title;
@@ -171,6 +176,7 @@ public partial class MainWindow
                 }
                 catch (OperationCanceledException)
                 {
+                    OnRawOutputReceived(this, $"[Warning] Queue item {index + 1}/{pending.Count} canceled.");
                     Dispatcher.UIThread.Post(() =>
                     {
                         item.Status = QueueItemStatus.Canceled;
@@ -180,6 +186,7 @@ public partial class MainWindow
                 }
                 catch (Exception ex)
                 {
+                    OnRawOutputReceived(this, $"[Error] Queue item {index + 1}/{pending.Count} failed: {ex.Message}");
                     Dispatcher.UIThread.Post(() =>
                     {
                         item.Status = QueueItemStatus.Failed;
@@ -196,10 +203,12 @@ public partial class MainWindow
             await Task.WhenAll(tasks);
             await LoadHistoryAsync();
             GlobalStatusText.Text = "Download queue finished.";
+            OnRawOutputReceived(this, "[Success] Download queue finished.");
         }
         catch (OperationCanceledException)
         {
             GlobalStatusText.Text = "Download queue stopped.";
+            OnRawOutputReceived(this, "[Warning] Download queue stopped.");
         }
         finally
         {
@@ -215,6 +224,7 @@ public partial class MainWindow
     {
         _queueCts?.Cancel();
         StopQueueButton.IsEnabled = false;
+        OnRawOutputReceived(this, "[Warning] Stopping download queue.");
     }
 
     private void ClearQueueButton_Click(object? sender, RoutedEventArgs e)

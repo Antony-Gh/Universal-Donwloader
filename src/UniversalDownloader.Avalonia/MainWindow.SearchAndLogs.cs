@@ -162,6 +162,7 @@ public partial class MainWindow
                 : $"No YouTube results found for \"{query}\"";
             SearchResultsCard.IsVisible = true;
             GlobalStatusText.Text = $"Found {results.Count} YouTube results.";
+            OnRawOutputReceived(this, $"[Success] YouTube search returned {results.Count} result(s).");
         }
         catch (Exception ex)
         {
@@ -212,6 +213,7 @@ public partial class MainWindow
                 : "No embedded video/audio/HLS streams found on this page";
             SniffedMediaCard.IsVisible = true;
             GlobalStatusText.Text = $"Discovered {items.Count} embedded stream(s).";
+            OnRawOutputReceived(this, $"[Success] Page media scan found {items.Count} embedded stream(s).");
         }
         catch (Exception ex)
         {

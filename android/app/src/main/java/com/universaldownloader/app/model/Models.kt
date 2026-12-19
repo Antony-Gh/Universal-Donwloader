@@ -392,7 +392,7 @@ data class LogEntry(
         fun classify(message: String): LogSeverity {
             val lower = message.lowercase(Locale.US)
             return when {
-                lower.contains("error") || lower.contains("fail") || lower.contains("exception") -> LogSeverity.ERROR
+                lower.contains("error") || lower.contains("fail") || lower.contains("exception") || lower.contains("critical") -> LogSeverity.ERROR
                 lower.contains("warning") || lower.contains("warn") || lower.contains("retry") -> LogSeverity.WARNING
                 lower.contains("complete") || lower.contains("finished") || lower.contains("success") ||
                     lower.contains("100%") || lower.contains("updated") -> LogSeverity.SUCCESS

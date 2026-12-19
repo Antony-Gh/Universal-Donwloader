@@ -43,7 +43,7 @@ public class LogMessage
     public static LogSeverity Classify(string message)
     {
         var lower = message.ToLowerInvariant();
-        if (lower.Contains("error") || lower.Contains("fail") || lower.Contains("exception") || lower.Contains("traceback"))
+        if (lower.Contains("error") || lower.Contains("fail") || lower.Contains("exception") || lower.Contains("traceback") || lower.Contains("critical"))
             return LogSeverity.Error;
         if (lower.Contains("warning") || lower.Contains("warn") || lower.Contains("retry") || lower.Contains("skipped") || lower.Contains("retrying"))
             return LogSeverity.Warning;

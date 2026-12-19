@@ -215,6 +215,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 refreshUrlStatusMessage = "Probing address and verifying HTTP Range support...",
             )
         }
+        appendLog("[Info] Checking refreshed download address and Range support.")
         viewModelScope.launch {
             val probe = com.universaldownloader.app.engine.UrlRefresher.probeNewUrl(cleanUrl)
             if (probe.isValid) {
@@ -226,7 +227,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 } else {
                     _uiState.update { it.copy(urlInput = cleanUrl) }
                 }
-                appendLog("[Refresh] Applied new download address: $cleanUrl")
+                appendLog("[Success] Refreshed download address passed validation and was applied.")
                 _uiState.update {
                     it.copy(
                         isProbingRefreshUrl = false,
@@ -237,6 +238,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 onComplete?.invoke(true)
             } else {
                 val err = probe.errorMessage ?: "Failed to validate server response."
+                appendLog("[Warning] Refreshed download address rejected: $err")
                 _uiState.update {
                     it.copy(
                         isProbingRefreshUrl = false,
@@ -257,6 +259,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     globalStatus = if (silent) it.globalStatus else "Checking GitHub Releases for app updates...",
                 )
             }
+            if (!silent) appendLog("[Info] Checking for app updates.")
             val policy = updateChecker.checkVersionPolicy()
             if (!policy.isSupported) {
                 appendLog("[Critical] App version v${com.universaldownloader.app.BuildConfig.VERSION_NAME} is deprecated (minimum required: v${policy.minSupportedVersion}). Please update.")
@@ -286,9 +289,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 },
                 onFailure = { err ->
-                    if (!silent) {
-                        appendLog("[Warning] App update check failed: ${err.message}")
-                    }
+                    appendLog("[Warning] App update check failed: ${err.message ?: err.javaClass.simpleName}")
                     _uiState.update {
                         it.copy(
                             isCheckingAppUpdate = false,
@@ -317,6 +318,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     globalStatus = "Downloading app update v${info.latestVersion}...",
                 )
             }
+            appendLog("[Info] Downloading app update APK v${info.latestVersion}.")
             val dest = java.io.File(app.cacheDir, info.assetName ?: "UniversalDownloader-update.apk")
             val result = updateChecker.downloadApk(
                 downloadUrl = info.downloadUrl,
@@ -344,7 +346,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 },
                 onFailure = { err ->
-                    appendLog("[Error] APK download failed: ${err.message}")
+                    appendLog("[Error] APK download failed: ${err.message ?: err.javaClass.simpleName}")
                     _uiState.update {
                         it.copy(
                             isDownloadingAppUpdate = false,
@@ -421,8 +423,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                         )
                                     }
                                 },
-                                onFailure = {
-                                    // Offline / transient network error during startup check
+                                onFailure = { err ->
+                                    appendLog("[Warning] Background engine update failed: ${err.message ?: err.javaClass.simpleName}")
                                 }
                             )
                         }
@@ -524,7 +526,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         suggestJob = viewModelScope.launch {
             delay(350)
-            val list = repo.fetchSuggestions(trimmed)
+            val list = repo.fetchSuggestions(trimmed, onLog = ::appendLog)
             _uiState.update { it.copy(suggestions = list) }
         }
     }
@@ -543,8 +545,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         searchJob = viewModelScope.launch {
-            val result = repo.searchYoutube(query, limit = 10)
+            appendLog("[Info] YouTube search started.")
+            val result = repo.searchYoutube(query, limit = 10, onLog = ::appendLog)
             result.onSuccess { items ->
+                appendLog("[Success] YouTube search returned ${items.size} result(s).")
                 _uiState.update {
                     it.copy(
                         isSearchingYoutube = false,
@@ -553,6 +557,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             }.onFailure { err ->
+                appendLog("[Error] YouTube search failed: ${err.message ?: err.javaClass.simpleName}")
                 _uiState.update {
                     it.copy(
                         isSearchingYoutube = false,
@@ -636,9 +641,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
 
-            val result = repo.fetchMetadataAndFormats(cleaned, _uiState.value.options.cookiesFilePath)
+            appendLog("[Info] Fetching media metadata and available streams.")
+            val result = repo.fetchMetadataAndFormats(cleaned, _uiState.value.options.cookiesFilePath, ::appendLog)
             result.fold(
                 onSuccess = { meta ->
+                    appendLog("[Success] Metadata loaded; found ${meta.formats.size} stream(s).")
                     val supportedQualities = meta.getSupportedQualities()
                     val supportedCodecs = meta.getSupportedCodecs()
 
@@ -671,7 +678,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 },
                 onFailure = { err ->
-                    appendLog("[Warning] Metadata preview skipped: ${err.message}")
+                    appendLog("[Warning] Metadata preview failed: ${err.message ?: err.javaClass.simpleName}")
                     _uiState.update {
                         it.copy(
                             isFetchingMetadata = false,
@@ -697,10 +704,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
 
-            val result = repo.fetchMetadataAndFormats(cleaned, _uiState.value.options.cookiesFilePath)
+            appendLog("[Info] Stream inspection started.")
+            val result = repo.fetchMetadataAndFormats(cleaned, _uiState.value.options.cookiesFilePath, ::appendLog)
             result.fold(
                 onSuccess = { meta ->
                     lastFetchedUrl = cleaned
+                    appendLog("[Success] Stream inspection completed; found ${meta.formats.size} stream(s).")
                     _uiState.update {
                         it.copy(
                             isInspectingStreams = false,
@@ -713,7 +722,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 },
                 onFailure = { err ->
                     val msg = err.message ?: "Inspection failed"
-                    appendLog("[Error] Stream inspection failed: $msg")
+                    appendLog("[Error] Stream inspection failed: ${err.message ?: err.javaClass.simpleName}")
                     _uiState.update {
                         it.copy(
                             isInspectingStreams = false,
@@ -907,9 +916,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingClipPreview = true) }
-            val result = repo.fetchMetadataAndFormats(cleaned, _uiState.value.options.cookiesFilePath)
+            appendLog("[Info] Loading streams for clip preview.")
+            val result = repo.fetchMetadataAndFormats(cleaned, _uiState.value.options.cookiesFilePath, ::appendLog)
             result.fold(
                 onSuccess = { meta ->
+                    appendLog("[Success] Clip preview streams loaded: ${meta.formats.size} stream(s).")
                     _uiState.update { cur ->
                         val dur = meta.durationSeconds ?: cur.metadata?.durationSeconds ?: 0L
                         val updatedEnd = if (cur.isClipMode && cur.options.endTime.isBlank() && dur > 0L) {
@@ -928,7 +939,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                 },
-                onFailure = {
+                onFailure = { err ->
+                    appendLog("[Warning] Clip preview streams unavailable: ${err.message ?: err.javaClass.simpleName}")
                     _uiState.update { it.copy(isLoadingClipPreview = false) }
                 },
             )
@@ -1227,9 +1239,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 globalStatus = "Sniffing embedded media streams on page...",
             )
         }
+        appendLog("[Info] Page media scan started.")
         viewModelScope.launch {
             repo.sniffPageMedia(rawUrl).onSuccess { items ->
-                appendLog("[Sniffer] Discovered ${items.size} embedded media stream(s) on $rawUrl")
+                appendLog("[Success] Page media scan found ${items.size} embedded stream(s).")
                 _uiState.update {
                     it.copy(
                         isSniffingPage = false,
@@ -1336,6 +1349,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 globalStatus = "Starting download...",
             )
         }
+        appendLog("[Info] Download started.")
 
         downloadJob = viewModelScope.launch {
             var lastNotifMs = 0L
@@ -1396,6 +1410,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             result.fold(
                 onSuccess = { savedFile ->
+                    appendLog("[Success] Download completed${savedFile?.let { ": ${it.name}" } ?: ""}.")
                     val finalTitle = _uiState.value.metadata?.title ?: savedFile?.nameWithoutExtension ?: cleaned
                     val platform = _uiState.value.metadata?.platform ?: repo.detectPlatformLabel(cleaned)
                     viewModelScope.launch(Dispatchers.IO) {
@@ -1523,6 +1538,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             result.fold(
                 onSuccess = { savedFile ->
+                    appendLog("[Success] Saved image: ${savedFile.name}")
                     withContext(Dispatchers.IO) {
                         historyStore.record(
                             url = sourceUrl,
@@ -1573,6 +1589,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             result.fold(
                 onSuccess = { savedFile ->
+                    appendLog("[Success] Profile picture saved: ${savedFile.name}")
                     val platform = repo.detectPlatformLabel(rawInput)
                     withContext(Dispatchers.IO) {
                         historyStore.record(
@@ -1624,6 +1641,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             result.fold(
                 onSuccess = { savedFile ->
+                    appendLog("[Success] Cover image saved: ${savedFile.name}")
                     val platform = repo.detectPlatformLabel(rawInput)
                     withContext(Dispatchers.IO) {
                         historyStore.record(
@@ -1746,9 +1764,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         viewModelScope.launch {
-            val result = repo.fetchPlaylistEntries(rawUrl, _uiState.value.options.cookiesFilePath)
+            appendLog("[Info] Playlist inspection started.")
+            val result = repo.fetchPlaylistEntries(rawUrl, _uiState.value.options.cookiesFilePath, ::appendLog)
             result.fold(
                 onSuccess = { (title, entries) ->
+                    appendLog("[Success] Playlist inspection found ${entries.size} item(s).")
                     _uiState.update {
                         it.copy(
                             isLoadingPlaylistEntries = false,
@@ -1758,6 +1778,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 },
                 onFailure = { err ->
+                    appendLog("[Error] Playlist inspection failed: ${err.message ?: err.javaClass.simpleName}")
                     _uiState.update {
                         it.copy(
                             isLoadingPlaylistEntries = false,
@@ -2109,12 +2130,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         _uiState.update { it.copy(isQueueRunning = true, globalStatus = "Running queue (${pendingIds.size} items)...") }
         DownloadForegroundService.start(app, "Running download queue (${pendingIds.size} items)...")
+        appendLog("[Info] Download queue started with ${pendingIds.size} item(s).")
 
         downloadJob = viewModelScope.launch {
-            for (itemId in pendingIds) {
+            for ((index, itemId) in pendingIds.withIndex()) {
                 val item = _uiState.value.queue.firstOrNull { it.id == itemId } ?: continue
                 val procId = "q_${item.id}"
                 activeProcessId = procId
+                appendLog("[Info] Queue item ${index + 1}/${pendingIds.size} started.")
 
                 updateQueueItem(itemId) {
                     it.copy(status = QueueItemStatus.DOWNLOADING, progress = 0f, detail = "Starting...")
@@ -2144,6 +2167,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
                 res.fold(
                     onSuccess = { savedFile ->
+                        appendLog("[Success] Queue item ${index + 1}/${pendingIds.size} completed.")
                         viewModelScope.launch(Dispatchers.IO) {
                             val installId = prefsStore.getOrCreateInstallId()
                             repo.reportDownloadOutcome(installId, item.url, succeeded = true, prefsStore = prefsStore)
@@ -2159,6 +2183,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     },
                     onFailure = { err ->
+                        appendLog("[Error] Queue item ${index + 1}/${pendingIds.size} failed: ${err.message ?: err.javaClass.simpleName}")
                         viewModelScope.launch(Dispatchers.IO) {
                             val installId = prefsStore.getOrCreateInstallId()
                             repo.reportDownloadOutcome(installId, item.url, succeeded = false, prefsStore = prefsStore)
@@ -2173,6 +2198,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             activeProcessId = null
             DownloadForegroundService.stop(app, "Download queue finished")
             _uiState.update { it.copy(isQueueRunning = false, globalStatus = "Download queue finished.") }
+            appendLog("[Success] Download queue finished.")
         }
     }
 
@@ -2198,14 +2224,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun loadHistory(search: String? = _uiState.value.historySearch) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingHistory = true) }
-            val records = withContext(Dispatchers.IO) {
-                historyStore.query(search)
-            }
-            _uiState.update {
-                it.copy(
-                    history = records,
-                    isLoadingHistory = false,
-                )
+            try {
+                val records = withContext(Dispatchers.IO) {
+                    historyStore.query(search)
+                }
+                _uiState.update {
+                    it.copy(
+                        history = records,
+                        isLoadingHistory = false,
+                    )
+                }
+                appendLog("[Info] Loaded ${records.size} history record(s).")
+            } catch (err: Exception) {
+                _uiState.update { it.copy(isLoadingHistory = false) }
+                appendLog("[Error] Loading download history failed: ${err.message ?: err.javaClass.simpleName}")
             }
         }
     }
@@ -2213,17 +2245,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun clearHistory() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingHistory = true) }
-            withContext(Dispatchers.IO) {
-                historyStore.clearAll()
+            appendLog("[Info] Clearing download history.")
+            try {
+                withContext(Dispatchers.IO) {
+                    historyStore.clearAll()
+                }
+                _uiState.update {
+                    it.copy(
+                        history = emptyList(),
+                        historySearch = "",
+                        isLoadingHistory = false,
+                    )
+                }
+                appendLog("[Success] Download history cleared.")
+            } catch (err: Exception) {
+                _uiState.update { it.copy(isLoadingHistory = false) }
+                appendLog("[Error] Clearing download history failed: ${err.message ?: err.javaClass.simpleName}")
             }
-            _uiState.update {
-                it.copy(
-                    history = emptyList(),
-                    historySearch = "",
-                    isLoadingHistory = false,
-                )
-            }
-            loadHistory("")
         }
     }
 

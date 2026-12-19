@@ -307,7 +307,10 @@ public class DownloaderClient
                 {
                     result = JsonSerializer.Deserialize(candidateJson, DownloaderJsonContext.Default.MediaMetadataModel);
                 }
-                catch (JsonException) { }
+                catch (JsonException ex)
+                {
+                    RawOutputReceived?.Invoke(this, $"[Warning] Backend metadata response could not be parsed: {ex.Message}");
+                }
             }
         }
 
@@ -527,7 +530,11 @@ public class DownloaderClient
                 var json = await resp.Content.ReadAsStringAsync(cancellationToken);
                 using var doc = JsonDocument.Parse(json);
                 var root = doc.RootElement;
-                if (root.TryGetProperty("code", out var code) && code.GetInt32() == 0 && root.TryGetProperty("data", out var data))
+                if (root.TryGetProperty("code", out var code) &&
+                    code.ValueKind == JsonValueKind.Number &&
+                    code.TryGetInt32(out var codeValue) &&
+                    codeValue == 0 &&
+                    root.TryGetProperty("data", out var data))
                 {
                     var authorRaw = data.TryGetProperty("author", out var authObj) && authObj.TryGetProperty("nickname", out var nn)
                         ? nn.GetString()
@@ -913,9 +920,7 @@ public class DownloaderClient
             var durString = root.TryGetProperty("duration_string", out var dsProp) && dsProp.ValueKind == JsonValueKind.String
                 ? dsProp.GetString()
                 : null;
-            long? views = root.TryGetProperty("view_count", out var vcProp) && vcProp.TryGetInt64(out var vcv) && vcv > 0
-                ? vcv
-                : null;
+            long? views = GetPositiveInt64Property(root, "view_count");
             string? viewsFormatted = views.HasValue
                 ? (views.Value >= 1_000_000 ? $"{views.Value / 1_000_000.0:F1}M views" : (views.Value >= 1_000 ? $"{views.Value / 1_000.0:F1}K views" : $"{views.Value:N0} views"))
                 : null;
@@ -994,6 +999,7 @@ public class DownloaderClient
         }
         catch (JsonException ex)
         {
+            RawOutputReceived?.Invoke(this, $"[Warning] Stream inspection response could not be parsed; trying metadata fallback: {ex.Message}");
             MediaMetadataModel? fallbackMeta = null;
             if (IsTikTokUrl(url)) fallbackMeta = await FetchTikTokMetadataDirectAsync(url, cancellationToken);
             else if (IsFacebookUrl(url)) fallbackMeta = await FetchFacebookMetadataDirectAsync(url, cancellationToken);
@@ -1058,8 +1064,9 @@ public class DownloaderClient
                 : output;
             return JsonSerializer.Deserialize(candidate, DownloaderJsonContext.Default.ListHistoryRecordModel) ?? new();
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
+            RawOutputReceived?.Invoke(this, $"[Warning] History response could not be parsed: {ex.Message}");
             return new();
         }
     }
@@ -1129,8 +1136,9 @@ public class DownloaderClient
             }
             return new();
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
+            RawOutputReceived?.Invoke(this, $"[Warning] Subscription list response could not be parsed: {ex.Message}");
             return new();
         }
     }
@@ -1173,8 +1181,9 @@ public class DownloaderClient
             }
             return null;
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
+            RawOutputReceived?.Invoke(this, $"[Warning] Subscription response could not be parsed: {ex.Message}");
             return null;
         }
     }
@@ -1223,8 +1232,9 @@ public class DownloaderClient
             return JsonSerializer.Deserialize(output, DownloaderJsonContext.Default.SubscriptionSyncResult)
                    ?? new SubscriptionSyncResult { Success = false };
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
+            RawOutputReceived?.Invoke(this, $"[Warning] Subscription sync response could not be parsed: {ex.Message}");
             return new SubscriptionSyncResult { Success = false };
         }
     }
@@ -1834,6 +1844,8 @@ public class DownloaderClient
         Action<string> onOutputLine,
         CancellationToken cancellationToken)
     {
+        var processArguments = arguments.Where(arg => !string.IsNullOrEmpty(arg)).ToList();
+        var operationName = GetBackendOperationName(processArguments);
         var localAppDataDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "UniversalDownloader"
@@ -1872,9 +1884,8 @@ public class DownloaderClient
 
         // Pass each argument via ArgumentList so .NET handles trailing backslashes (e.g. "F:\Universal_Downloader\")
         // and embedded spaces without Windows CommandLineToArgvW quote escaping bugs.
-        foreach (var rawArg in arguments)
+        foreach (var rawArg in processArguments)
         {
-            if (string.IsNullOrEmpty(rawArg)) continue;
             psi.ArgumentList.Add(UnwrapOuterQuotes(rawArg));
         }
 
@@ -1923,19 +1934,29 @@ public class DownloaderClient
             if (e.Data != null) RawOutputReceived?.Invoke(this, e.Data);
         };
 
-        process.Start();
-        lock (_lock)
-        {
-            _currentProcess = process;
-        }
-        try { process.StandardInput.Close(); } catch { }
-        process.BeginOutputReadLine();
-        process.BeginErrorReadLine();
-
+        RawOutputReceived?.Invoke(this, $"[Info] Backend operation started: {operationName}.");
         try
         {
+            process.Start();
+            lock (_lock)
+            {
+                _currentProcess = process;
+            }
+            try { process.StandardInput.Close(); } catch { }
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+
             await process.WaitForExitAsync(cancellationToken);
             process.WaitForExit(); // Flush remaining output buffers
+
+            if (process.ExitCode == 0)
+            {
+                RawOutputReceived?.Invoke(this, $"[Success] Backend operation completed: {operationName}.");
+            }
+            else
+            {
+                RawOutputReceived?.Invoke(this, $"[Error] Backend operation '{operationName}' exited with code {process.ExitCode}.");
+            }
         }
         catch (OperationCanceledException)
         {
@@ -1947,6 +1968,12 @@ public class DownloaderClient
                 }
             }
             catch { }
+            RawOutputReceived?.Invoke(this, $"[Warning] Backend operation canceled: {operationName}.");
+            throw;
+        }
+        catch (Exception ex)
+        {
+            RawOutputReceived?.Invoke(this, $"[Error] Backend operation '{operationName}' failed: {ex}");
             throw;
         }
         finally
@@ -1961,6 +1988,54 @@ public class DownloaderClient
         }
 
         return process.ExitCode;
+    }
+
+    private static string GetBackendOperationName(IReadOnlyCollection<string> arguments)
+    {
+        var operationOptions = new[]
+        {
+            "--json-stream", "--metadata", "--formats", "--search", "--suggest", "--sniff",
+            "--profile", "--cover", "--profile-image-url", "--history", "--history-clear",
+            "--list-subscriptions", "--subscribe", "--unsubscribe", "--sync-subscriptions",
+            "--convert", "--register-native-host", "--transcribe-file", "--stems-file",
+            "--shrink-file", "--trim-file",
+        };
+        var operation = operationOptions.FirstOrDefault(arguments.Contains);
+        return operation switch
+        {
+            "--json-stream" => "media download",
+            "--metadata" => "metadata lookup",
+            "--formats" => "stream inspection",
+            "--search" => "video search",
+            "--suggest" => "search suggestions",
+            "--sniff" => "page media scan",
+            "--profile" => "profile picture lookup",
+            "--cover" => "cover image lookup",
+            "--profile-image-url" => "direct image download",
+            "--history" => "history lookup",
+            "--history-clear" => "history clear",
+            "--list-subscriptions" => "subscription lookup",
+            "--subscribe" => "subscription add",
+            "--unsubscribe" => "subscription removal",
+            "--sync-subscriptions" => "subscription sync",
+            "--convert" => "media conversion",
+            "--register-native-host" => "browser integration setup",
+            "--transcribe-file" => "audio transcription",
+            "--stems-file" => "audio stem separation",
+            "--shrink-file" => "media compression",
+            "--trim-file" => "media trim",
+            _ => "media operation",
+        };
+    }
+
+    internal static long? GetPositiveInt64Property(JsonElement root, string propertyName)
+    {
+        return root.TryGetProperty(propertyName, out var valueElement) &&
+               valueElement.ValueKind == JsonValueKind.Number &&
+               valueElement.TryGetInt64(out var value) &&
+               value > 0
+            ? value
+            : null;
     }
 
     private static string? TryExtractEmbeddedBackend(string binaryName)

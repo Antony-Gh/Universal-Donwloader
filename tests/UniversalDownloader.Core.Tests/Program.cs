@@ -209,9 +209,20 @@ RunTest("DownloaderJsonContext deserializes MediaMetadataModel and DownloadProgr
 RunTest("LogMessage.Classify assigns expected severity colors", () =>
 {
     AssertEqual(LogSeverity.Error, LogMessage.Classify("[Error] Network timeout"));
+    AssertEqual(LogSeverity.Error, LogMessage.Classify("[Critical] Engine initialization failed"));
     AssertEqual(LogSeverity.Warning, LogMessage.Classify("WARNING: Retrying request"));
     AssertEqual(LogSeverity.Success, LogMessage.Classify("[Complete] Download finished"));
     AssertEqual(LogSeverity.Info, LogMessage.Classify("Connecting to host..."));
+});
+
+RunTest("DownloaderClient.GetPositiveInt64Property handles null and numeric JSON values", () =>
+{
+    using var doc = JsonDocument.Parse("""{"view_count":null,"valid_count":42,"zero_count":0,"string_count":"42"}""");
+    AssertEqual(null, DownloaderClient.GetPositiveInt64Property(doc.RootElement, "view_count"));
+    AssertEqual(42L, DownloaderClient.GetPositiveInt64Property(doc.RootElement, "valid_count"));
+    AssertEqual(null, DownloaderClient.GetPositiveInt64Property(doc.RootElement, "zero_count"));
+    AssertEqual(null, DownloaderClient.GetPositiveInt64Property(doc.RootElement, "string_count"));
+    AssertEqual(null, DownloaderClient.GetPositiveInt64Property(doc.RootElement, "missing_count"));
 });
 
 RunTest("PlatformUtils.FormatBytes formats human-readable sizes", () =>

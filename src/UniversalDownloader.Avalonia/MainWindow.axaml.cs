@@ -689,7 +689,10 @@ public partial class MainWindow : Window
                     ForceForeground(handle);
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                OnRawOutputReceived(this, $"[Warning] Could not bring the app window to the foreground: {ex.Message}");
+            }
         }
     }
 
@@ -2229,6 +2232,7 @@ public partial class MainWindow : Window
         StreamsListBox.IsVisible = false;
         StreamsStatusHeader.Text = $"Inspecting available streams for: {url}...";
         BeginGlobalActivity("Inspecting stream formats...");
+        OnRawOutputReceived(this, "[Info] Inspecting stream formats.");
 
         _streamPreviewCts?.Cancel();
         _streamPreviewCts?.Dispose();
@@ -2356,9 +2360,15 @@ public partial class MainWindow : Window
             GlobalStatusText.Text = isImageList
                 ? $"Found {formats.Count} verified picture(s) available."
                 : $"Found {formats.Count} streams available.";
+            OnRawOutputReceived(this, $"[Info] Stream inspection completed; found {formats.Count} item(s).");
+            if (!string.IsNullOrWhiteSpace(inspection.ProfileNotice))
+            {
+                OnRawOutputReceived(this, $"[Warning] {inspection.ProfileNotice}");
+            }
         }
         catch (Exception ex)
         {
+            OnRawOutputReceived(this, $"[Error] Stream inspection failed: {ex}");
             StreamsStatusHeader.Text = $"Inspection failed: {ex.Message}";
             GlobalStatusText.Text = $"Inspection failed: {ex.Message}";
         }
@@ -2400,15 +2410,22 @@ public partial class MainWindow : Window
                         using var ms = new MemoryStream(bytes);
                         item.PreviewBitmap = new Bitmap(ms);
                     }
-                    catch { }
+                    catch (Exception ex)
+                    {
+                        OnRawOutputReceived(this, $"[Warning] Could not decode a stream image preview: {ex.Message}");
+                    }
                     finally
                     {
                         item.IsLoadingPreview = false;
                     }
                 });
             }
-            catch
+            catch (Exception ex)
             {
+                if (!token.IsCancellationRequested)
+                {
+                    OnRawOutputReceived(this, $"[Warning] A stream image preview could not be loaded: {ex.Message}");
+                }
                 await Dispatcher.UIThread.InvokeAsync(() => item.IsLoadingPreview = false);
             }
             finally
@@ -2475,7 +2492,10 @@ public partial class MainWindow : Window
                             MetadataLoadingText.IsVisible = false;
                             MetadataCard.IsVisible = true;
                         }
-                        catch { }
+                        catch (Exception ex)
+                        {
+                            OnRawOutputReceived(this, $"[Warning] Downloaded image preview could not be displayed: {ex.Message}");
+                        }
                     }
 
                     _ = LoadHistoryAsync();
@@ -2720,6 +2740,7 @@ public partial class MainWindow : Window
         MetadataLoadingText.IsVisible = true;
         MetadataCard.IsVisible = true;
         BeginGlobalActivity("Fetching video metadata & thumbnail...");
+        OnRawOutputReceived(this, $"[Info] Fetching metadata for {platformDisplay.ToLowerInvariant()} media.");
 
         try
         {
@@ -2753,6 +2774,7 @@ public partial class MainWindow : Window
                 UpdateProfileActionButtonsVisibility(rawUrl, metadataIsProfile: false);
                 DisplayPlaylistCards(meta, uri, cookiesBrowser, cookiesFile);
                 GlobalStatusText.Text = $"Loaded playlist ({entries.Count} videos): {meta.Title}";
+                OnRawOutputReceived(this, $"[Success] Loaded playlist metadata with {entries.Count} item(s).");
             }
             else if (meta != null && !string.IsNullOrWhiteSpace(meta.Title))
             {
@@ -2820,6 +2842,7 @@ public partial class MainWindow : Window
                 }
 
                 GlobalStatusText.Text = $"Loaded media preview: {meta.Title}";
+                OnRawOutputReceived(this, "[Success] Media metadata loaded.");
             }
             else
             {
@@ -2847,6 +2870,7 @@ public partial class MainWindow : Window
                 }
                 DownloadOptionsCard.IsVisible = true;
                 GlobalStatusText.Text = "Ready to download";
+                OnRawOutputReceived(this, "[Warning] Metadata was unavailable; ready to attempt download without a preview.");
             }
         }
         catch (OperationCanceledException)
@@ -2857,7 +2881,7 @@ public partial class MainWindow : Window
         {
             if (!token.IsCancellationRequested)
             {
-                OnRawOutputReceived(this, $"[Metadata Error] {ex.Message}");
+                OnRawOutputReceived(this, $"[Error] Metadata lookup failed: {ex}");
                 // Never overwrite already-displayed media title/uploader with fallback
                 if (VideoTitleLabel.Text == "Fetching media details...")
                 {
@@ -3087,13 +3111,22 @@ public partial class MainWindow : Window
                             ThumbnailSpinner.IsVisible = false;
                             loaded = true;
                         }
-                        catch { }
+                        catch (Exception ex)
+                        {
+                            OnRawOutputReceived(this, $"[Warning] Could not decode the media thumbnail: {ex.Message}");
+                        }
                     });
                     if (loaded) return;
                 }
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            if (!token.IsCancellationRequested)
+            {
+                OnRawOutputReceived(this, $"[Warning] Direct thumbnail fetch failed: {ex.Message}");
+            }
+        }
 
         // 2. Direct failed or encoded in unusual format: try reliable fast transcode proxy (&output=jpg)
         try
@@ -3122,13 +3155,25 @@ public partial class MainWindow : Window
                             ThumbnailSpinner.IsVisible = false;
                             loaded = true;
                         }
-                        catch { }
+                        catch (Exception ex)
+                        {
+                            if (!token.IsCancellationRequested)
+                            {
+                                OnRawOutputReceived(this, $"[Warning] Could not decode the fallback media thumbnail: {ex.Message}");
+                            }
+                        }
                     });
                     if (loaded) return;
                 }
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            if (!token.IsCancellationRequested)
+            {
+                OnRawOutputReceived(this, $"[Warning] Thumbnail fallback fetch failed: {ex.Message}");
+            }
+        }
 
         // 3. Keep placeholder cleanly without throwing
         await Dispatcher.UIThread.InvokeAsync(() =>
@@ -3404,10 +3449,11 @@ public partial class MainWindow : Window
                     semaphore.Release();
                 }
             }
-            catch
+            catch (Exception ex)
             {
                 if (!token.IsCancellationRequested)
                 {
+                    OnRawOutputReceived(this, $"[Warning] Playlist thumbnail could not be loaded: {ex.Message}");
                     Dispatcher.UIThread.Post(() => card.IsThumbnailLoading = false);
                 }
             }
@@ -3478,7 +3524,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private static async Task LoadSingleCardQualitiesAsync(
+    private async Task LoadSingleCardQualitiesAsync(
         PlaylistVideoCardModel card,
         string? cookiesBrowser,
         string? cookiesFile,
@@ -3493,17 +3539,20 @@ public partial class MainWindow : Window
         try
         {
             var worker = new DownloaderClient();
+            worker.RawOutputReceived += OnRawOutputReceived;
             var formats = await worker.GetFormatsAsync(card.Url, token, cookiesFromBrowser: cookiesBrowser, cookiesFile: cookiesFile);
             if (token.IsCancellationRequested) return;
 
             var qualities = FormatInfoModel.ExtractSupportedQualities(formats);
+            OnRawOutputReceived(this, $"[Success] Playlist item quality inspection found {qualities.Count} quality option(s).");
             Dispatcher.UIThread.Post(() => card.SetQualities(qualities));
         }
         catch (OperationCanceledException) { }
-        catch
+        catch (Exception ex)
         {
             if (!token.IsCancellationRequested)
             {
+                OnRawOutputReceived(this, $"[Warning] Playlist item quality inspection failed: {ex.Message}");
                 Dispatcher.UIThread.Post(() =>
                 {
                     card.IsLoadingQualities = false;

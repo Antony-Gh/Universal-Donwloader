@@ -21,7 +21,10 @@ public partial class MainWindow
             HistoryListBox.ItemsSource = records;
             GlobalStatusText.Text = "Ready";
         }
-        catch { }
+        catch (Exception ex)
+        {
+            OnRawOutputReceived(this, $"[Error] Loading download history failed: {ex}");
+        }
         finally
         {
             HistoryLoadingBar.IsVisible = false;
@@ -92,7 +95,10 @@ public partial class MainWindow
             _subscriptions.Clear();
             foreach (var s in subs) _subscriptions.Add(s);
         }
-        catch { }
+        catch (Exception ex)
+        {
+            OnRawOutputReceived(this, $"[Error] Loading subscriptions failed: {ex}");
+        }
         finally
         {
             SubscriptionLoadingBar.IsVisible = false;
@@ -106,6 +112,7 @@ public partial class MainWindow
 
         SubscriptionAddButton.IsEnabled = false;
         SubscriptionLoadingBar.IsVisible = true;
+        OnRawOutputReceived(this, "[Info] Adding channel or playlist subscription.");
         try
         {
             var audioOnly = SubscriptionAudioCheck.IsChecked == true;
@@ -118,11 +125,17 @@ public partial class MainWindow
                 SubscriptionUrlBox.Text = string.Empty;
                 await LoadSubscriptionsAsync();
                 GlobalStatusText.Text = $"Subscribed to {added.DisplayTitle}";
+                OnRawOutputReceived(this, $"[Success] Subscribed to {added.DisplayTitle}.");
+            }
+            else
+            {
+                OnRawOutputReceived(this, "[Warning] Subscription was not added.");
             }
         }
         catch (Exception ex)
         {
             GlobalStatusText.Text = $"Subscription failed: {ex.Message}";
+            OnRawOutputReceived(this, $"[Error] Subscription failed: {ex}");
         }
         finally
         {
@@ -138,12 +151,22 @@ public partial class MainWindow
             SubscriptionLoadingBar.IsVisible = true;
             try
             {
+                OnRawOutputReceived(this, $"[Info] Removing subscription: {sub.DisplayTitle}.");
                 var removed = await _client.RemoveSubscriptionAsync(sub.Id.ToString());
                 if (removed)
                 {
                     _subscriptions.Remove(sub);
                     GlobalStatusText.Text = $"Unsubscribed from {sub.DisplayTitle}";
+                    OnRawOutputReceived(this, $"[Success] Unsubscribed from {sub.DisplayTitle}.");
                 }
+                else
+                {
+                    OnRawOutputReceived(this, $"[Warning] Subscription removal was not confirmed for {sub.DisplayTitle}.");
+                }
+            }
+            catch (Exception ex)
+            {
+                OnRawOutputReceived(this, $"[Error] Subscription removal failed: {ex}");
             }
             finally
             {
@@ -158,17 +181,20 @@ public partial class MainWindow
         SubscriptionLoadingBar.IsVisible = true;
         SubscriptionSyncText.Text = "Syncing...";
         BeginGlobalActivity("Syncing subscribed channels and playlists...");
+        OnRawOutputReceived(this, "[Info] Subscription sync started.");
         try
         {
             var opts = BuildOptionsFromUi();
             var res = await _client.SyncSubscriptionsAsync(opts);
             GlobalStatusText.Text = $"Subscriptions synced: {res.Synced}/{res.Total} channels updated ({res.Failed} failed).";
+            OnRawOutputReceived(this, $"[Success] Subscription sync finished: {res.Synced}/{res.Total} succeeded; {res.Failed} failed.");
             await LoadSubscriptionsAsync();
             await LoadHistoryAsync();
         }
         catch (Exception ex)
         {
             GlobalStatusText.Text = $"Sync failed: {ex.Message}";
+            OnRawOutputReceived(this, $"[Error] Subscription sync failed: {ex}");
         }
         finally
         {

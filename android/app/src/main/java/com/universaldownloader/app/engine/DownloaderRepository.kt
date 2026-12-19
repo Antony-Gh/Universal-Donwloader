@@ -302,6 +302,7 @@ class DownloaderRepository(private val appContext: Context) {
     suspend fun fetchMetadataAndFormats(
         rawUrl: String,
         cookiesFilePath: String? = null,
+        onLog: (String) -> Unit = {},
     ): Result<MediaMetadata> = withContext(Dispatchers.IO) {
         runCatching {
             val url = if (!rawUrl.contains("://") && !rawUrl.startsWith("www.") && rawUrl.contains(':')) {
@@ -309,8 +310,10 @@ class DownloaderRepository(private val appContext: Context) {
             } else {
                 normalizeUrl(rawUrl)
             }
+            onLog("[Info] Inspecting metadata and available streams.")
 
             if (isProfileUrl(url)) {
+                onLog("[Info] Discovering profile pictures.")
                 val verifiedImages = inspectProfilePictures(url, cookiesFilePath)
                 val formats = verifiedImages.mapIndexed { idx, img ->
                     StreamFormat(
@@ -327,6 +330,7 @@ class DownloaderRepository(private val appContext: Context) {
                     )
                 }
                 val username = runCatching { URI(url).path.trim('/').split('/').lastOrNull()?.trimStart('@') }.getOrNull() ?: "Profile"
+                onLog("[Success] Profile inspection found ${formats.size} picture(s).")
                 return@runCatching MediaMetadata(
                     url = url,
                     platform = detectPlatformLabel(url),
@@ -359,6 +363,11 @@ class DownloaderRepository(private val appContext: Context) {
             }
 
             val response = YoutubeDL.getInstance().execute(request)
+            response.err.orEmpty()
+                .lineSequence()
+                .map(String::trim)
+                .filter { it.isNotEmpty() && !isIgnoredLine(it) }
+                .forEach { onLog("[Engine] $it") }
             val rawOut = response.out.trim()
             val jsonStart = rawOut.indexOf('{')
             if (jsonStart < 0) {
@@ -421,7 +430,7 @@ class DownloaderRepository(private val appContext: Context) {
             val thumbnail = root.optString("thumbnail", "").takeIf { it.isNotBlank() && it != "null" }
             val viewCount = root.optLong("view_count", 0L).takeIf { it > 0L }
 
-            MediaMetadata(
+            val metadata = MediaMetadata(
                 url = url,
                 platform = detectPlatformLabel(url),
                 title = title,
@@ -431,10 +440,16 @@ class DownloaderRepository(private val appContext: Context) {
                 viewCount = viewCount,
                 formats = sortedFormats,
             )
+            onLog("[Success] Inspection found ${sortedFormats.size} stream(s).")
+            metadata
         }
     }
 
-    suspend fun searchYoutube(query: String, limit: Int = 10): Result<List<SearchResultItem>> = withContext(Dispatchers.IO) {
+    suspend fun searchYoutube(
+        query: String,
+        limit: Int = 10,
+        onLog: (String) -> Unit = {},
+    ): Result<List<SearchResultItem>> = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
         if (trimmed.length < 2) return@withContext Result.success(emptyList())
         val boundedLimit = limit.coerceIn(1, 25)
@@ -446,6 +461,11 @@ class DownloaderRepository(private val appContext: Context) {
                 addOption("--socket-timeout", 15)
             }
             val response = YoutubeDL.getInstance().execute(request)
+            response.err.orEmpty()
+                .lineSequence()
+                .map(String::trim)
+                .filter { it.isNotEmpty() && !isIgnoredLine(it) }
+                .forEach { onLog("[Engine] $it") }
             val jsonText = response.out ?: ""
             val json = JSONObject(jsonText)
             val entries = json.optJSONArray("entries") ?: JSONArray()
@@ -482,7 +502,11 @@ class DownloaderRepository(private val appContext: Context) {
         }
     }
 
-    suspend fun fetchSuggestions(query: String, language: String = "en"): List<String> = withContext(Dispatchers.IO) {
+    suspend fun fetchSuggestions(
+        query: String,
+        language: String = "en",
+        onLog: (String) -> Unit = {},
+    ): List<String> = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
         if (trimmed.length < 2 || trimmed.contains("://") || trimmed.startsWith("www.")) {
             return@withContext emptyList()
@@ -525,7 +549,8 @@ class DownloaderRepository(private val appContext: Context) {
                 }
             }
             suggestions
-        } catch (_: Exception) {
+        } catch (ex: Exception) {
+            onLog("[Warning] Search suggestions unavailable: ${ex.message ?: ex.javaClass.simpleName}")
             emptyList()
         }
     }
@@ -1657,6 +1682,7 @@ class DownloaderRepository(private val appContext: Context) {
     suspend fun fetchPlaylistEntries(
         rawUrl: String,
         cookiesFilePath: String? = null,
+        onLog: (String) -> Unit = {},
     ): Result<Pair<String, List<com.universaldownloader.app.model.PlaylistEntry>>> = withContext(Dispatchers.IO) {
         runCatching {
             val url = normalizeUrl(rawUrl)
@@ -1671,6 +1697,11 @@ class DownloaderRepository(private val appContext: Context) {
                 }
             }
             val response = YoutubeDL.getInstance().execute(request)
+            response.err.orEmpty()
+                .lineSequence()
+                .map(String::trim)
+                .filter { it.isNotEmpty() && !isIgnoredLine(it) }
+                .forEach { onLog("[Engine] $it") }
             val stdout = response.out.orEmpty().trim()
             val jsonStart = stdout.indexOf('{')
             if (jsonStart < 0) throw RuntimeException("No playlist or channel entries returned.")
