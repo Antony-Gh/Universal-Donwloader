@@ -2,6 +2,47 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [5.9.0] - 2026-12-22
+
+### Avalonia Layout & Crash Fixes, Resilient YouTube Inspection, Android Crash Telemetry & Analytics Policy GUI
+
+Universal Media Downloader v5.9.0 eliminates the Avalonia `Invalid Arrange rectangle.` unobserved-task exception, adds real stack-trace and device-ID correlation across Desktop and Android crash reports, upgrades YouTube stream inspection & daily CI health monitoring, and turns the maintainer analytics dashboard into a full database & remote version-policy manager.
+
+### Added & Improved
+
+- **Desktop Crash & Layout Stability (`CrashReporter.cs`, `Program.cs`, `DualRingSpinner.cs`, `ClipRangeSlider.cs`, `BandwidthGraphControl.cs`, `MainWindow`)**:
+  - Replaced hardcoded zero-UUID crash attribution with persistent `PlatformUtils.GetOrCreateInstallId()` and added `CrashReporter.ExtractCrashDetails()` to flatten `AggregateException` inner exceptions and sanitize stack traces.
+  - Observed `TaskScheduler.UnobservedTaskException`, hooked `Dispatcher.UIThread.UnhandledException`, deferred `DualRingSpinner` geometry updates on `BoundsProperty` to `DispatcherPriority.Render`, and added `double.IsFinite()` guards across `ClipRangeSlider`, `BandwidthGraphControl`, `ProgressBar`, and `Slider` bindings.
+  - Populated `yt_dlp_version` in Desktop telemetry heartbeats via `PlatformUtils.DetectBundledYtDlpVersion()`.
+- **Resilient YouTube Stream Inspection & CI Health Monitoring (`extractor.py`, `engine.py`, `check_extractor_health.py`, `requirements.txt`, `extractor_health.yml`)**:
+  - Captured real `yt-dlp` errors in `YTDLPLogger.last_error` so `YTDLPExtractor.extract_info()` surfaces root causes instead of generic metadata errors.
+  - Updated `DownloadEngine.inspect()` to auto-detect `Platform.YOUTUBE` and rotate `player_client` profiles on retryable inspection failures.
+  - Switched `yt-dlp` dependency to `yt-dlp[default]>=2026.8.19` (`yt-dlp-ejs`), enabled Deno in the daily health workflow, and added CI datacenter bot-gate verification via YouTube oEmbed.
+- **Android Uncaught Crash Reporting (`UniversalDownloaderApp.kt`, `DownloaderRepository.kt`)**:
+  - Added `DownloaderRepository.recordCrashBlocking()` and wired `UniversalDownloaderApp.setupCrashHandler()` to report uncaught Android crashes with real `install_id` and stack traces.
+- **Full Maintainer Analytics & Remote Policy Editor (`scripts/view_analytics.py`)**:
+  - Removed hardcoded GUI crash caps (`crash_limit=None`), added `extractor_stats` to device queries, joined `device_installs` onto crash reports, and added `--all-crashes` and `--full-devices` CLI flags.
+  - Added an interactive **Version Policy** tab (with live impact preview, Neon `app_version_policy` persistence, and optional `version_policy.json` sync), crash/device cross-tab filtering, friend-tag editing, stack-trace management, and runtime Neon connection switching.
+
+---
+
+## [5.8.0] - 2026-12-19
+
+### Playback, Queue Workflows & Modular Refactorings
+
+Universal Media Downloader v5.8.0 refined clip playback and queue workflows across Desktop and Android, introduced deduplicated batch queue imports on Android, and modularized Win32/Desktop helpers.
+
+### Added & Improved
+
+- **Downloader Playback & Queue Workflows (`DownloaderClient.cs`, `MainWindow`, `DownloaderRepository.kt`, `MainViewModel.kt`)**:
+  - Improved clip player synchronization, history/queue refresh behavior, and repository download handling across Desktop and Android.
+- **Android Deduplicated Batch Queuing (`MainViewModel.kt`)**:
+  - Added `addBatchToQueue(rawUrls)` to parse multi-line URL pastes, normalize deep links (`udloader://` and `youtu.be`), validate hosts, and deduplicate against queued URLs.
+- **Desktop & Core Modularization (`MainWindow.SearchAndLogs.cs`, `MainWindow.AiStudio.cs`, `DownloaderClient.cs`, `utils/fs.py`)**:
+  - Extracted Search/Logs and AI Studio handlers into partial classes, parsed Search/Sniff JSON payloads via source-generated `DownloaderJsonContext`, and unified 64-bit Win32 `WinDLL` prototypes in `universal_downloader/utils/fs.py`.
+
+---
+
 ## [5.7.0] - 2026-12-15
 
 ### Resilient HTTP Range Resumption, Modular Desktop Architecture, Portrait Sizing & Expanded Cross-Platform Tests

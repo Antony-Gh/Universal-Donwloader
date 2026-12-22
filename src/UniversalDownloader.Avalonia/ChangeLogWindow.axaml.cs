@@ -11,7 +11,7 @@ public partial class ChangeLogWindow : Window
 {
     private readonly bool _isArabic;
 
-    public ChangeLogWindow() : this("5.8.0", false)
+    public ChangeLogWindow() : this("5.9.0", false)
     {
     }
 
@@ -36,20 +36,20 @@ public partial class ChangeLogWindow : Window
             WhatsNewSubtitleText.Text = "تم تحديث برنامج Universal Media Downloader بنجاح. إليك أبرز المزايا والإصلاحات الجديدة.";
             ReleaseStatusBadge.Text = "أحدث إصدار";
             HighlightsHeader.Text = "أبرز التحسينات والمزايا الجديدة";
-            ReleaseSummaryTitle.Text = "إصلاح خطأ ما بعد التحميل (-1073741819) ورسم السرعة والمخطط البياني المباشر";
-            ReleaseSummaryDesc.Text = "يصلح الإصدار 5.6.1 خطأ الذاكرة (-1073741819) بعد التحميل عند تفعيل التحقق التلقائي من البصمة على ويندوز 64-بت، ويُعيد عرض حالة التحميل والسرعة والوقت المتبقي ومخطط النطاق الترددي المباشر لجميع الروابط.";
+            ReleaseSummaryTitle.Text = "استقرار الواجهة، فحص روابط يوتيوب، وتقارير الأعطال المتكاملة";
+            ReleaseSummaryDesc.Text = "يصلح الإصدار 5.9.0 خطأ التخطيط في واجهة Avalonia (Invalid Arrange rectangle)، ويحسّن فحص روابط يوتيوب بالتبديل التلقائي بين عملاء التشغيل، ويضيف تقارير أعطال أندرويد ولوحة تحكم سياسات الإصدار.";
 
-            Feature1Title.Text = "إصلاح خطأ -1073741819 بعد التحميل على ويندوز";
-            Feature1Desc.Text = "تحديد أنواع مؤشرات Win32 64-bit الصريحة لفحص الحافظة وتمرير الأوامر لمنع أي تعطل للذاكرة عند التحقق من البصمة بعد انتهاء التحميل.";
+            Feature1Title.Text = "إصلاح خطأ التخطيط والمهام غير المراقبة في Avalonia";
+            Feature1Desc.Text = "تأمين أبعاد عناصر DualRingSpinner وClipRangeSlider ومخطط السرعة وأشرطة التقدم ضد القيم غير المحدودة، وتسجيل معرف الجهاز وتتبع المكدس الحقيقي في CrashReporter.";
 
-            Feature2Title.Text = "عرض حالة التحميل الفورية والسرعة والوقت المتبقي";
-            Feature2Desc.Text = "تحديث الحالة مباشرة من 'استخراج الوسائط' إلى 'جاري التحميل' وحساب السرعة والوقت المتبقي تلقائياً لروابط TikTok والتحميل المباشر دون البقاء على 'Calculating...'.";
+            Feature2Title.Text = "فحص أكثر مرونة لروابط يوتيوب وعرض الأخطاء الحقيقية";
+            Feature2Desc.Text = "الكشف التلقائي عن روابط يوتيوب والتبديل بين ملفات العملاء عند الفشل مع إظهار رسالة خطأ yt-dlp الدقيقة وتضمين دعم yt-dlp-ejs.";
 
-            Feature3Title.Text = "رسم منحنيات السرعة ومخطط النطاق الترددي فوراً";
-            Feature3Desc.Text = "رسم المخطط البياني وإحصاءات السرعة القصوى والحالية بدءاً من أول حزمة مستلمة حتى للمقاطع السريعة والصغيرة.";
+            Feature3Title.Text = "تحسينات التشغيل والانتظار وإزالة الروابط المكررة";
+            Feature3Desc.Text = "تطوير مزامنة مشغل المقاطع وإدارة قوائم الانتظار ودعم إضافة الروابط المتعددة بدون تكرار في أندرويد مع تحليل JSON أسرع.";
 
-            Feature4Title.Text = "يتضمن كافة تحسينات مشغل الوسائط v5.6.0";
-            Feature4Desc.Text = "يتضمن مشغل Media3 ExoPlayer لأندرويد، والتحكم بسرعة التشغيل (0.5x–2.0x)، وذاكرة التخزين المؤقت للإطارات، وصوت Linux وmacOS المتزامن.";
+            Feature4Title.Text = "تقارير أعطال أندرويد ولوحة إدارة السياسات والتحليلات";
+            Feature4Desc.Text = "إرسال تقارير الأعطال من أندرويد، ورصد إصدار yt-dlp من سطح المكتب، وإتاحة تعديل سياسات الإصدارات وعرض كافة الأجهزة والأعطال من الواجهة.";
 
             FullChangelogHeader.Text = "سجل التغييرات الكامل";
             ViewOnlineButton.Content = "عرض السجل كاملاً على GitHub";
@@ -97,11 +97,10 @@ public partial class ChangeLogWindow : Window
         }
 
         ChangelogRawText.Text = $"Universal Media Downloader v{currentVersion}\n" +
-                                "- Fix -1073741819 (0xC0000005) post-download crash on 64-bit Windows with explicit ctypes WinDLL prototypes.\n" +
-                                "- Transition StatusLabel cleanly from 'Extracting...' to 'Downloading media (...%)' on active downloads.\n" +
-                                "- Compute smoothed byte-rate speed & ETA in ProgressRenderer and C# OnProgressChanged when omitted.\n" +
-                                "- Render LiveBandwidthGraph curves immediately from sample #1 and show 'Done'/'00:00' instead of 'Calculating...'.\n" +
-                                "- Includes full v5.6.0 Media3 ExoPlayer Android upgrade, 0.5x-2.0x speed, LRU frame cache, and Linux/macOS audio.";
+                                "- Fix Avalonia 'Invalid Arrange rectangle.' layout & unobserved-task crash with finite bounds guards and deferred DualRingSpinner metrics.\n" +
+                                "- Capture real device install_id and flattened inner stack traces in Desktop CrashReporter, plus uncaught crash reporting on Android.\n" +
+                                "- Auto-detect YouTube in engine.inspect(), rotate player clients on failure, surface exact yt-dlp errors, and enable yt-dlp[default] EJS.\n" +
+                                "- Improve playback/queue workflows, deduplicated Android batch queuing, and full analytics GUI with live Version Policy editing.";
     }
 
     private void ViewOnlineButton_Click(object? sender, RoutedEventArgs e)
