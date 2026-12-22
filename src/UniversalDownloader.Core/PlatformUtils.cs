@@ -1171,6 +1171,51 @@ public static class PlatformUtils
         }
     }
 
+    public static string? DetectBundledYtDlpVersion(string? customStateFile = null)
+    {
+        try
+        {
+            var binDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "UniversalDownloader",
+                "bin"
+            );
+            var exeName = IsWindows ? "yt-dlp.exe" : "yt-dlp";
+            var candidate = File.Exists(Path.Combine(binDir, exeName))
+                ? Path.Combine(binDir, exeName)
+                : exeName;
+
+            var state = LoadTelemetryState(customStateFile);
+            if (string.Equals(state.YtDlpPath, candidate, StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrWhiteSpace(state.YtDlpVersion))
+            {
+                return state.YtDlpVersion;
+            }
+
+            using var proc = Process.Start(new ProcessStartInfo(candidate, "--version")
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            });
+            if (proc == null) return null;
+            var firstLine = proc.StandardOutput.ReadLine();
+            proc.WaitForExit(1500);
+            var ver = firstLine?.Trim();
+            if (string.IsNullOrWhiteSpace(ver)) return null;
+            if (ver.Length > 32) ver = ver[..32];
+            state.YtDlpPath = candidate;
+            state.YtDlpVersion = ver;
+            SaveTelemetryState(state, customStateFile);
+            return ver;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     public static string NormalizeExtractorName(string? urlOrPlatform)
     {
         if (string.IsNullOrWhiteSpace(urlOrPlatform)) return "generic";
@@ -1334,6 +1379,7 @@ public static class PlatformUtils
             var themePreset = settings?.ThemePreset ?? "default";
             var powerSource = DetectPowerSource();
             var diskBucket = DetectDiskFreeBucket(settings?.OutputDirectory);
+            var ytDlpVer = DetectBundledYtDlpVersion();
             var ffmpegVer = DetectBundledFfmpegVersion();
 
             var settingsFlags = new Dictionary<string, bool>();
@@ -1374,7 +1420,7 @@ public static class PlatformUtils
                 $"'{escLocale}', '{escTz}', {cpuCores}, '{escArch}', {escRam}, '{escScreen}', '{escConn}', {escFriend}, " +
                 $"{SqlStrOrNull(gpuModel, 128)}, {SqlStrOrNull(cpuBrand, 128)}, {SqlStrOrNull(clientSurface, 32)}, " +
                 $"{SqlStrOrNull(appLang, 16)}, {SqlStrOrNull(themePreset, 32)}, {SqlStrOrNull(powerSource, 16)}, " +
-                $"{SqlStrOrNull(diskBucket, 16)}, NULL, {SqlStrOrNull(ffmpegVer, 32)}, " +
+                $"{SqlStrOrNull(diskBucket, 16)}, {SqlStrOrNull(ytDlpVer, 32)}, {SqlStrOrNull(ffmpegVer, 32)}, " +
                 $"{SqlStrOrNull(settingsJson, 2048)}, {state.DownloadsOk}, {state.DownloadsFailed}, " +
                 $"{SqlStrOrNull(extractorJson, 4096)}, {SqlStrOrNull(featuresCsv, 1024)});";
 

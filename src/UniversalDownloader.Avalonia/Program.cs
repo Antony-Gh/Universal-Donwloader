@@ -31,6 +31,18 @@ sealed class Program
         TaskScheduler.UnobservedTaskException += (s, e) =>
         {
             Core.CrashReporter.RecordCrash(e.Exception, "Desktop");
+            e.SetObserved();
+        };
+
+        global::Avalonia.Threading.Dispatcher.UIThread.UnhandledException += (s, e) =>
+        {
+            Core.CrashReporter.RecordCrash(e.Exception, "Desktop");
+            // Prevent benign layout measurement/arrange transients from crashing the UI loop
+            if (e.Exception is InvalidOperationException ioe &&
+                ioe.Message.Contains("Invalid Arrange rectangle", StringComparison.OrdinalIgnoreCase))
+            {
+                e.Handled = true;
+            }
         };
 
         BuildAvaloniaApp()

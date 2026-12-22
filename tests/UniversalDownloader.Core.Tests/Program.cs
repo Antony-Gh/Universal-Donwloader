@@ -1762,8 +1762,29 @@ RunTest("PlatformUtils.SanitizeFilename handles reserved DOS names, invalid char
     AssertTrue(PlatformUtils.SanitizeFilename(new string('a', 260)).Length <= 180, "Clamps length <= 180");
 });
 
-RunTest("CrashReporter.RecordCrash and MiniMediaPlayer handle edge cases without throwing", () =>
+RunTest("CrashReporter.RecordCrash, ExtractCrashDetails, and MiniMediaPlayer handle edge cases without throwing", () =>
 {
+    var inner = new InvalidOperationException("Invalid Arrange rectangle.");
+    try
+    {
+        throw inner;
+    }
+    catch (InvalidOperationException caught)
+    {
+        var agg = new AggregateException("A Task's exception(s) were not observed", caught);
+        var (errType, errMsg, stackTrace) = CrashReporter.ExtractCrashDetails(agg);
+        AssertEqual("InvalidOperationException", errType);
+        AssertTrue(errMsg.Contains("Invalid Arrange rectangle."), "Error message preserves inner exception message");
+        AssertTrue(!string.IsNullOrWhiteSpace(stackTrace) && stackTrace.Contains("InvalidOperationException"), "Stack trace extracted from AggregateException inner exception");
+    }
+
+    var installId = PlatformUtils.GetOrCreateInstallId();
+    AssertTrue(Guid.TryParse(installId, out var parsedId) && parsedId != Guid.Empty, "GetOrCreateInstallId returns a non-empty UUID");
+
+    var sanitized = CrashReporter.SanitizeStackTrace(@"at App.Main() in C:\Users\anthonygaius\source\Program.cs:line 12");
+    AssertTrue(!sanitized.Contains("anthonygaius"), "SanitizeStackTrace masks local username");
+    AssertTrue(sanitized.Contains(@"[USER]"), "SanitizeStackTrace replaces username with [USER]");
+
     CrashReporter.RecordCrash(new InvalidOperationException("Quote's test"), "UnitTests");
     using var player = new UniversalDownloader.Core.Media.MiniMediaPlayer();
     player.SetVolume(150);

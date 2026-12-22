@@ -28,6 +28,9 @@ public sealed class LocalDeviceTelemetryState
     [JsonPropertyName("ffmpeg_version")]
     public string? FfmpegVersion { get; set; }
 
+    [JsonPropertyName("yt_dlp_path")]
+    public string? YtDlpPath { get; set; }
+
     [JsonPropertyName("yt_dlp_version")]
     public string? YtDlpVersion { get; set; }
 

@@ -30,7 +30,7 @@ public class BandwidthGraphControl : Control
 
     public void AddSample(double speedBytesPerSec)
     {
-        _currentSpeed = Math.Max(0, speedBytesPerSec);
+        _currentSpeed = double.IsFinite(speedBytesPerSec) ? Math.Max(0, speedBytesPerSec) : 0;
         _samples.Add(_currentSpeed);
         if (_samples.Count > MaxSamples)
         {
@@ -60,7 +60,7 @@ public class BandwidthGraphControl : Control
         base.Render(context);
 
         var bounds = Bounds;
-        if (bounds.Width <= 10 || bounds.Height <= 10) return;
+        if (!double.IsFinite(bounds.Width) || !double.IsFinite(bounds.Height) || bounds.Width <= 10 || bounds.Height <= 10) return;
 
         double width = bounds.Width;
         double height = bounds.Height;

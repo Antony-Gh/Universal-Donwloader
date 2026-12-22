@@ -2277,6 +2277,39 @@ class DownloaderRepository(private val appContext: Context) {
         }
     }
 
+    fun recordCrashBlocking(
+        installId: String,
+        throwable: Throwable,
+        prefsStore: com.universaldownloader.app.data.PreferencesStore? = null,
+    ): Boolean {
+        return try {
+            if (prefsStore != null && !prefsStore.isTelemetryEnabled()) return false
+            val appVersion = com.universaldownloader.app.BuildConfig.VERSION_NAME
+            val osName = "Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})"
+            val errType = (throwable::class.java.simpleName.ifBlank { "Throwable" }).take(128).replace("'", "''")
+            val errMsg = (throwable.message ?: throwable.toString()).take(2048).replace("'", "''")
+            val trace = android.util.Log.getStackTraceString(throwable)
+                .ifBlank { throwable.stackTraceToString() }
+                .take(8192)
+                .replace("'", "''")
+            val escId = installId.replace("'", "''")
+            val escVer = appVersion.replace("'", "''")
+            val escOs = osName.replace("'", "''")
+
+            val sql = "SELECT record_crash_report(" +
+                "'$escId'::UUID, " +
+                "'$escVer', " +
+                "'Android', " +
+                "'$escOs', " +
+                "'$errType', " +
+                "'$errMsg', " +
+                "'$trace');"
+            postNeonSql(sql, appVersion)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun isWifiConnected(): Boolean {
         val connMgr = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
         val activeNet = connMgr?.activeNetwork

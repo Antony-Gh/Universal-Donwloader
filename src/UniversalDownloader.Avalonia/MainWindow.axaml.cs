@@ -369,7 +369,9 @@ public partial class MainWindow : Window
             // Lazy load history and subscriptions in background so UI thread never stutters
             Dispatcher.UIThread.Post(() => _ = LoadHistoryAsync(), DispatcherPriority.Background);
             Dispatcher.UIThread.Post(() => _ = LoadSubscriptionsAsync(), DispatcherPriority.Background);
-            Dispatcher.UIThread.Post(async () => await CheckClipboardForMediaUrlAsync(), DispatcherPriority.Background);
+            Dispatcher.UIThread.Post(() => _ = CheckClipboardForMediaUrlAsync().ContinueWith(
+                t => { if (t.IsFaulted && t.Exception != null) _ = t.Exception; },
+                TaskScheduler.Default), DispatcherPriority.Background);
 
             if (PlatformUtils.IsWindows)
             {
@@ -1656,19 +1658,20 @@ public partial class MainWindow : Window
                 etaText = "--:--";
             }
 
+            double safePct = double.IsFinite(e.Percent) ? Math.Clamp(e.Percent, 0.0, 100.0) : 0.0;
             Dispatcher.UIThread.Post(() =>
             {
                 DownloadProgressBar.IsIndeterminate = false;
-                DownloadProgressBar.Value = Math.Clamp(e.Percent, 0, 100);
-                PercentLabel.Text = $"{e.Percent:F1}%";
-                StatusLabel.Text = e.Percent >= 100.0
+                DownloadProgressBar.Value = safePct;
+                PercentLabel.Text = $"{safePct:F1}%";
+                StatusLabel.Text = safePct >= 100.0
                     ? "Processing downloaded file..."
-                    : $"Downloading media ({e.Percent:F1}%)...";
+                    : $"Downloading media ({safePct:F1}%)...";
                 DetailsLabel.Text = $"{e.DownloadedFormatted} / {e.TotalFormatted} • {speedText}";
                 EtaLabel.Text = $"ETA: {etaText}";
-                GlobalStatusText.Text = e.Percent >= 100.0
+                GlobalStatusText.Text = safePct >= 100.0
                     ? "Finalizing downloaded file..."
-                    : $"Downloading: {e.Percent:F1}% at {speedText}";
+                    : $"Downloading: {safePct:F1}% at {speedText}";
                 if (effectiveSpeed is > 0)
                 {
                     LiveBandwidthGraph.AddSample(effectiveSpeed.Value);

@@ -49,6 +49,7 @@ public sealed class DualRingSpinner : Grid
     private readonly RotateTransform _innerRotate = new(0);
     private readonly DispatcherTimer _timer;
     private bool _isAttached;
+    private bool _metricsPending;
 
     public DualRingSpinner()
     {
@@ -119,9 +120,13 @@ public sealed class DualRingSpinner : Grid
             {
                 _trackRing.Stroke = TrackBrush;
             }
-            else if (e.Property == WidthProperty || e.Property == HeightProperty || e.Property == BoundsProperty)
+            else if (e.Property == WidthProperty || e.Property == HeightProperty)
             {
                 UpdateGeometryMetrics();
+            }
+            else if (e.Property == BoundsProperty)
+            {
+                ScheduleGeometryMetricsUpdate();
             }
             else if (e.Property == IsVisibleProperty)
             {
@@ -148,15 +153,28 @@ public sealed class DualRingSpinner : Grid
         base.OnDetachedFromVisualTree(e);
     }
 
+    private void ScheduleGeometryMetricsUpdate()
+    {
+        if (_metricsPending) return;
+        _metricsPending = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _metricsPending = false;
+            UpdateGeometryMetrics();
+        }, DispatcherPriority.Render);
+    }
+
     private void UpdateGeometryMetrics()
     {
-        double w = double.IsNaN(Width) ? Bounds.Width : Width;
-        double h = double.IsNaN(Height) ? Bounds.Height : Height;
-        double size = Math.Max(10.0, Math.Min(w > 0 ? w : 16.0, h > 0 ? h : 16.0));
+        double rawW = double.IsFinite(Width) ? Width : Bounds.Width;
+        double rawH = double.IsFinite(Height) ? Height : Bounds.Height;
+        double w = double.IsFinite(rawW) && rawW > 0 ? rawW : 16.0;
+        double h = double.IsFinite(rawH) && rawH > 0 ? rawH : 16.0;
+        double size = Math.Max(10.0, Math.Min(w, h));
 
         double outerStroke = Math.Clamp(size * 0.125, 1.8, 3.6);
         double innerStroke = Math.Clamp(size * 0.105, 1.5, 3.0);
-        double inset = Math.Max(3.0, Math.Round(size * 0.23));
+        double inset = Math.Min(size * 0.35, Math.Max(2.0, Math.Round(size * 0.23)));
 
         _trackRing.StrokeThickness = Math.Max(1.2, outerStroke * 0.75);
         _outerArc.StrokeThickness = outerStroke;

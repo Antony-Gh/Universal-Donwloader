@@ -38,6 +38,15 @@ class UniversalDownloaderApp : Application() {
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             try {
                 android.util.Log.e("UniversalDownloader", "Uncaught application crash", throwable)
+                if (preferencesStore.isTelemetryEnabled()) {
+                    val installId = preferencesStore.getOrCreateInstallId()
+                    val t = Thread({
+                        repository.recordCrashBlocking(installId, throwable, preferencesStore)
+                    }, "UD-AndroidCrash")
+                    t.isDaemon = true
+                    t.start()
+                    t.join(2500)
+                }
             } catch (_: Exception) {}
             defaultHandler?.uncaughtException(thread, throwable)
         }

@@ -53,8 +53,8 @@ public partial class MainWindow
 
         if (!_isMiniPlayerSeeking)
         {
-            double pos = _miniPlayer.GetCurrentPositionSeconds();
-            double dur = _miniPlayer.DurationSeconds;
+            double pos = double.IsFinite(_miniPlayer.GetCurrentPositionSeconds()) ? Math.Max(0.0, _miniPlayer.GetCurrentPositionSeconds()) : 0.0;
+            double dur = double.IsFinite(_miniPlayer.DurationSeconds) ? _miniPlayer.DurationSeconds : 0.0;
             string timeStr = dur > 0
                 ? $"{FormatPlayerTime(pos)} / {FormatPlayerTime(dur)}"
                 : $"{FormatPlayerTime(pos)} / --:--";
@@ -728,12 +728,13 @@ public partial class MainWindow
                             _lastFullscreenClockText = clock;
                             FullscreenTimeBadge.Text = clock;
                         }
-                        double fsMax = Math.Max(1.0, totalTimeline);
+                        double fsMax = double.IsFinite(totalTimeline) ? Math.Max(1.0, totalTimeline) : 100.0;
+                        double safePos = double.IsFinite(pos) ? Math.Clamp(pos, 0.0, fsMax) : 0.0;
                         if (Math.Abs(FullscreenSeekSlider.Maximum - fsMax) > 0.5)
                         {
                             FullscreenSeekSlider.Maximum = fsMax;
                         }
-                        FullscreenSeekSlider.Value = Math.Clamp(pos, 0.0, fsMax);
+                        FullscreenSeekSlider.Value = safePos;
                     }
                 }),
                 onCompleted: () => Dispatcher.UIThread.Post(() =>

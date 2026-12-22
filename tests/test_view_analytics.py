@@ -8,9 +8,12 @@ from unittest.mock import MagicMock, patch
 from scripts.view_analytics import (
     build_device_where_clause,
     collect_all_analytics,
+    evaluate_policy_for_version,
     export_csv_bundle,
     render_report,
     resolve_credentials,
+    save_local_version_policy_file,
+    save_version_policy_to_neon,
 )
 
 
@@ -307,5 +310,67 @@ def test_analytics_dashboard_ui_renders_and_filters():
         app.tree_crashes.selection_set(crash_children[0])
         app._on_crash_selected()
         assert "at Saver.Write()" in app.crash_trace_text.get("1.0", "end")
+
+        # Verify Policy Editor & Live Impact Preview
+        assert app.policy_latest_var.get() == "5.3.0"
+        assert app.policy_min_var.get() == "5.2.0"
+        assert len(app.tree_policy_preview.get_children()) == 1
+        app.policy_min_var.set("5.4.0")
+        app._refresh_policy_preview()
+        preview_vals = app.tree_policy_preview.item(app.tree_policy_preview.get_children()[0], "values")
+        assert "Blocked" in preview_vals[3]
+
+        # Verify Crash filter & Inspect Device jump
+        app.crash_platform_var.set("Android")
+        app._apply_crash_filters()
+        assert len(app.tree_crashes.get_children()) == 0
+        app._clear_crash_filters()
+        assert len(app.tree_crashes.get_children()) == 1
+        app.tree_crashes.selection_set(app.tree_crashes.get_children()[0])
+        app._inspect_crash_device()
+        assert len(app.tree_devices.get_children()) == 1
     finally:
         root.destroy()
+
+
+def test_version_policy_evaluation_and_persistence(tmp_path: Path):
+    policy = {
+        "min_supported_version": "5.2.0",
+        "latest_version": "5.8.0",
+        "blocked_versions": ["5.3.0"],
+        "enforcement_mode": "block",
+        "download_url": "https://github.com/Antony-Gh/Universal-Donwloader/releases/latest",
+        "sunset_message": "Please update.",
+    }
+    assert evaluate_policy_for_version("5.8.0", policy) == "Supported"
+    assert evaluate_policy_for_version("5.1.0", policy) == "Blocked (< Min)"
+    assert evaluate_policy_for_version("5.3.0", policy) == "Blocked (Explicit)"
+
+    warn_policy = dict(policy, enforcement_mode="warn")
+    assert evaluate_policy_for_version("5.1.0", warn_policy) == "Warned"
+
+    allow_policy = dict(policy, enforcement_mode="allow")
+    assert "Allowed" in evaluate_policy_for_version("1.0.0", allow_policy)
+
+    captured_sql = []
+
+    def fake_urlopen(req, timeout=12.0):
+        body = json.loads(req.data.decode("utf-8"))
+        captured_sql.append(body["query"])
+        resp = MagicMock()
+        resp.read.return_value = json.dumps({"rows": [policy]}).encode("utf-8")
+        resp.__enter__.return_value = resp
+        return resp
+
+    with patch("urllib.request.urlopen", side_effect=fake_urlopen):
+        saved = save_version_policy_to_neon("postgresql://owner:pw@ep-test.aws.neon.tech/neondb?sslmode=require", policy)
+
+    assert saved["latest_version"] == "5.8.0"
+    assert "INSERT INTO app_version_policy" in captured_sql[0]
+    assert "ARRAY['5.3.0']::TEXT[]" in captured_sql[0]
+
+    local_file = tmp_path / "version_policy.json"
+    save_local_version_policy_file(policy, local_file)
+    written = json.loads(local_file.read_text(encoding="utf-8"))
+    assert written["blocked_versions"] == ["5.3.0"]
+    assert written["enforcement_mode"] == "block"

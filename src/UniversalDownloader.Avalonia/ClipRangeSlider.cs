@@ -110,9 +110,11 @@ public sealed class ClipRangeSlider : Control
 
     public void SetBoundsAndRange(double maximumSeconds, double startSeconds, double endSeconds)
     {
-        double safeMax = Math.Max(1.0, maximumSeconds);
-        double safeStart = Math.Clamp(startSeconds, 0.0, safeMax);
-        double safeEnd = Math.Clamp(endSeconds, safeStart, safeMax);
+        double safeMax = double.IsFinite(maximumSeconds) ? Math.Max(1.0, maximumSeconds) : 100.0;
+        double rawStart = double.IsFinite(startSeconds) ? startSeconds : 0.0;
+        double rawEnd = double.IsFinite(endSeconds) ? endSeconds : safeMax;
+        double safeStart = Math.Clamp(rawStart, 0.0, safeMax);
+        double safeEnd = Math.Clamp(rawEnd, safeStart, safeMax);
         Minimum = 0.0;
         Maximum = safeMax;
         StartValue = safeStart;
@@ -121,7 +123,7 @@ public sealed class ClipRangeSlider : Control
 
     protected override Size MeasureOverride(Size availableSize)
     {
-        double w = double.IsInfinity(availableSize.Width) ? 320 : availableSize.Width;
+        double w = double.IsFinite(availableSize.Width) ? Math.Max(0.0, availableSize.Width) : 320.0;
         return new Size(w, 38);
     }
 
@@ -146,7 +148,7 @@ public sealed class ClipRangeSlider : Control
 
         double w = Bounds.Width;
         double h = Bounds.Height;
-        if (w <= HorizontalPad * 2 || h <= 0) return;
+        if (!double.IsFinite(w) || !double.IsFinite(h) || w <= HorizontalPad * 2 || h <= 0) return;
 
         double cy = h * 0.5;
         double trackLeft = HorizontalPad;

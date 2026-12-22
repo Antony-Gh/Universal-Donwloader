@@ -152,10 +152,11 @@ public partial class MainWindow
                     worker.RawOutputReceived += OnRawOutputReceived;
                     worker.ProgressChanged += (_, prog) =>
                     {
+                        double pct = double.IsFinite(prog.Percent) ? Math.Clamp(prog.Percent, 0.0, 100.0) : 0.0;
                         Dispatcher.UIThread.Post(() =>
                         {
-                            item.Progress = prog.Percent;
-                            item.StatusDetail = $"{prog.Percent:F1}% • {prog.SpeedFormatted} • ETA {prog.EtaFormatted}";
+                            item.Progress = pct;
+                            item.StatusDetail = $"{pct:F1}% • {prog.SpeedFormatted} • ETA {prog.EtaFormatted}";
                         });
                     };
                     worker.StatusChanged += (_, st) =>

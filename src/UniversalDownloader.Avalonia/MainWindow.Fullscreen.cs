@@ -157,8 +157,12 @@ public partial class MainWindow
                 FullscreenTimeBadge.Text = clock;
                 if (!_isFullscreenSeeking)
                 {
-                    FullscreenSeekSlider.Maximum = Math.Max(1.0, _fullscreenDuration > 0 ? _fullscreenDuration : Math.Max(100.0, pos + 10.0));
-                    FullscreenSeekSlider.Value = Math.Clamp(pos, 0.0, FullscreenSeekSlider.Maximum);
+                    double safePos = double.IsFinite(pos) ? Math.Max(0.0, pos) : 0.0;
+                    double fsMax = _fullscreenDuration > 0 && double.IsFinite(_fullscreenDuration)
+                        ? Math.Max(1.0, _fullscreenDuration)
+                        : Math.Max(100.0, safePos + 10.0);
+                    FullscreenSeekSlider.Maximum = fsMax;
+                    FullscreenSeekSlider.Value = Math.Clamp(safePos, 0.0, fsMax);
                 }
             }),
             onCompleted: () => Dispatcher.UIThread.Post(() =>
@@ -206,10 +210,12 @@ public partial class MainWindow
         FullscreenPlayIcon.IsVisible = !isPlaying;
         FullscreenPauseIcon.IsVisible = isPlaying;
         FullscreenPlayPauseText.Text = isPlaying ? "Pause" : (_isClipPaused ? "Resume" : "Play");
-        FullscreenSeekSlider.Maximum = Math.Max(1.0, totalDur);
+        double safeTotalDur = double.IsFinite(totalDur) ? Math.Max(1.0, totalDur) : 100.0;
+        double safeClipPos = double.IsFinite(pos) ? Math.Clamp(pos, 0.0, safeTotalDur) : 0.0;
+        FullscreenSeekSlider.Maximum = safeTotalDur;
         if (!_isFullscreenSeeking)
         {
-            FullscreenSeekSlider.Value = Math.Clamp(pos, 0.0, FullscreenSeekSlider.Maximum);
+            FullscreenSeekSlider.Value = safeClipPos;
         }
         FullscreenTimeBadge.Text = totalDur > 0
             ? $"{VideoSection.FormatClock(pos)} / {VideoSection.FormatClock(totalDur)}"
