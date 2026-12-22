@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import sys
+import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,6 +23,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from universal_downloader.engine import DownloadEngine
 from universal_downloader.models import AppConfig, Platform
+from universal_downloader.utils.net import detect_platform
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 LOGGER = logging.getLogger("extractor_health")
@@ -66,6 +68,27 @@ class HealthCheckResult:
     stream_count: int = 0
     error_message: Optional[str] = None
     required: bool = True
+    auth_gated: bool = False
+
+
+BOT_OR_AUTH_MARKERS = (
+    "sign in to confirm",
+    "not a bot",
+    "bot detection",
+    "login required",
+    "only works when logged-in",
+    "account authentication is required",
+    "use --cookies",
+)
+
+
+def _is_ci_environment() -> bool:
+    return bool(os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS"))
+
+
+def _is_bot_or_auth_error(message: str) -> bool:
+    lowered = (message or "").lower()
+    return any(marker in lowered for marker in BOT_OR_AUTH_MARKERS)
 
 
 def run_health_check(
@@ -94,14 +117,33 @@ def run_health_check(
         )
     except Exception as exc:
         elapsed = time.time() - start_t
-        LOGGER.warning("Health check failed for %s: %s", platform_name, exc)
+        err_msg = str(exc)
+        LOGGER.warning("Health check failed for %s: %s", platform_name, err_msg)
+
+        auth_gated = False
+        has_cookies = bool(
+            getattr(engine.config, "cookies_file", None)
+            or getattr(engine.config, "cookies_from_browser", None)
+        )
+        if (
+            _is_ci_environment()
+            and not has_cookies
+            and detect_platform(url) == Platform.YOUTUBE
+            and _is_bot_or_auth_error(err_msg)
+        ):
+            oembed = DownloadEngine._fallback_youtube_oembed(url)
+            if oembed and oembed.get("title"):
+                auth_gated = True
+                err_msg = f"{err_msg[:80]} (oEmbed verified: {oembed['title']})"
+
         return HealthCheckResult(
             platform=platform_name,
             url=url,
             success=False,
             latency_sec=round(elapsed, 2),
-            error_message=str(exc)[:120],
+            error_message=err_msg[:120],
             required=required,
+            auth_gated=auth_gated,
         )
 
 
@@ -109,7 +151,9 @@ def generate_markdown_report(results: List[HealthCheckResult]) -> str:
     """Generate a GitHub Flavored Markdown summary report table."""
     total = len(results)
     passed = sum(1 for r in results if r.success)
-    required_failed = sum(1 for r in results if r.required and not r.success)
+    required_failed = sum(
+        1 for r in results if r.required and not r.success and not r.auth_gated
+    )
     overall_badge = "🟢 ALL OPERATIONAL" if required_failed == 0 else f"🔴 {required_failed} EXTRACTOR(S) FAILING"
 
     lines = [
@@ -125,6 +169,8 @@ def generate_markdown_report(results: List[HealthCheckResult]) -> str:
     for r in results:
         if r.success:
             status_icon = "✅ Operational"
+        elif r.auth_gated:
+            status_icon = "⚠️ Bot-Gated (CI IP)"
         elif not r.required:
             status_icon = "⚠️ Auth/Optional"
         else:
@@ -145,18 +191,34 @@ def main() -> int:
     parser.add_argument("--json", action="store_true", help="Print results as JSON.")
     args = parser.parse_args()
 
-    config = AppConfig(timeout=30, retries=1)
-    engine = DownloadEngine(config)
+    cookies_env = (
+        os.environ.get("EXTRACTOR_HEALTH_COOKIES")
+        or os.environ.get("YOUTUBE_COOKIES")
+        or ""
+    ).strip()
+    temp_cookie_path: Optional[Path] = None
+    if cookies_env:
+        fd, raw_path = tempfile.mkstemp(prefix="ud_health_cookies_", suffix=".txt")
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(cookies_env)
+        temp_cookie_path = Path(raw_path)
 
-    results: List[HealthCheckResult] = []
-    for item in CANONICAL_HEALTH_TARGETS:
-        res = run_health_check(
-            engine,
-            item["platform"],
-            item["url"],
-            required=bool(item.get("required", True)),
-        )
-        results.append(res)
+    try:
+        config = AppConfig(timeout=30, retries=1, cookies_file=temp_cookie_path)
+        engine = DownloadEngine(config)
+
+        results: List[HealthCheckResult] = []
+        for item in CANONICAL_HEALTH_TARGETS:
+            res = run_health_check(
+                engine,
+                item["platform"],
+                item["url"],
+                required=bool(item.get("required", True)),
+            )
+            results.append(res)
+    finally:
+        if temp_cookie_path and temp_cookie_path.exists():
+            temp_cookie_path.unlink(missing_ok=True)
 
     md_report = generate_markdown_report(results)
 
@@ -183,6 +245,7 @@ def main() -> int:
                 "latency_sec": r.latency_sec,
                 "stream_count": r.stream_count,
                 "error": r.error_message,
+                "auth_gated": r.auth_gated,
             }
             for r in results
         ]
@@ -190,8 +253,10 @@ def main() -> int:
     else:
         print("\n" + md_report)
 
-    # Exit with code 1 only if any required public extractor failed
-    has_failures = any(r.required and not r.success for r in results)
+    # Exit with code 1 only if any required public extractor failed for non-auth reasons
+    has_failures = any(
+        r.required and not r.success and not r.auth_gated for r in results
+    )
     return 1 if has_failures else 0
 
 

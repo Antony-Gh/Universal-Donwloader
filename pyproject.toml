@@ -21,7 +21,7 @@ classifiers = [
     "Topic :: Multimedia :: Sound/Audio",
 ]
 dependencies = [
-    "yt-dlp>=2026.8.19",
+    "yt-dlp[default]>=2026.8.19",
     "curl-cffi>=0.10.0",
     "Pillow>=10.0.0",
 ]

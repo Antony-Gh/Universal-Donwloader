@@ -58,7 +58,7 @@ from universal_downloader.utils.fs import (
     rename_with_clean_title,
     write_metadata_file,
 )
-from universal_downloader.utils.net import detect_target
+from universal_downloader.utils.net import detect_platform, detect_target
 
 LOGGER = logging.getLogger("universal_downloader")
 
@@ -139,33 +139,58 @@ class DownloadEngine:
         flat_playlist: bool = False,
         playlist_items: Optional[str] = None,
     ) -> dict[str, Any]:
+        if platform == Platform.UNKNOWN:
+            platform = detect_platform(url)
+
         # Fast inspection for TikTok without cookies to avoid Cloudflare/Akamai bot detection & timeouts
         if (platform == Platform.TIKTOK or "tiktok.com" in url.lower()) and not getattr(self.config, "cookies_file", None) and not getattr(self.config, "cookies_from_browser", None):
             fb = self._fallback_tiktok_inspect(url)
             if fb:
                 return fb
 
-        extra_opts: dict[str, Any] = {
-            "skip_download": True,
-            "ignoreerrors": True,
-            **self.extractor.platform_extra_options(platform),
-        }
-        if flat_playlist:
-            extra_opts["extract_flat"] = "in_playlist"
-        if playlist_items:
-            extra_opts["playlist_items"] = playlist_items
-        try:
-            return self.extractor.extract_info(
-                url,
-                download=False,
-                extra=extra_opts,
-            )
-        except Exception:
-            if platform == Platform.TIKTOK or "tiktok.com" in url.lower():
-                fb = self._fallback_tiktok_inspect(url)
-                if fb:
-                    return fb
-            raise
+        max_attempts = 4 if platform == Platform.YOUTUBE else 1
+        last_exc: Optional[Exception] = None
+
+        for attempt in range(1, max_attempts + 1):
+            extra_opts: dict[str, Any] = {
+                "skip_download": True,
+                "ignoreerrors": True,
+                **self.extractor.platform_extra_options(platform, attempt=attempt),
+            }
+            if flat_playlist:
+                extra_opts["extract_flat"] = "in_playlist"
+            if playlist_items:
+                extra_opts["playlist_items"] = playlist_items
+            try:
+                return self.extractor.extract_info(
+                    url,
+                    download=False,
+                    extra=extra_opts,
+                    platform=platform,
+                )
+            except Exception as exc:
+                last_exc = exc
+                if platform == Platform.TIKTOK or "tiktok.com" in url.lower():
+                    fb = self._fallback_tiktok_inspect(url)
+                    if fb:
+                        return fb
+                if platform != Platform.YOUTUBE or attempt >= max_attempts:
+                    raise
+                lowered = str(exc).lower()
+                if any(
+                    marker in lowered
+                    for marker in ("video unavailable", "private video", "unsupported url", "copyright")
+                ):
+                    raise
+                LOGGER.info(
+                    "YouTube inspection attempt %d failed (%s); rotating player client...",
+                    attempt,
+                    exc,
+                )
+
+        if last_exc:
+            raise last_exc
+        raise ExtractionError("The extractor returned no usable metadata.")
 
     @staticmethod
     def _fallback_tiktok_inspect(url: str) -> Optional[dict[str, Any]]:

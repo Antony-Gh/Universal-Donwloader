@@ -200,6 +200,7 @@ class YTDLPLogger:
 
     def __init__(self, config: AppConfig) -> None:
         self.config = config
+        self.last_error: Optional[str] = None
 
     def debug(self, message: str) -> None:
         if self.config.debug:
@@ -218,12 +219,16 @@ class YTDLPLogger:
         LOGGER.warning(cleaned)
 
     def error(self, message: str) -> None:
-        LOGGER.debug(clean_error_message(message))
+        cleaned = clean_error_message(message)
+        if cleaned:
+            self.last_error = cleaned
+        LOGGER.debug(cleaned)
 
 
 class YTDLPExtractor:
     def __init__(self, config: AppConfig) -> None:
         self.config = config
+        self.last_error: Optional[str] = None
         self.yt_dlp = import_yt_dlp()
 
     def base_options(self) -> dict[str, Any]:
@@ -424,12 +429,17 @@ class YTDLPExtractor:
 
         LOGGER.debug("Extracting URL: %s", url)
 
+        def _extract_error_message(opts: dict[str, Any]) -> str:
+            ydl_logger = opts.get("logger")
+            last_err = getattr(ydl_logger, "last_error", None)
+            return last_err or "The extractor returned no usable metadata."
+
         try:
             with self.yt_dlp.YoutubeDL(options) as ydl:
                 info = ydl.extract_info(url, download=download)
 
             if not isinstance(info, dict):
-                raise ExtractionError("The extractor returned no usable metadata.")
+                raise ExtractionError(_extract_error_message(options))
 
             return info
 
@@ -438,11 +448,13 @@ class YTDLPExtractor:
                 LOGGER.info("Retrying extraction over IPv4 after transport error: %s", exc)
                 ipv4_options = dict(options)
                 ipv4_options["source_address"] = "0.0.0.0"
+                ipv4_options["logger"] = YTDLPLogger(self.config)
                 try:
                     with self.yt_dlp.YoutubeDL(ipv4_options) as ydl:
                         info = ydl.extract_info(url, download=download)
                     if isinstance(info, dict):
                         return info
+                    raise ExtractionError(_extract_error_message(ipv4_options))
                 except self.yt_dlp.utils.DownloadError as retry_exc:
                     raise ExtractionError(clean_error_message(str(retry_exc))) from retry_exc
                 except Exception as retry_exc:
