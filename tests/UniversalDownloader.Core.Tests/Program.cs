@@ -1852,6 +1852,52 @@ RunTest("DownloaderClient.ParseSearchResultsJson and ParseSniffedMediaJson use s
     AssertEqual(0, DownloaderClient.ParseSniffedMediaJson("{\"other\":[]}").Count);
 });
 
+RunTest("CrashReporter.WriteLocalCrashLog, FormatFatalErrorMessage, and ShowFatalErrorDialog handle fatal errors safely", () =>
+{
+    var tempLogsDir = Path.Combine(Path.GetTempPath(), $"ud_crash_test_{Guid.NewGuid():N}");
+    try
+    {
+        Exception captured;
+        try
+        {
+            throw new PlatformNotSupportedException(@"Failure at C:\Users\anthonygaius\src\Program.cs");
+        }
+        catch (Exception ex)
+        {
+            captured = ex;
+        }
+
+        var logPath = CrashReporter.WriteLocalCrashLog(captured, "UnitTests", tempLogsDir);
+        AssertTrue(!string.IsNullOrWhiteSpace(logPath) && File.Exists(logPath), "Timestamped crash log created");
+        AssertTrue(File.Exists(Path.Combine(tempLogsDir, "crash_latest.log")), "crash_latest.log created");
+
+        var content = File.ReadAllText(logPath!);
+        AssertTrue(content.Contains("PlatformNotSupportedException"), "Crash log includes error type");
+        AssertTrue(!content.Contains("anthonygaius"), "Crash log sanitizes username");
+        AssertTrue(content.Contains($"v{UpdateChecker.GetCurrentVersion()}"), "Crash log includes current version");
+
+        var formatted = CrashReporter.FormatFatalErrorMessage(captured, logPath);
+        AssertTrue(formatted.Contains("PlatformNotSupportedException"), "Formatted message includes error type");
+        AssertTrue(formatted.Contains(logPath!), "Formatted message includes crash log path");
+        AssertTrue(formatted.Contains("Details:"), "Formatted message includes stack details");
+
+        var prevNoDialog = Environment.GetEnvironmentVariable("UD_NO_CRASH_DIALOG");
+        try
+        {
+            Environment.SetEnvironmentVariable("UD_NO_CRASH_DIALOG", "1");
+            PlatformUtils.ShowFatalErrorDialog("Test Fatal Error", formatted);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("UD_NO_CRASH_DIALOG", prevNoDialog);
+        }
+    }
+    finally
+    {
+        try { Directory.Delete(tempLogsDir, recursive: true); } catch { }
+    }
+});
+
 
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;

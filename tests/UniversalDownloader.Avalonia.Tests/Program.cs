@@ -477,6 +477,20 @@ internal static class Program
             }
         });
 
+        Run("Program.BuildAvaloniaApp configures AfterSetup and Dispatcher uses a real platform impl", () =>
+        {
+            var builder = global::UniversalDownloader.Avalonia.Program.BuildAvaloniaApp();
+            AssertTrue(builder != null, "BuildAvaloniaApp returned non-null AppBuilder");
+
+            global::UniversalDownloader.Avalonia.Program.AttachDispatcherUnhandledExceptionHandler();
+            global::UniversalDownloader.Avalonia.Program.AttachDispatcherUnhandledExceptionHandler();
+
+            var implField = typeof(Dispatcher).GetField("_impl", global::System.Reflection.BindingFlags.NonPublic | global::System.Reflection.BindingFlags.Instance);
+            var impl = implField?.GetValue(Dispatcher.UIThread);
+            AssertTrue(impl != null && !string.Equals(impl.GetType().Name, "NullDispatcherImpl", StringComparison.Ordinal),
+                $"Dispatcher.UIThread must not use NullDispatcherImpl (got {impl?.GetType().FullName ?? "null"})");
+        });
+
         Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
         return failed == 0 ? 0 : 1;
     }

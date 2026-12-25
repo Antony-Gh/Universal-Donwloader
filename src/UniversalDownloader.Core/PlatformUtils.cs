@@ -755,6 +755,97 @@ public static class PlatformUtils
     [DllImport("user32.dll")]
     private static extern int GetSystemMetrics(int nIndex);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
+
+    /// <summary>
+    /// Displays a blocking native OS fatal error dialog without depending on Avalonia or any managed UI framework.
+    /// Also writes the error details to stderr. Respects UD_NO_CRASH_DIALOG=1|true for headless/test environments.
+    /// </summary>
+    public static void ShowFatalErrorDialog(string title, string message)
+    {
+        var safeTitle = string.IsNullOrWhiteSpace(title) ? "Universal Media Downloader — Error" : title.Trim();
+        var safeMessage = string.IsNullOrWhiteSpace(message) ? "An unexpected fatal error occurred." : message.Trim();
+
+        try
+        {
+            Console.Error.WriteLine($"[{safeTitle}]");
+            Console.Error.WriteLine(safeMessage);
+        }
+        catch { }
+
+        var suppress = Environment.GetEnvironmentVariable("UD_NO_CRASH_DIALOG");
+        if (string.Equals(suppress, "1", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(suppress, "true", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        try
+        {
+            if (IsWindows)
+            {
+                // MB_OK (0x0) | MB_ICONERROR (0x10) | MB_SETFOREGROUND (0x10000) | MB_TOPMOST (0x40000)
+                const uint flags = 0x00000000u | 0x00000010u | 0x00010000u | 0x00040000u;
+                MessageBoxW(IntPtr.Zero, safeMessage, safeTitle, flags);
+                return;
+            }
+
+            if (IsMacOS)
+            {
+                var escapedMsg = safeMessage.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r\n", "\n").Replace("\n", "\\n");
+                var escapedTitle = safeTitle.Replace("\\", "\\\\").Replace("\"", "\\\"");
+                var psi = new ProcessStartInfo("osascript")
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+                psi.ArgumentList.Add("-e");
+                psi.ArgumentList.Add($"display dialog \"{escapedMsg}\" with title \"{escapedTitle}\" buttons {{\"OK\"}} default button \"OK\" with icon stop");
+                using var proc = Process.Start(psi);
+                proc?.WaitForExit(30000);
+                return;
+            }
+
+            if (IsLinux)
+            {
+                if (TryRunErrorDialogProcess("zenity", new[] { "--error", $"--title={safeTitle}", $"--text={safeMessage}", "--no-markup" }))
+                    return;
+                if (TryRunErrorDialogProcess("kdialog", new[] { "--error", safeMessage, "--title", safeTitle }))
+                    return;
+                TryRunErrorDialogProcess("xmessage", new[] { "-center", "-buttons", "OK:0", $"{safeTitle}\n\n{safeMessage}" });
+            }
+        }
+        catch
+        {
+            // Never throw while presenting a fatal crash dialog
+        }
+    }
+
+    private static bool TryRunErrorDialogProcess(string command, IReadOnlyList<string> args)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo(command)
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            foreach (var arg in args)
+            {
+                psi.ArgumentList.Add(arg);
+            }
+            using var proc = Process.Start(psi);
+            if (proc == null) return false;
+            proc.WaitForExit(30000);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public static double DetectTotalRamGb()
     {
         try

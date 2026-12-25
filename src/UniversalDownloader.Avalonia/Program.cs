@@ -2,14 +2,18 @@ using Avalonia;
 using System;
 using System.IO;
 using System.IO.Pipes;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace UniversalDownloader.Avalonia;
 
 sealed class Program
 {
+    private static int _dispatcherHooked = 0;
+    private static int _fatalCrashHandled = 0;
+
     [STAThread]
-    public static void Main(string[] args)
+    public static int Main(string[] args)
     {
         // Suppress Windows modal error dialogs for missing DLLs or critical errors (e.g. Lenovo OEM broken FFmpeg on PATH)
         Core.PlatformUtils.SuppressWindowsErrorDialogs();
@@ -17,14 +21,21 @@ sealed class Program
         // If an instance is already running (e.g. in tray), forward command and exit immediately
         if (TryForwardToExistingInstance(args))
         {
-            return;
+            return 0;
         }
 
         AppDomain.CurrentDomain.UnhandledException += (s, e) =>
         {
             if (e.ExceptionObject is Exception ex)
             {
-                Core.CrashReporter.RecordCrash(ex, "Desktop");
+                if (e.IsTerminating)
+                {
+                    HandleFatalCrash(ex, waitForTelemetry: true);
+                }
+                else
+                {
+                    Core.CrashReporter.RecordCrash(ex, "Desktop");
+                }
             }
         };
 
@@ -34,19 +45,54 @@ sealed class Program
             e.SetObserved();
         };
 
+        try
+        {
+            // IMPORTANT: Do not touch Dispatcher.UIThread before BuildAvaloniaApp() configures the platform,
+            // otherwise Avalonia caches NullDispatcherImpl and MainLoop throws PlatformNotSupportedException.
+            return BuildAvaloniaApp()
+                .StartWithClassicDesktopLifetime(args);
+        }
+        catch (Exception ex)
+        {
+            HandleFatalCrash(ex, waitForTelemetry: true);
+            return 1;
+        }
+    }
+
+    internal static void AttachDispatcherUnhandledExceptionHandler()
+    {
+        if (Interlocked.Exchange(ref _dispatcherHooked, 1) != 0)
+            return;
+
         global::Avalonia.Threading.Dispatcher.UIThread.UnhandledException += (s, e) =>
         {
-            Core.CrashReporter.RecordCrash(e.Exception, "Desktop");
             // Prevent benign layout measurement/arrange transients from crashing the UI loop
             if (e.Exception is InvalidOperationException ioe &&
                 ioe.Message.Contains("Invalid Arrange rectangle", StringComparison.OrdinalIgnoreCase))
             {
+                Core.CrashReporter.RecordCrash(e.Exception, "Desktop");
                 e.Handled = true;
             }
         };
+    }
 
-        BuildAvaloniaApp()
-            .StartWithClassicDesktopLifetime(args);
+    private static void HandleFatalCrash(Exception ex, bool waitForTelemetry)
+    {
+        if (Interlocked.Exchange(ref _fatalCrashHandled, 1) != 0)
+            return;
+
+        var crashLogPath = Core.CrashReporter.WriteLocalCrashLog(ex, "Desktop");
+        if (waitForTelemetry)
+        {
+            Core.CrashReporter.RecordCrashSync(ex, "Desktop", timeoutMs: 2500);
+        }
+        else
+        {
+            Core.CrashReporter.RecordCrash(ex, "Desktop");
+        }
+
+        var message = Core.CrashReporter.FormatFatalErrorMessage(ex, crashLogPath);
+        Core.PlatformUtils.ShowFatalErrorDialog("Universal Media Downloader — Fatal Error", message);
     }
 
     public static string NormalizeArgumentUrl(string raw)
@@ -119,5 +165,6 @@ sealed class Program
         => AppBuilder.Configure<App>()
             .UsePlatformDetect()
             .WithInterFont()
-            .LogToTrace();
+            .LogToTrace()
+            .AfterSetup(_ => AttachDispatcherUnhandledExceptionHandler());
 }

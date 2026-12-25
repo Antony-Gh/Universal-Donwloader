@@ -81,10 +81,135 @@ public static class CrashReporter
 
     public static void RecordCrash(Exception ex, string clientPlatform = "Desktop")
     {
-        if (Environment.GetEnvironmentVariable("UD_NO_TELEMETRY") is "1" or "true")
-            return;
+        _ = RecordCrashAsync(ex, clientPlatform);
+    }
 
-        Task.Run(() =>
+    public static void RecordCrashSync(Exception ex, string clientPlatform = "Desktop", int timeoutMs = 2500)
+    {
+        try
+        {
+            RecordCrashAsync(ex, clientPlatform).Wait(Math.Max(100, timeoutMs));
+        }
+        catch
+        {
+            // Crash reporting must never throw or disrupt crash shutdown
+        }
+    }
+
+    public static string? WriteLocalCrashLog(Exception ex, string clientPlatform = "Desktop", string? customLogsDir = null)
+    {
+        try
+        {
+            var logsDir = !string.IsNullOrWhiteSpace(customLogsDir)
+                ? customLogsDir
+                : GetDefaultLogsDirectory();
+
+            Directory.CreateDirectory(logsDir);
+
+            var (errType, errMsg, stackTrace) = ExtractCrashDetails(ex);
+            var osName = PlatformUtils.DetectOsDescription();
+            var appVer = UpdateChecker.GetCurrentVersion();
+            var timestampUtc = DateTimeOffset.UtcNow;
+
+            var sb = new StringBuilder();
+            sb.AppendLine("=== Universal Media Downloader Crash Report ===");
+            sb.AppendLine($"Timestamp (UTC): {timestampUtc:O}");
+            sb.AppendLine($"Version: v{appVer}");
+            sb.AppendLine($"Platform: {clientPlatform}");
+            sb.AppendLine($"OS: {osName}");
+            sb.AppendLine($"Error Type: {errType}");
+            sb.AppendLine($"Message: {errMsg}");
+            sb.AppendLine();
+            sb.AppendLine("--- Stack Trace ---");
+            sb.AppendLine(string.IsNullOrWhiteSpace(stackTrace) ? SanitizeStackTrace(ex.ToString()) : stackTrace);
+
+            var report = sb.ToString();
+            var fileName = $"crash_{timestampUtc:yyyyMMdd_HHmmss_fff}.log";
+            var timestampedPath = Path.Combine(logsDir, fileName);
+            File.WriteAllText(timestampedPath, report, Encoding.UTF8);
+
+            try
+            {
+                File.WriteAllText(Path.Combine(logsDir, "crash_latest.log"), report, Encoding.UTF8);
+            }
+            catch
+            {
+                // Best effort latest symlink/copy
+            }
+
+            return timestampedPath;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public static string FormatFatalErrorMessage(Exception ex, string? crashLogPath = null)
+    {
+        var (errType, errMsg, stackTrace) = ExtractCrashDetails(ex);
+        var appVer = UpdateChecker.GetCurrentVersion();
+
+        var sb = new StringBuilder();
+        sb.AppendLine($"Universal Media Downloader v{appVer} encountered a fatal error and had to close.");
+        sb.AppendLine();
+        sb.AppendLine($"Error: {errType}: {(string.IsNullOrWhiteSpace(errMsg) ? "(no error message)" : errMsg)}");
+
+        if (!string.IsNullOrWhiteSpace(crashLogPath))
+        {
+            sb.AppendLine();
+            sb.AppendLine("Crash log saved to:");
+            sb.AppendLine(crashLogPath);
+        }
+
+        if (!string.IsNullOrWhiteSpace(stackTrace))
+        {
+            var lines = stackTrace.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
+            var previewBuilder = new StringBuilder();
+            int maxLines = Math.Min(lines.Length, 10);
+            for (int i = 0; i < maxLines; i++)
+            {
+                var line = lines[i].TrimEnd();
+                if (previewBuilder.Length + line.Length + 2 > 900)
+                {
+                    previewBuilder.AppendLine("...");
+                    break;
+                }
+                previewBuilder.AppendLine(line);
+            }
+            if (lines.Length > maxLines && previewBuilder.Length < 900)
+            {
+                previewBuilder.AppendLine("...");
+            }
+
+            var preview = previewBuilder.ToString().Trim();
+            if (!string.IsNullOrWhiteSpace(preview))
+            {
+                sb.AppendLine();
+                sb.AppendLine("Details:");
+                sb.AppendLine(preview);
+            }
+        }
+
+        return sb.ToString().Trim();
+    }
+
+    private static string GetDefaultLogsDirectory()
+    {
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (!string.IsNullOrWhiteSpace(localAppData))
+        {
+            return Path.Combine(localAppData, "UniversalDownloader", "logs");
+        }
+        return Path.Combine(Path.GetTempPath(), "UniversalDownloader", "logs");
+    }
+
+    private static Task RecordCrashAsync(Exception ex, string clientPlatform)
+    {
+        if (Environment.GetEnvironmentVariable("UD_NO_TELEMETRY") is "1" or "true")
+            return Task.CompletedTask;
+
+        return Task.Run(() =>
         {
             try
             {
