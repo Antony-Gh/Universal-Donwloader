@@ -11,7 +11,7 @@ public partial class ChangeLogWindow : Window
 {
     private readonly bool _isArabic;
 
-    public ChangeLogWindow() : this("5.9.0", false)
+    public ChangeLogWindow() : this("5.9.1", false)
     {
     }
 
@@ -36,14 +36,14 @@ public partial class ChangeLogWindow : Window
             WhatsNewSubtitleText.Text = "تم تحديث برنامج Universal Media Downloader بنجاح. إليك أبرز المزايا والإصلاحات الجديدة.";
             ReleaseStatusBadge.Text = "أحدث إصدار";
             HighlightsHeader.Text = "أبرز التحسينات والمزايا الجديدة";
-            ReleaseSummaryTitle.Text = "استقرار الواجهة، فحص روابط يوتيوب، وتقارير الأعطال المتكاملة";
-            ReleaseSummaryDesc.Text = "يصلح الإصدار 5.9.0 خطأ التخطيط في واجهة Avalonia (Invalid Arrange rectangle)، ويحسّن فحص روابط يوتيوب بالتبديل التلقائي بين عملاء التشغيل، ويضيف تقارير أعطال أندرويد ولوحة تحكم سياسات الإصدار.";
+            ReleaseSummaryTitle.Text = "إصلاح عطل التشغيل الفوري وعرض رسائل الأخطاء الحرجة";
+            ReleaseSummaryDesc.Text = "يصلح الإصدار 5.9.1 العطل الفوري عند بدء تشغيل نسخة سطح المكتب في v5.9.0، ويضمن حفظ سجل أعطال محلي وعرض نافذة خطأ واضحة عند حدوث أي فشل حرج بدلاً من الإغلاق الصامت.";
 
-            Feature1Title.Text = "إصلاح خطأ التخطيط والمهام غير المراقبة في Avalonia";
-            Feature1Desc.Text = "تأمين أبعاد عناصر DualRingSpinner وClipRangeSlider ومخطط السرعة وأشرطة التقدم ضد القيم غير المحدودة، وتسجيل معرف الجهاز وتتبع المكدس الحقيقي في CrashReporter.";
+            Feature1Title.Text = "إصلاح عطل بدء التشغيل في نسخة سطح المكتب v5.9.0";
+            Feature1Desc.Text = "تأجيل ربط معالج أخطاء Dispatcher.UIThread إلى مرحلة AppBuilder.AfterSetup لضمان تهيئة مشغل المنصة الفعلي بدلاً من NullDispatcherImpl.";
 
-            Feature2Title.Text = "فحص أكثر مرونة لروابط يوتيوب وعرض الأخطاء الحقيقية";
-            Feature2Desc.Text = "الكشف التلقائي عن روابط يوتيوب والتبديل بين ملفات العملاء عند الفشل مع إظهار رسالة خطأ yt-dlp الدقيقة وتضمين دعم yt-dlp-ejs.";
+            Feature2Title.Text = "عرض نافذة خطأ واضحة وحفظ سجل الأعطال تلقائياً";
+            Feature2Desc.Text = "عند حدوث أي خطأ غير معالج أثناء التشغيل، يتم حفظ سجل عطل محلي (crash_latest.log) وإرسال التقرير وعرض رسالة خطأ أصلية للمستخدم.";
 
             Feature3Title.Text = "تحسينات التشغيل والانتظار وإزالة الروابط المكررة";
             Feature3Desc.Text = "تطوير مزامنة مشغل المقاطع وإدارة قوائم الانتظار ودعم إضافة الروابط المتعددة بدون تكرار في أندرويد مع تحليل JSON أسرع.";
@@ -97,10 +97,9 @@ public partial class ChangeLogWindow : Window
         }
 
         ChangelogRawText.Text = $"Universal Media Downloader v{currentVersion}\n" +
-                                "- Fix Avalonia 'Invalid Arrange rectangle.' layout & unobserved-task crash with finite bounds guards and deferred DualRingSpinner metrics.\n" +
-                                "- Capture real device install_id and flattened inner stack traces in Desktop CrashReporter, plus uncaught crash reporting on Android.\n" +
-                                "- Auto-detect YouTube in engine.inspect(), rotate player clients on failure, surface exact yt-dlp errors, and enable yt-dlp[default] EJS.\n" +
-                                "- Improve playback/queue workflows, deduplicated Android batch queuing, and full analytics GUI with live Version Policy editing.";
+                                "- Fix immediate v5.9.0 Desktop startup crash (PlatformNotSupportedException in Dispatcher.MainLoop) by deferring Dispatcher.UIThread.UnhandledException to AppBuilder.AfterSetup.\n" +
+                                "- Ensure fatal startup/runtime crashes write sanitized local logs (crash_latest.log), flush telemetry, and display a native OS error dialog instead of closing silently.\n" +
+                                "- Includes all v5.9.0 improvements: Avalonia arrange fixes, resilient YouTube inspect/client rotation, Android crash telemetry, and live Version Policy editing.";
     }
 
     private void ViewOnlineButton_Click(object? sender, RoutedEventArgs e)

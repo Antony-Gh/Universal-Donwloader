@@ -2,6 +2,22 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [5.9.1] - 2026-12-25
+
+### Hotfix: Desktop Startup Crash & Fatal Crash Error Dialogs
+
+Universal Media Downloader v5.9.1 resolves an immediate startup crash in the v5.9.0 single-file Desktop executable and ensures any fatal startup or runtime crash writes a local crash report and displays a visible native error dialog instead of closing silently.
+
+### Fixed & Improved
+
+- **Fixed Avalonia Startup `PlatformNotSupportedException` (`Program.cs`)**:
+  - Deferred `Dispatcher.UIThread.UnhandledException` attachment into `BuildAvaloniaApp().AfterSetup(...)` so Avalonia initializes its real platform dispatcher (`Win32DispatcherImpl` / X11 / macOS) before `Dispatcher.UIThread` is accessed, preventing `NullDispatcherImpl` from crashing `Dispatcher.MainLoop()`.
+- **Visible Fatal Error Dialogs & Local Crash Logs (`Program.cs`, `CrashReporter.cs`, `PlatformUtils.cs`)**:
+  - Wrapped `StartWithClassicDesktopLifetime` in top-level exception handling and updated `AppDomain.CurrentDomain.UnhandledException` (`IsTerminating`) to invoke a deduplicated fatal crash handler.
+  - Added `CrashReporter.WriteLocalCrashLog()` (`%LocalApplicationData%\UniversalDownloader\logs\crash_*.log` and `crash_latest.log`), `CrashReporter.FormatFatalErrorMessage()`, synchronous telemetry flush (`CrashReporter.RecordCrashSync()`), and cross-platform native `PlatformUtils.ShowFatalErrorDialog()` (`MessageBoxW` on Windows, `osascript` on macOS, `zenity`/`kdialog`/`xmessage` on Linux).
+
+---
+
 ## [5.9.0] - 2026-12-22
 
 ### Avalonia Layout & Crash Fixes, Resilient YouTube Inspection, Android Crash Telemetry & Analytics Policy GUI

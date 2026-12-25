@@ -24,7 +24,7 @@
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <TextBlock x:Name="WhatsNewTitleText" Text="What's New" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF"/>
                         <Border Background="#4F46E5" CornerRadius="12" Padding="8,2" VerticalAlignment="Center">
-                            <TextBlock x:Name="VersionBadgeText" Text="v5.9.0" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF"/>
+                            <TextBlock x:Name="VersionBadgeText" Text="v5.9.1" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF"/>
                         </Border>
                     </StackPanel>
                     <TextBlock x:Name="WhatsNewSubtitleText" Text="Universal Media Downloader has been updated. Here are the latest improvements and features." FontSize="12" Foreground="#94A3B8" TextWrapping="Wrap"/>
@@ -46,10 +46,10 @@
                         <StackPanel Spacing="4">
                             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                             <PathIcon Data="M11,21H10L11,14H7.5C6.92,14 6.93,13.68 7.12,13.34C7.31,13 7.17,13.25 7.19,13.22C8.48,10.94 10.42,7.54 13,3H14L13,10H16.5C17,10 17.06,10.33 16.9,10.66L16.83,10.81C12.94,17.6 11,21 11,21Z" Width="15" Height="15" Foreground="#A5B4FC" VerticalAlignment="Center"/>
-                            <TextBlock x:Name="ReleaseSummaryTitle" Text="Desktop Stability, YouTube Inspection &amp; Full Telemetry" FontSize="14" FontWeight="Bold" Foreground="#A5B4FC" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="ReleaseSummaryTitle" Text="Desktop Startup Hotfix &amp; Visible Crash Reporting" FontSize="14" FontWeight="Bold" Foreground="#A5B4FC" TextWrapping="Wrap" VerticalAlignment="Center"/>
                         </StackPanel>
                             <TextBlock x:Name="ReleaseSummaryDesc" FontSize="12" Foreground="#CBD5E1" TextWrapping="Wrap"
-                                       Text="Version 5.9.0 fixes the Avalonia layout arrange / unobserved-task crash, strengthens YouTube stream inspection with automatic player-client rotation, adds Android crash reporting, and ships an interactive remote version-policy editor."/>
+                                       Text="Version 5.9.1 fixes the immediate v5.9.0 Desktop startup crash (PlatformNotSupportedException in Dispatcher.MainLoop) and ensures fatal errors always save a local crash log and display a native error dialog instead of closing silently."/>
                         </StackPanel>
                     </Border>
 
@@ -57,24 +57,24 @@
                     <StackPanel Spacing="10">
                         <TextBlock x:Name="HighlightsHeader" Text="Key Highlights &amp; Improvements" FontSize="13" FontWeight="SemiBold" Foreground="#E2E8F0"/>
 
-                        <!-- Highlight Item 1: Windows 64-bit Access Violation Fix -->
+                        <!-- Highlight Item 1: Startup Crash Hotfix -->
                         <Border Background="#161620" CornerRadius="6" Padding="12,10" BorderBrush="#262636" BorderThickness="1">
                             <Grid ColumnDefinitions="Auto,12,*">
                                 <PathIcon Grid.Column="0" Data="M11,21H10L11,14H7.5C6.92,14 6.93,13.68 7.12,13.34C7.31,13 7.17,13.25 7.19,13.22C8.48,10.94 10.42,7.54 13,3H14L13,10H16.5C17,10 17.06,10.33 16.9,10.66L16.83,10.81C12.94,17.6 11,21 11,21Z" Width="18" Height="18" Foreground="#FBBF24" VerticalAlignment="Top"/>
                                 <StackPanel Grid.Column="2" Spacing="2">
-                                    <TextBlock x:Name="Feature1Title" Text="Fixed Avalonia Arrange &amp; Unobserved Task Crash" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
-                                    <TextBlock x:Name="Feature1Desc" Text="Hardened DualRingSpinner, ClipRangeSlider, BandwidthGraphControl, ProgressBar, and Slider bounds against non-finite layout values, and captured real device IDs and inner stack traces in CrashReporter." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="Feature1Title" Text="Fixed v5.9.0 Desktop Startup Crash" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                    <TextBlock x:Name="Feature1Desc" Text="Moved Dispatcher.UIThread.UnhandledException registration into AppBuilder.AfterSetup so Avalonia initializes the native platform dispatcher instead of NullDispatcherImpl." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
 
-                        <!-- Highlight Item 2: Live Downloading Status & Speed/ETA -->
+                        <!-- Highlight Item 2: Native Fatal Error Dialog & Crash Logs -->
                         <Border Background="#161620" CornerRadius="6" Padding="12,10" BorderBrush="#262636" BorderThickness="1">
                             <Grid ColumnDefinitions="Auto,12,*">
                                 <PathIcon Grid.Column="0" Data="M19,9H2V11H19V9M19,5H2V7H19V5M2,15H15V13H2V15M17,13V19L22,16L17,13Z" Width="18" Height="18" Foreground="#38BDF8" VerticalAlignment="Top"/>
                                 <StackPanel Grid.Column="2" Spacing="2">
-                                    <TextBlock x:Name="Feature2Title" Text="Resilient YouTube Stream Inspection &amp; Diagnostics" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
-                                    <TextBlock x:Name="Feature2Desc" Text="DownloadEngine.inspect() now auto-detects YouTube URLs, rotates player clients on failure, surfaces exact yt-dlp extraction errors, and bundles yt-dlp[default] EJS support." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="Feature2Title" Text="Guaranteed Fatal Error Dialog &amp; Local Crash Logs" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                    <TextBlock x:Name="Feature2Desc" Text="Unhandled startup or runtime exceptions now write sanitized crash logs (crash_latest.log), flush crash telemetry, and display a native OS error dialog rather than exiting silently." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
