@@ -516,7 +516,106 @@ public static class UpdateChecker
     }
 
     /// <summary>
-    /// On Windows, launches the MSI installer (if an .msi was downloaded) or swaps the running portable .exe and relaunches.
+    /// Detects whether the current installation was deployed via UniversalDownloader.Setup
+    /// (checking install-manifest.json in the binary folder or macOS .app bundle root).
+    /// </summary>
+    public static bool IsSetupInstalled(string? baseDir = null)
+    {
+        var dir = string.IsNullOrWhiteSpace(baseDir) ? AppContext.BaseDirectory : baseDir;
+        if (string.IsNullOrWhiteSpace(dir)) return false;
+
+        if (File.Exists(Path.Combine(dir, "install-manifest.json")))
+            return true;
+
+        try
+        {
+            var parentTwoUp = Path.GetFullPath(Path.Combine(dir, "..", ".."));
+            if (File.Exists(Path.Combine(parentTwoUp, "install-manifest.json")))
+                return true;
+        }
+        catch { }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Cross-platform self-update launcher. On Windows delegates to TryLaunchWindowsSelfReplace;
+    /// on Linux/macOS extracts Setup archives and launches UniversalDownloader-Setup --silent --launch.
+    /// </summary>
+    public static bool TryLaunchSelfUpdate(string downloadedPath)
+    {
+        if (string.IsNullOrWhiteSpace(downloadedPath))
+            return false;
+
+        if (PlatformUtils.IsWindows)
+            return TryLaunchWindowsSelfReplace(downloadedPath);
+
+        return TryLaunchUnixSetupUpdate(downloadedPath);
+    }
+
+    private static bool TryLaunchUnixSetupUpdate(string downloadedPath)
+    {
+        try
+        {
+            string targetPath = downloadedPath;
+            if (downloadedPath.EndsWith(".7z", StringComparison.OrdinalIgnoreCase))
+            {
+                var extractDir = Path.Combine(Path.GetTempPath(), $"ud_update_extract_{Environment.ProcessId}");
+                if (!TryExtract7zArchive(downloadedPath, extractDir))
+                    return false;
+
+                var setupBin = Directory.GetFiles(extractDir, "*Setup*", SearchOption.AllDirectories)
+                    .FirstOrDefault(f => !f.EndsWith(".7z", StringComparison.OrdinalIgnoreCase));
+                if (string.IsNullOrWhiteSpace(setupBin))
+                    return false;
+
+                targetPath = setupBin;
+            }
+
+            if (!File.Exists(targetPath))
+                return false;
+
+            if (!OperatingSystem.IsWindows())
+            {
+                try
+                {
+                    File.SetUnixFileMode(
+                        targetPath,
+                        UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+                        UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
+                        UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+                }
+                catch { }
+            }
+
+            var fileName = Path.GetFileName(targetPath);
+            if (!fileName.Contains("Setup", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            var baseDir = AppContext.BaseDirectory ?? string.Empty;
+            bool isSystemInstall = baseDir.StartsWith("/opt/", StringComparison.Ordinal) ||
+                                   baseDir.StartsWith("/Applications/", StringComparison.Ordinal);
+
+            var psi = new System.Diagnostics.ProcessStartInfo(targetPath)
+            {
+                UseShellExecute = false
+            };
+            psi.ArgumentList.Add("--silent");
+            if (isSystemInstall)
+                psi.ArgumentList.Add("--all-users");
+            psi.ArgumentList.Add("--launch");
+
+            System.Diagnostics.Process.Start(psi);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// On Windows, launches the MSI/Setup installer or swaps the running portable .exe and relaunches.
     /// </summary>
     public static bool TryLaunchWindowsSelfReplace(string downloadedPath)
     {
@@ -703,17 +802,16 @@ del "%~f0"
         }
     }
 
-    private static (string Name, string Url, long Size)? PickPlatformAsset(
-        List<(string Name, string Url, long Size)> assets)
+    internal static (string Name, string Url, long Size)? PickPlatformAsset(
+        List<(string Name, string Url, long Size)> assets,
+        bool? forceSetupInstall = null)
     {
         if (assets.Count == 0) return null;
+        bool isSetup = forceSetupInstall ?? (IsInstalledInProgramFiles() || IsSetupInstalled());
 
         if (PlatformUtils.IsWindows)
         {
-            bool isSetupInstall = IsInstalledInProgramFiles() ||
-                File.Exists(Path.Combine(AppContext.BaseDirectory, "install-manifest.json"));
-
-            if (isSetupInstall)
+            if (isSetup)
             {
                 var setup7z = assets.FirstOrDefault(a =>
                     a.Name.Contains("windows-setup", StringComparison.OrdinalIgnoreCase) &&
@@ -740,6 +838,7 @@ del "%~f0"
 
             var winPortable7z = assets.FirstOrDefault(a =>
                 a.Name.Contains("windows-x64", StringComparison.OrdinalIgnoreCase) &&
+                !a.Name.Contains("setup", StringComparison.OrdinalIgnoreCase) &&
                 a.Name.EndsWith(".7z", StringComparison.OrdinalIgnoreCase));
             if (!string.IsNullOrEmpty(winPortable7z.Name)) return winPortable7z;
 
@@ -756,18 +855,38 @@ del "%~f0"
             bool isArm = RuntimeInformation.OSArchitecture == Architecture.Arm64;
             var archToken = isArm ? "arm64" : "x64";
 
+            if (isSetup)
+            {
+                var macSetup = assets.FirstOrDefault(a =>
+                    a.Name.Contains("macos-setup", StringComparison.OrdinalIgnoreCase) &&
+                    a.Name.Contains(archToken, StringComparison.OrdinalIgnoreCase));
+                if (!string.IsNullOrEmpty(macSetup.Name)) return macSetup;
+            }
+
             var exactMac = assets.FirstOrDefault(a =>
                 a.Name.Contains("macos", StringComparison.OrdinalIgnoreCase) &&
+                !a.Name.Contains("setup", StringComparison.OrdinalIgnoreCase) &&
                 a.Name.Contains(archToken, StringComparison.OrdinalIgnoreCase));
             if (!string.IsNullOrEmpty(exactMac.Name)) return exactMac;
 
-            var anyMac = assets.FirstOrDefault(a => a.Name.Contains("macos", StringComparison.OrdinalIgnoreCase));
+            var anyMac = assets.FirstOrDefault(a =>
+                a.Name.Contains("macos", StringComparison.OrdinalIgnoreCase) &&
+                !a.Name.Contains("setup", StringComparison.OrdinalIgnoreCase));
             if (!string.IsNullOrEmpty(anyMac.Name)) return anyMac;
         }
         else if (PlatformUtils.IsLinux)
         {
+            if (isSetup)
+            {
+                var linuxSetup = assets.FirstOrDefault(a =>
+                    a.Name.Contains("linux-setup", StringComparison.OrdinalIgnoreCase) &&
+                    a.Name.EndsWith(".7z", StringComparison.OrdinalIgnoreCase));
+                if (!string.IsNullOrEmpty(linuxSetup.Name)) return linuxSetup;
+            }
+
             var linux7z = assets.FirstOrDefault(a =>
                 a.Name.Contains("linux", StringComparison.OrdinalIgnoreCase) &&
+                !a.Name.Contains("setup", StringComparison.OrdinalIgnoreCase) &&
                 a.Name.EndsWith(".7z", StringComparison.OrdinalIgnoreCase));
             if (!string.IsNullOrEmpty(linux7z.Name)) return linux7z;
 

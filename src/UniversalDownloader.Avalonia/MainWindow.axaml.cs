@@ -1437,7 +1437,7 @@ public partial class MainWindow : Window
             UpdateBannerMessage.Text = $"Verified v{info.LatestVersion} (SHA-256 OK). Installing...";
             UpdateBannerProgress.IsVisible = false;
 
-            if (UpdateChecker.TryLaunchWindowsSelfReplace(downloadedPath))
+            if (UpdateChecker.TryLaunchSelfUpdate(downloadedPath))
             {
                 Close();
                 return;

@@ -1898,6 +1898,41 @@ RunTest("CrashReporter.WriteLocalCrashLog, FormatFatalErrorMessage, and ShowFata
     }
 });
 
+RunTest("UpdateChecker.IsSetupInstalled and PickPlatformAsset distinguish Setup vs portable assets", () =>
+{
+    var tempDir = Path.Combine(Path.GetTempPath(), $"ud_manifest_test_{Guid.NewGuid():N}");
+    try
+    {
+        var macBinaryDir = Path.Combine(tempDir, "Universal Media Downloader.app", "Contents", "MacOS");
+        Directory.CreateDirectory(macBinaryDir);
+        AssertTrue(!UpdateChecker.IsSetupInstalled(macBinaryDir), "No install-manifest.json means not setup-installed");
+
+        File.WriteAllText(Path.Combine(tempDir, "Universal Media Downloader.app", "install-manifest.json"), "{}");
+        AssertTrue(UpdateChecker.IsSetupInstalled(macBinaryDir), "Detects install-manifest.json two levels up for macOS .app bundle");
+
+        var assets = new List<(string Name, string Url, long Size)>
+        {
+            ("UniversalDownloader-v6.1.0-windows-x64.7z", "https://example.com/win.7z", 50_000_000),
+            ("UniversalDownloader-v6.1.0-windows-setup-x64.7z", "https://example.com/win-setup.7z", 60_000_000),
+            ("UniversalDownloader-v6.1.0-linux-x64.7z", "https://example.com/lin.7z", 40_000_000),
+            ("UniversalDownloader-v6.1.0-linux-setup-x64.7z", "https://example.com/lin-setup.7z", 50_000_000),
+        };
+
+        if (PlatformUtils.IsWindows)
+        {
+            var setupPick = UpdateChecker.PickPlatformAsset(assets, forceSetupInstall: true);
+            AssertEqual("UniversalDownloader-v6.1.0-windows-setup-x64.7z", setupPick?.Name);
+
+            var portablePick = UpdateChecker.PickPlatformAsset(assets, forceSetupInstall: false);
+            AssertEqual("UniversalDownloader-v6.1.0-windows-x64.7z", portablePick?.Name);
+        }
+    }
+    finally
+    {
+        try { Directory.Delete(tempDir, recursive: true); } catch { }
+    }
+});
+
 
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;
