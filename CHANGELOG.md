@@ -2,6 +2,25 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [6.1.0] - 2026-12-27
+
+### LZMA2 Setup Optimization, Cross-Platform Self-Updates, Linux `.deb`, macOS Signing & Fastlane AR
+
+Universal Media Downloader v6.1.0 shrinks the cross-platform Setup installers with LZMA2 compression, extends automated Setup self-updates to Linux and macOS, adds Debian `.deb` packaging and macOS `.icns`/ad-hoc signing, adds bilingual Fastlane metadata, and upgrades CI workflows to Node 24-native actions.
+
+### Added & Improved
+
+- **LZMA2 Setup Payloads & Windows Manifest (`UniversalDownloader.Setup`, `build_and_publish.py`)**:
+  - Embedded `setup_payload.7z` (LZMA2) inside `UniversalDownloader-Setup` alongside `.zip` compatibility and added `app.manifest` (`asInvoker`, Windows 10/11 compatibility, PerMonitorV2 DPI).
+- **Cross-Platform Setup Auto-Updates (`UpdateChecker.cs`, `MainWindow.axaml.cs`)**:
+  - Added `UpdateChecker.IsSetupInstalled()` (detects `install-manifest.json` in binary directory or macOS `.app` bundle root) and `TryLaunchSelfUpdate()` so Linux and macOS Setup installs extract and run `UniversalDownloader-Setup --silent --launch` automatically.
+- **Linux `.deb`, macOS `.icns` + `codesign`, & CI Fixes (`.github/workflows/`, `UnixIntegration.cs`, `generate_release_notes.py`)**:
+  - Fixed Linux/macOS Setup `.7z` archive output paths in `release.yml`, added `UniversalDownloader-v6.1.0-linux-x64.deb` packaging, added macOS `.icns` icon generation + ad-hoc `codesign`, and upgraded workflows to Node 24-native GitHub Actions (`checkout@v5`, `setup-python@v6`, `setup-dotnet@v5`, `setup-java@v5`, `upload-artifact@v5`, `download-artifact@v5`, `setup-gradle@v5`).
+- **Fastlane Localization & Automation (`fastlane/`, `scripts/bump_version.py`)**:
+  - Added Arabic Fastlane store listing (`title.txt`, `short_description.txt`, `full_description.txt`), launcher icons, and automatic EN/AR changelog generation (`<version_code>.txt`) in `bump_version.py`.
+
+---
+
 ## [6.0.0] - 2026-12-26
 
 ### Cross-Platform Custom Avalonia Setup Wizard & Installer Architecture

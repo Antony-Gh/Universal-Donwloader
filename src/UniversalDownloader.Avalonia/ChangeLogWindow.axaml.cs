@@ -11,7 +11,7 @@ public partial class ChangeLogWindow : Window
 {
     private readonly bool _isArabic;
 
-    public ChangeLogWindow() : this("6.0.0", false)
+    public ChangeLogWindow() : this("6.1.0", false)
     {
     }
 
@@ -36,14 +36,14 @@ public partial class ChangeLogWindow : Window
             WhatsNewSubtitleText.Text = "تم تحديث برنامج Universal Media Downloader بنجاح. إليك أبرز المزايا والإصلاحات الجديدة.";
             ReleaseStatusBadge.Text = "أحدث إصدار";
             HighlightsHeader.Text = "أبرز التحسينات والمزايا الجديدة";
-            ReleaseSummaryTitle.Text = "مثبّت مخصص متعدد المنصات بواجهة Avalonia";
-            ReleaseSummaryDesc.Text = "يقدم الإصدار 6.0.0 مثبّتاً مخصصاً متعدد المنصات (Windows وLinux وmacOS) يدعم التثبيت للمستخدم الحالي أو لكافة المستخدمين والترقية والإزالة الآمنة، مع كافة إصلاحات استقرار v5.9.1.";
+            ReleaseSummaryTitle.Text = "ضغط LZMA2 للمثبّت والتحديث التلقائي عبر المنصات وحزم .deb";
+            ReleaseSummaryDesc.Text = "يضغط الإصدار 6.1.0 حزم المثبّت بتقنية LZMA2 لتقليص الحجم، ويضيف التحديث التلقائي لنسخ Setup على Linux وmacOS، وحزم Debian .deb وأيقونات وتوقيع macOS، وبيانات Fastlane باللغة العربية.";
 
-            Feature1Title.Text = "معالج تثبيت مخصص لـ Windows وLinux وmacOS";
-            Feature1Desc.Text = "تطبيق UniversalDownloader.Setup بواجهة داكنة متكاملة يدعم اختيار المسار ونطاق التثبيت والحزم المدمجة وأوامر التثبيت الصامت --silent.";
+            Feature1Title.Text = "حزم مثبّت أصغر بتقنية LZMA2 وتحديث تلقائي متعدد المنصات";
+            Feature1Desc.Text = "تضمين setup_payload.7z مع manifest ويندوز، ودعم الترقية الصامتة التلقائية عبر UpdateChecker على Windows وLinux وmacOS.";
 
-            Feature2Title.Text = "تكامل كامل مع النظام وإزالة نظيفة وآمنة";
-            Feature2Desc.Text = "إنشاء الاختصارات وبروتوكولات udloader:// وdownloader://، وملفات .desktop على لينكس وحزم .app على ماك، مع حفظ بيانات المستخدم عند الإزالة افتراضياً.";
+            Feature2Title.Text = "حزم Linux .deb وتوقيع macOS وبيانات Fastlane العربية";
+            Feature2Desc.Text = "بناء حزم .deb لتوزيعات ديبيان وأوبونتو، وتوليد أيقونات .icns وتوقيع macOS، وإضافة وصف أندرويد بالعربية وسجلات التغيير التلقائية.";
 
             Feature3Title.Text = "تحسينات التشغيل والانتظار وإزالة الروابط المكررة";
             Feature3Desc.Text = "تطوير مزامنة مشغل المقاطع وإدارة قوائم الانتظار ودعم إضافة الروابط المتعددة بدون تكرار في أندرويد مع تحليل JSON أسرع.";
@@ -97,9 +97,9 @@ public partial class ChangeLogWindow : Window
         }
 
         ChangelogRawText.Text = $"Universal Media Downloader v{currentVersion}\n" +
-                                "- Introduce custom cross-platform Avalonia Setup Wizard (UniversalDownloader.Setup) for Windows, Linux, and macOS.\n" +
-                                "- Support Current User & All Users scopes, native shortcuts, protocol handlers, macOS .app Info.plist, Linux .desktop entries, and --silent CLI flags.\n" +
-                                "- Integrate Setup self-updates in UpdateChecker and automated Setup builds across win-x64, linux-x64, osx-arm64, and osx-x64.";
+                                "- Compress embedded Setup bundles with LZMA2 (.7z) and add Windows app.manifest (asInvoker + PerMonitorV2).\n" +
+                                "- Add cross-platform Setup self-updates on Linux & macOS via UpdateChecker.TryLaunchSelfUpdate().\n" +
+                                "- Fix Linux/macOS Setup .7z workflow paths, add Linux .deb packaging, macOS .icns + ad-hoc codesign, and Arabic Fastlane metadata.";
     }
 
     private void ViewOnlineButton_Click(object? sender, RoutedEventArgs e)
