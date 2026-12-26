@@ -269,6 +269,51 @@ def update_all_versions(
     return results
 
 
+def sync_fastlane_changelogs(
+    new_version: str,
+    new_code: int,
+    root: Path = ROOT_DIR,
+    dry_run: bool = False,
+) -> list[Tuple[str, bool]]:
+    """Ensure Fastlane EN/AR release notes exist for the target Android versionCode."""
+    v = new_version.lstrip("v")
+    fastlane_root = root / "fastlane" / "metadata" / "android"
+    if not fastlane_root.exists():
+        return []
+
+    locale_templates = [
+        (
+            "en-US",
+            f"Universal Media Downloader v{v}:\n"
+            "- Improved reliability, extractor resilience, and cross-platform stability.\n"
+            "- Enhanced crash telemetry, queue workflows, and playback controls.\n",
+        ),
+        (
+            "ar",
+            f"إصدار Universal Media Downloader v{v}:\n"
+            "- تحسين موثوقية التحميل واستقرار التطبيق عبر المنصات.\n"
+            "- تطوير تقارير الأعطال وإدارة قوائم الانتظار ومشغل الوسائط.\n",
+        ),
+    ]
+
+    results: list[Tuple[str, bool]] = []
+    for locale, content in locale_templates:
+        locale_dir = fastlane_root / locale
+        if not locale_dir.exists():
+            continue
+        rel_path = f"fastlane/metadata/android/{locale}/changelogs/{new_code}.txt"
+        target = root / rel_path
+        if target.exists():
+            results.append((rel_path, False))
+            continue
+        if not dry_run:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content, encoding="utf-8")
+        results.append((rel_path, True))
+
+    return results
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         description="Update the version number (and version code) across all project files."
@@ -357,6 +402,13 @@ def main(argv: Optional[list[str]] = None) -> int:
         target_code,
         dry_run=args.dry_run,
         latest_version=target_latest,
+    )
+    results.extend(
+        sync_fastlane_changelogs(
+            target_version,
+            target_code,
+            dry_run=args.dry_run,
+        )
     )
     changed_count = sum(1 for _, changed in results if changed)
 

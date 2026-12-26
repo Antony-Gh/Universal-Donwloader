@@ -80,3 +80,23 @@ def test_update_all_versions_in_isolated_copy():
         # Running a second time with same version should be a complete no-op
         second = mod.update_all_versions("9.8.7", 987, root=tmp_root, dry_run=False)
         assert all(not changed for _, changed in second)
+
+
+def test_sync_fastlane_changelogs_creates_en_and_ar_notes():
+    mod = _load_bump_module()
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_root = Path(tmp)
+        (tmp_root / "fastlane" / "metadata" / "android" / "en-US").mkdir(parents=True)
+        (tmp_root / "fastlane" / "metadata" / "android" / "ar").mkdir(parents=True)
+
+        created = mod.sync_fastlane_changelogs("6.1.0", 610, root=tmp_root, dry_run=False)
+        assert len(created) == 2
+        assert all(changed for _, changed in created)
+
+        en_note = tmp_root / "fastlane" / "metadata" / "android" / "en-US" / "changelogs" / "610.txt"
+        ar_note = tmp_root / "fastlane" / "metadata" / "android" / "ar" / "changelogs" / "610.txt"
+        assert "v6.1.0" in en_note.read_text(encoding="utf-8")
+        assert "v6.1.0" in ar_note.read_text(encoding="utf-8")
+
+        second = mod.sync_fastlane_changelogs("6.1.0", 610, root=tmp_root, dry_run=False)
+        assert all(not changed for _, changed in second)
