@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Deno for yt-dlp JS challenge solving
         uses: denoland/setup-deno@v2
@@ -21,7 +21,7 @@ jobs:
           deno-version: v2.x
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: "pip"
@@ -42,7 +42,7 @@ jobs:
           python scripts/check_extractor_health.py --output-markdown health_report.md
 
       - name: Upload health report artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: extractor-health-report
           path: health_report.md

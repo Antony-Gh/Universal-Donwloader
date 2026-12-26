@@ -20,15 +20,15 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
       - name: Set up .NET 9
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v5
         with:
           dotnet-version: "9.0.x"
 
@@ -64,7 +64,7 @@ jobs:
           7z t $win7z
 
       - name: Upload Windows Standalone Archive
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: UniversalDownloader-windows-single
           path: UniversalDownloader-v*-windows-x64.7z
@@ -74,16 +74,17 @@ jobs:
         run: |
           $rawTag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ github.event.inputs.tag_name }}" } else { "${{ github.ref_name }}" }
           $ver = $rawTag.TrimStart('v')
-          $payloadZip = Join-Path $PWD "setup_payload_win.zip"
-          Compress-Archive -Path .\dist_win_portable\* -DestinationPath $payloadZip -Force
-          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=false "-p:SetupPayloadArchive=$payloadZip" -o build_out/windows_setup
+          $payload7z = Join-Path $PWD "setup_payload_win.7z"
+          if (Test-Path $payload7z) { Remove-Item $payload7z -Force }
+          7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on $payload7z .\dist_win_portable\*
+          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=false "-p:SetupPayloadArchive=$payload7z" -o build_out/windows_setup
           Copy-Item build_out/windows_setup/UniversalDownloader-Setup.exe UniversalDownloader-Setup-x64.exe -Force
           $setup7z = "UniversalDownloader-v$ver-windows-setup-x64.7z"
           7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on $setup7z UniversalDownloader-Setup-x64.exe
           7z t $setup7z
 
       - name: Upload Windows Setup Archive
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: UniversalDownloader-windows-setup
           path: UniversalDownloader-v*-windows-setup-x64.7z
@@ -93,15 +94,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
       - name: Set up .NET 9
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v5
         with:
           dotnet-version: "9.0.x"
 
@@ -139,42 +140,84 @@ jobs:
           [ -d assets ] && cp -r assets dist_package/UniversalDownloader-linux-x64/ 2>/dev/null || true
           chmod +x dist_package/UniversalDownloader-linux-x64/* 2>/dev/null || true
 
+          ROOT_WS="$PWD"
           LINUX_7Z="UniversalDownloader-v${VER}-linux-x64.7z"
           7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "$LINUX_7Z" ./dist_package/UniversalDownloader-linux-x64/*
           7z t "$LINUX_7Z"
 
-          PAYLOAD_ZIP="$PWD/setup_payload_linux.zip"
-          (cd dist_package/UniversalDownloader-linux-x64 && 7z a -tzip "$PAYLOAD_ZIP" .)
-          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=false "-p:SetupPayloadArchive=$PAYLOAD_ZIP" -o build_out/linux/setup
+          PAYLOAD_7Z="$ROOT_WS/setup_payload_linux.7z"
+          rm -f "$PAYLOAD_7Z"
+          (cd dist_package/UniversalDownloader-linux-x64 && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "$PAYLOAD_7Z" .)
+          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=false "-p:SetupPayloadArchive=$PAYLOAD_7Z" -o build_out/linux/setup
           mkdir -p dist_setup_linux
           cp build_out/linux/setup/UniversalDownloader-Setup dist_setup_linux/UniversalDownloader-Setup-linux-x64
           chmod +x dist_setup_linux/UniversalDownloader-Setup-linux-x64
           LINUX_SETUP_7Z="UniversalDownloader-v${VER}-linux-setup-x64.7z"
-          (cd dist_setup_linux && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "../../$LINUX_SETUP_7Z" .)
+          (cd dist_setup_linux && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "$ROOT_WS/$LINUX_SETUP_7Z" .)
           7z t "$LINUX_SETUP_7Z"
 
+          # Build Debian/Ubuntu .deb package
+          DEB_STAGE="$PWD/deb_stage"
+          rm -rf "$DEB_STAGE"
+          mkdir -p "$DEB_STAGE/DEBIAN" "$DEB_STAGE/opt/universal-downloader" "$DEB_STAGE/usr/bin" "$DEB_STAGE/usr/share/applications" "$DEB_STAGE/usr/share/icons/hicolor/256x256/apps"
+          cp -r dist_package/UniversalDownloader-linux-x64/* "$DEB_STAGE/opt/universal-downloader/"
+          chmod +x "$DEB_STAGE/opt/universal-downloader/UniversalDownloader"
+          [ -f "$DEB_STAGE/opt/universal-downloader/downloader" ] && chmod +x "$DEB_STAGE/opt/universal-downloader/downloader" || true
+          cat > "$DEB_STAGE/usr/bin/universal-downloader" << 'EOF'
+          #!/usr/bin/env sh
+          exec /opt/universal-downloader/UniversalDownloader "$@"
+          EOF
+          chmod 755 "$DEB_STAGE/usr/bin/universal-downloader"
+          [ -f assets/icon.png ] && cp assets/icon.png "$DEB_STAGE/usr/share/icons/hicolor/256x256/apps/universal-downloader.png" || true
+          cat > "$DEB_STAGE/usr/share/applications/universal-downloader.desktop" << 'EOF'
+          [Desktop Entry]
+          Type=Application
+          Name=Universal Media Downloader
+          Comment=Download video and audio from 1,000+ platforms
+          Exec=/opt/universal-downloader/UniversalDownloader %u
+          Icon=universal-downloader
+          Terminal=false
+          Categories=AudioVideo;Network;Utility;
+          MimeType=x-scheme-handler/udloader;x-scheme-handler/downloader;
+          EOF
+          cat > "$DEB_STAGE/DEBIAN/control" << EOF
+          Package: universal-downloader
+          Version: ${VER}
+          Section: net
+          Priority: optional
+          Architecture: amd64
+          Maintainer: Antony-Gh <https://github.com/Antony-Gh/Universal-Donwloader>
+          Depends: libc6, libfontconfig1, libx11-6
+          Description: Universal Media Downloader cross-platform GUI
+           High-performance video and audio downloader powered by yt-dlp and FFmpeg.
+          EOF
+          LINUX_DEB="UniversalDownloader-v${VER}-linux-x64.deb"
+          dpkg-deb --build "$DEB_STAGE" "$LINUX_DEB"
+          dpkg-deb --info "$LINUX_DEB"
+
       - name: Upload Linux Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: UniversalDownloader-linux-x64
           path: |
             UniversalDownloader-v*-linux-x64.7z
             UniversalDownloader-v*-linux-setup-x64.7z
+            UniversalDownloader-v*-linux-x64.deb
 
   build-macos:
     name: Build macOS (ARM64 & x64)
     runs-on: macos-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
       - name: Set up .NET 9
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v5
         with:
           dotnet-version: "9.0.x"
 
@@ -202,9 +245,28 @@ jobs:
 
       - name: Package macOS Releases
         run: |
+          ROOT_WS="$PWD"
           RAW_TAG="${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag_name || github.ref_name }}"
           VER="${RAW_TAG#v}"
           mkdir -p dist_package/arm64 dist_package/x64
+
+          # Generate macOS .icns from assets/icon.png if available
+          ICNS_FILE=""
+          if [ -f assets/icon.png ]; then
+            ICONSET_DIR="$ROOT_WS/AppIcon.iconset"
+            mkdir -p "$ICONSET_DIR"
+            sips -z 16 16     assets/icon.png --out "$ICONSET_DIR/icon_16x16.png" >/dev/null 2>&1 || true
+            sips -z 32 32     assets/icon.png --out "$ICONSET_DIR/icon_16x16@2x.png" >/dev/null 2>&1 || true
+            sips -z 32 32     assets/icon.png --out "$ICONSET_DIR/icon_32x32.png" >/dev/null 2>&1 || true
+            sips -z 64 64     assets/icon.png --out "$ICONSET_DIR/icon_32x32@2x.png" >/dev/null 2>&1 || true
+            sips -z 128 128   assets/icon.png --out "$ICONSET_DIR/icon_128x128.png" >/dev/null 2>&1 || true
+            sips -z 256 256   assets/icon.png --out "$ICONSET_DIR/icon_128x128@2x.png" >/dev/null 2>&1 || true
+            sips -z 256 256   assets/icon.png --out "$ICONSET_DIR/icon_256x256.png" >/dev/null 2>&1 || true
+            sips -z 512 512   assets/icon.png --out "$ICONSET_DIR/icon_256x256@2x.png" >/dev/null 2>&1 || true
+            if iconutil -c icns "$ICONSET_DIR" -o "$ROOT_WS/app-icon.icns" 2>/dev/null; then
+              ICNS_FILE="$ROOT_WS/app-icon.icns"
+            fi
+          fi
 
           # ARM64 package
           if [ -f build_out/macos-arm64/UniversalDownloader ]; then
@@ -215,19 +277,24 @@ jobs:
           cp build_out/macos-arm64/*.dylib dist_package/arm64/ 2>/dev/null || true
           [ -f dist/downloader ] && cp dist/downloader dist_package/arm64/ || true
           [ -f README.md ] && cp README.md dist_package/arm64/ || true
+          [ -n "$ICNS_FILE" ] && [ -f "$ICNS_FILE" ] && cp "$ICNS_FILE" dist_package/arm64/app-icon.icns || true
           chmod +x dist_package/arm64/* 2>/dev/null || true
+          codesign --force --deep --sign - dist_package/arm64/UniversalDownloader 2>/dev/null || true
+          [ -f dist_package/arm64/downloader ] && codesign --force --sign - dist_package/arm64/downloader 2>/dev/null || true
           ARM64_7Z="UniversalDownloader-v${VER}-macos-arm64.7z"
-          (cd dist_package/arm64 && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "../../$ARM64_7Z" .)
+          (cd dist_package/arm64 && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "$ROOT_WS/$ARM64_7Z" .)
           7z t "$ARM64_7Z"
 
-          PAYLOAD_ARM64_ZIP="$PWD/setup_payload_arm64.zip"
-          (cd dist_package/arm64 && 7z a -tzip "$PAYLOAD_ARM64_ZIP" .)
-          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r osx-arm64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=false "-p:SetupPayloadArchive=$PAYLOAD_ARM64_ZIP" -o build_out/macos-arm64-setup
+          PAYLOAD_ARM64_7Z="$ROOT_WS/setup_payload_arm64.7z"
+          rm -f "$PAYLOAD_ARM64_7Z"
+          (cd dist_package/arm64 && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "$PAYLOAD_ARM64_7Z" .)
+          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r osx-arm64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=false "-p:SetupPayloadArchive=$PAYLOAD_ARM64_7Z" -o build_out/macos-arm64-setup
           mkdir -p dist_setup_arm64
           cp build_out/macos-arm64-setup/UniversalDownloader-Setup dist_setup_arm64/UniversalDownloader-Setup-macos-arm64
           chmod +x dist_setup_arm64/UniversalDownloader-Setup-macos-arm64
+          codesign --force --deep --sign - dist_setup_arm64/UniversalDownloader-Setup-macos-arm64 2>/dev/null || true
           ARM64_SETUP_7Z="UniversalDownloader-v${VER}-macos-setup-arm64.7z"
-          (cd dist_setup_arm64 && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "../../$ARM64_SETUP_7Z" .)
+          (cd dist_setup_arm64 && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "$ROOT_WS/$ARM64_SETUP_7Z" .)
           7z t "$ARM64_SETUP_7Z"
 
           # x64 package
@@ -239,23 +306,28 @@ jobs:
           cp build_out/macos-x64/*.dylib dist_package/x64/ 2>/dev/null || true
           [ -f dist/downloader ] && cp dist/downloader dist_package/x64/ || true
           [ -f README.md ] && cp README.md dist_package/x64/ || true
+          [ -n "$ICNS_FILE" ] && [ -f "$ICNS_FILE" ] && cp "$ICNS_FILE" dist_package/x64/app-icon.icns || true
           chmod +x dist_package/x64/* 2>/dev/null || true
+          codesign --force --deep --sign - dist_package/x64/UniversalDownloader 2>/dev/null || true
+          [ -f dist_package/x64/downloader ] && codesign --force --sign - dist_package/x64/downloader 2>/dev/null || true
           X64_7Z="UniversalDownloader-v${VER}-macos-x64.7z"
-          (cd dist_package/x64 && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "../../$X64_7Z" .)
+          (cd dist_package/x64 && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "$ROOT_WS/$X64_7Z" .)
           7z t "$X64_7Z"
 
-          PAYLOAD_X64_ZIP="$PWD/setup_payload_x64.zip"
-          (cd dist_package/x64 && 7z a -tzip "$PAYLOAD_X64_ZIP" .)
-          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r osx-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=false "-p:SetupPayloadArchive=$PAYLOAD_X64_ZIP" -o build_out/macos-x64-setup
+          PAYLOAD_X64_7Z="$ROOT_WS/setup_payload_x64.7z"
+          rm -f "$PAYLOAD_X64_7Z"
+          (cd dist_package/x64 && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "$PAYLOAD_X64_7Z" .)
+          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r osx-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=false "-p:SetupPayloadArchive=$PAYLOAD_X64_7Z" -o build_out/macos-x64-setup
           mkdir -p dist_setup_x64
           cp build_out/macos-x64-setup/UniversalDownloader-Setup dist_setup_x64/UniversalDownloader-Setup-macos-x64
           chmod +x dist_setup_x64/UniversalDownloader-Setup-macos-x64
+          codesign --force --deep --sign - dist_setup_x64/UniversalDownloader-Setup-macos-x64 2>/dev/null || true
           X64_SETUP_7Z="UniversalDownloader-v${VER}-macos-setup-x64.7z"
-          (cd dist_setup_x64 && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "../../$X64_SETUP_7Z" .)
+          (cd dist_setup_x64 && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "$ROOT_WS/$X64_SETUP_7Z" .)
           7z t "$X64_SETUP_7Z"
 
       - name: Upload macOS ARM64 Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: UniversalDownloader-macos-arm64
           path: |
@@ -263,7 +335,7 @@ jobs:
             UniversalDownloader-v*-macos-setup-arm64.7z
 
       - name: Upload macOS x64 Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: UniversalDownloader-macos-x64
           path: |
@@ -275,16 +347,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: "8.10.2"
 
@@ -322,13 +394,13 @@ jobs:
           7z t "android_out/UniversalDownloader-v${VER}-android-universal.7z"
 
       - name: Upload Android ARM64 Archive
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: UniversalDownloader-android-arm64
           path: android_out/UniversalDownloader-v*-android-arm64.7z
 
       - name: Upload Android Universal Archive
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: UniversalDownloader-android-universal
           path: android_out/UniversalDownloader-v*-android-universal.7z
@@ -339,10 +411,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Download all build artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v5
         with:
           path: release_assets
           merge-multiple: true
@@ -360,18 +432,23 @@ jobs:
 
       - name: Package Browser Extension & Verify Release Archives
         run: |
+          ROOT_WS="$PWD"
           sudo apt-get update && sudo apt-get install -y p7zip-full
           VER="${{ steps.tag_info.outputs.ver }}"
           if [ -d browser/extension ]; then
-            (cd browser/extension && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "../../release_assets/UniversalDownloader-v${VER}-browser-extension.7z" .)
+            (cd browser/extension && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "$ROOT_WS/release_assets/UniversalDownloader-v${VER}-browser-extension.7z" .)
           fi
           python3 scripts/generate_release_notes.py "$VER" --tag "${{ steps.tag_info.outputs.tag }}" --out release_assets/RELEASE_NOTES.md
           cd release_assets
+          shopt -s nullglob
           for f in *.7z; do
             echo "Verifying $f..."
             7z t "$f"
           done
-          sha256sum *.7z > SHA256SUMS.txt
+          for f in *.deb; do
+            dpkg-deb --info "$f"
+          done
+          sha256sum *.7z *.deb > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
           cat SHA256SUMS.txt
 
@@ -386,6 +463,7 @@ jobs:
           body_path: release_assets/RELEASE_NOTES.md
           files: |
             release_assets/UniversalDownloader-v*.7z
+            release_assets/UniversalDownloader-v*.deb
             release_assets/SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

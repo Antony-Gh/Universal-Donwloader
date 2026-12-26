@@ -84,6 +84,7 @@ def build_release_notes(
         f"- **Android (Universal APK in `.7z` — All Devices)**: [`UniversalDownloader-v{clean_ver}-android-universal.7z`]({base_dl}/UniversalDownloader-v{clean_ver}-android-universal.7z)",
         "  *Native Kotlin + Jetpack Compose app with embedded yt-dlp + FFmpeg, Share Sheet support, and background notifications.*",
         f"- **Linux Setup Installer (Custom Avalonia Wizard in `.7z`)**: [`UniversalDownloader-v{clean_ver}-linux-setup-x64.7z`]({base_dl}/UniversalDownloader-v{clean_ver}-linux-setup-x64.7z)",
+        f"- **Linux Debian/Ubuntu Package (`.deb`)**: [`UniversalDownloader-v{clean_ver}-linux-x64.deb`]({base_dl}/UniversalDownloader-v{clean_ver}-linux-x64.deb)",
         f"- **Linux Portable (Full GUI in `.7z`)**: [`UniversalDownloader-v{clean_ver}-linux-x64.7z`]({base_dl}/UniversalDownloader-v{clean_ver}-linux-x64.7z)",
         "  *Full Avalonia GUI running on Wayland and X11 with `.desktop` integration via Setup.*",
         f"- **macOS Setup Installer (Apple Silicon / Intel in `.7z`)**: [`UniversalDownloader-v{clean_ver}-macos-setup-arm64.7z`]({base_dl}/UniversalDownloader-v{clean_ver}-macos-setup-arm64.7z) | [`UniversalDownloader-v{clean_ver}-macos-setup-x64.7z`]({base_dl}/UniversalDownloader-v{clean_ver}-macos-setup-x64.7z)",

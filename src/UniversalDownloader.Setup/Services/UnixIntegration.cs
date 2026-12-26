@@ -119,6 +119,21 @@ internal static class UnixIntegration
         Directory.CreateDirectory(macOsDir);
         Directory.CreateDirectory(resourcesDir);
 
+        var icnsInMacOs = Path.Combine(macOsDir, "app-icon.icns");
+        var icnsDest = Path.Combine(resourcesDir, "app-icon.icns");
+        string bundleIconFile = "app-icon.png";
+
+        if (File.Exists(icnsInMacOs))
+        {
+            try
+            {
+                File.Move(icnsInMacOs, icnsDest, overwrite: true);
+                created.Add(icnsDest);
+                bundleIconFile = "app-icon.icns";
+            }
+            catch { }
+        }
+
         var iconDest = Path.Combine(resourcesDir, "app-icon.png");
         try
         {
@@ -167,7 +182,7 @@ internal static class UnixIntegration
 	<key>CFBundleExecutable</key>
 	<string>UniversalDownloader</string>
 	<key>CFBundleIconFile</key>
-	<string>app-icon.png</string>
+	<string>{bundleIconFile}</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>12.0</string>
 	<key>NSHighResolutionCapable</key>
