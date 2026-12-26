@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <ApplicationTitle>Universal Media Downloader Setup</ApplicationTitle>
+    <AssemblyName>UniversalDownloader-Setup</AssemblyName>
+    <ApplicationIcon>..\UniversalDownloader.Avalonia\Assets\app-icon.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <EnableCompressionInSingleFile Condition="'$(EnableCompressionInSingleFile)' == ''">true</EnableCompressionInSingleFile>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="..\UniversalDownloader.Avalonia\Assets\app-icon.ico" Link="Assets\app-icon.ico" />
+    <AvaloniaResource Include="..\UniversalDownloader.Avalonia\Assets\app-icon.png" Link="Assets\app-icon.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.2.0" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.2.0" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.2.0" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.2.0" />
+    <PackageReference Include="Tmds.DBus.Protocol" Version="0.21.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\UniversalDownloader.Core\UniversalDownloader.Core.csproj" />
+  </ItemGroup>
+
+  <!-- Optional embedded offline payload archive (.zip or .7z) supplied by CI or build_and_publish.py -->
+  <ItemGroup Condition="'$(SetupPayloadArchive)' != '' And Exists('$(SetupPayloadArchive)')">
+    <EmbeddedResource Include="$(SetupPayloadArchive)">
+      <LogicalName>setup_payload.zip</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="UniversalDownloader.Avalonia.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,253 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using System.Security.Principal;
+using Microsoft.Win32;
+using UniversalDownloader.Core;
+
+namespace UniversalDownloader.Setup.Services;
+
+/// <summary>
+/// Native Windows COM shell-link creation, registry Add/Remove Programs entries, protocol handlers, and UAC elevation.
+/// </summary>
+internal static class WindowsIntegration
+{
+    private const string UninstallSubKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\UniversalMediaDownloader";
+
+    public static bool IsProcessElevated()
+    {
+        if (!OperatingSystem.IsWindows()) return false;
+        try
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            var principal = new WindowsPrincipal(identity);
+            return principal.IsInRole(WindowsBuiltInRole.Administrator);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static bool RelaunchElevated(string[] args)
+    {
+        if (!OperatingSystem.IsWindows()) return false;
+        try
+        {
+            var exePath = Environment.ProcessPath;
+            if (string.IsNullOrWhiteSpace(exePath)) return false;
+
+            var psi = new ProcessStartInfo(exePath)
+            {
+                UseShellExecute = true,
+                Verb = "runas"
+            };
+            foreach (var arg in args)
+            {
+                if (!string.IsNullOrWhiteSpace(arg))
+                    psi.ArgumentList.Add(arg);
+            }
+            Process.Start(psi);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static string? TryGetInstalledLocationFromRegistry(out InstallScope scope, out string? version)
+    {
+        scope = InstallScope.CurrentUser;
+        version = null;
+        if (!OperatingSystem.IsWindows()) return null;
+
+        foreach (var candidateScope in new[] { InstallScope.CurrentUser, InstallScope.AllUsers })
+        {
+            try
+            {
+                var root = candidateScope == InstallScope.AllUsers ? Registry.LocalMachine : Registry.CurrentUser;
+                using var key = root.OpenSubKey(UninstallSubKey);
+                if (key == null) continue;
+                var loc = key.GetValue("InstallLocation") as string;
+                version = key.GetValue("DisplayVersion") as string;
+                if (!string.IsNullOrWhiteSpace(loc))
+                {
+                    scope = candidateScope;
+                    return loc;
+                }
+            }
+            catch { }
+        }
+        return null;
+    }
+
+    [SupportedOSPlatform("windows")]
+    public static void CreateShortcut(string shortcutPath, string targetPath, string workingDirectory, string description, string? iconPath = null)
+    {
+        var dir = Path.GetDirectoryName(shortcutPath);
+        if (!string.IsNullOrWhiteSpace(dir))
+            Directory.CreateDirectory(dir);
+
+        var link = (IShellLinkW)new ShellLink();
+        link.SetPath(targetPath);
+        link.SetWorkingDirectory(workingDirectory);
+        link.SetDescription(description);
+        link.SetIconLocation(string.IsNullOrWhiteSpace(iconPath) ? targetPath : iconPath, 0);
+
+        var file = (IPersistFile)link;
+        file.Save(shortcutPath, false);
+    }
+
+    [SupportedOSPlatform("windows")]
+    public static void RegisterAddRemovePrograms(
+        InstallScope scope,
+        string appName,
+        string version,
+        string publisher,
+        string installDir,
+        string exePath,
+        string setupCopyPath,
+        long totalBytes)
+    {
+        var root = scope == InstallScope.AllUsers ? Registry.LocalMachine : Registry.CurrentUser;
+        using var key = root.CreateSubKey(UninstallSubKey);
+        if (key == null) return;
+
+        key.SetValue("DisplayName", appName);
+        key.SetValue("DisplayVersion", version);
+        key.SetValue("Publisher", publisher);
+        key.SetValue("InstallLocation", installDir);
+        key.SetValue("DisplayIcon", $"{exePath},0");
+        key.SetValue("UninstallString", $"\"{setupCopyPath}\" --uninstall");
+        key.SetValue("QuietUninstallString", $"\"{setupCopyPath}\" --uninstall --silent");
+        key.SetValue("ModifyPath", $"\"{setupCopyPath}\" --modify");
+        key.SetValue("URLInfoAbout", $"https://github.com/{UpdateChecker.RepoOwner}/{UpdateChecker.RepoName}");
+        key.SetValue("HelpLink", $"https://github.com/{UpdateChecker.RepoOwner}/{UpdateChecker.RepoName}/issues");
+        key.SetValue("NoRepair", 0, RegistryValueKind.DWord);
+        key.SetValue("NoModify", 0, RegistryValueKind.DWord);
+        var kb = (int)Math.Clamp(totalBytes / 1024, 1024, int.MaxValue);
+        key.SetValue("EstimatedSize", kb, RegistryValueKind.DWord);
+    }
+
+    [SupportedOSPlatform("windows")]
+    public static void RegisterProtocolHandlers(InstallScope scope, string exePath)
+    {
+        var root = scope == InstallScope.AllUsers ? Registry.LocalMachine : Registry.CurrentUser;
+        foreach (var scheme in new[] { "udloader", "downloader" })
+        {
+            using var key = root.CreateSubKey($@"Software\Classes\{scheme}");
+            if (key == null) continue;
+            key.SetValue(string.Empty, "URL:Universal Media Downloader Protocol");
+            key.SetValue("URL Protocol", string.Empty);
+
+            using var iconKey = key.CreateSubKey("DefaultIcon");
+            iconKey?.SetValue(string.Empty, $"\"{exePath}\",0");
+
+            using var cmdKey = key.CreateSubKey(@"shell\open\command");
+            cmdKey?.SetValue(string.Empty, $"\"{exePath}\" \"%1\"");
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    public static void UnregisterAll(InstallScope scope, bool removeProtocols)
+    {
+        var root = scope == InstallScope.AllUsers ? Registry.LocalMachine : Registry.CurrentUser;
+        try { root.DeleteSubKeyTree(UninstallSubKey, throwOnMissingSubKey: false); } catch { }
+
+        if (removeProtocols)
+        {
+            foreach (var scheme in new[] { "udloader", "downloader" })
+            {
+                try { root.DeleteSubKeyTree($@"Software\Classes\{scheme}", throwOnMissingSubKey: false); } catch { }
+            }
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    public static void ScheduleSelfAndDirectoryCleanup(string installDir, IEnumerable<string> remainingFiles)
+    {
+        try
+        {
+            var pid = Environment.ProcessId;
+            var scriptPath = Path.Combine(Path.GetTempPath(), $"ud_uninstall_{pid}.cmd");
+            var lines = new List<string>
+            {
+                "@echo off",
+                ":wait",
+                $"tasklist /FI \"PID eq {pid}\" 2>NUL | find /I \"{pid}\" >NUL",
+                "if \"%ERRORLEVEL%\"==\"0\" (",
+                "    timeout /t 1 /nobreak >NUL",
+                "    goto wait",
+                ")"
+            };
+            foreach (var file in remainingFiles)
+            {
+                if (!string.IsNullOrWhiteSpace(file))
+                {
+                    lines.Add($"del /F /Q \"{file}\" >NUL 2>&1");
+                }
+            }
+            lines.Add($"rmdir /S /Q \"{installDir}\" >NUL 2>&1");
+            lines.Add("del \"%~f0\" >NUL 2>&1");
+
+            File.WriteAllText(scriptPath, string.Join(Environment.NewLine, lines));
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "cmd.exe",
+                Arguments = $"/C \"{scriptPath}\"",
+                CreateNoWindow = true,
+                UseShellExecute = false
+            });
+        }
+        catch { }
+    }
+
+    [ComImport]
+    [Guid("00021401-0000-0000-C000-000000000046")]
+    private class ShellLink
+    {
+    }
+
+    [ComImport]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    [Guid("000214F9-0000-0000-C000-000000000046")]
+    private interface IShellLinkW
+    {
+        void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder pszFile, int cchMaxPath, IntPtr pfd, int fFlags);
+        void GetIDList(out IntPtr ppidl);
+        void SetIDList(IntPtr pidl);
+        void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder pszName, int cchMaxName);
+        void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string pszName);
+        void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder pszDir, int cchMaxPath);
+        void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string pszDir);
+        void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder pszArgs, int cchMaxPath);
+        void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string pszArgs);
+        void GetHotkey(out short pwHotkey);
+        void SetHotkey(short wHotkey);
+        void GetShowCmd(out int piShowCmd);
+        void SetShowCmd(int iShowCmd);
+        void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder pszIconPath, int cchIconPath, out int piIcon);
+        void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string pszIconPath, int iIcon);
+        void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string pszPathRel, int dwReserved);
+        void Resolve(IntPtr hwnd, int fFlags);
+        void SetPath([MarshalAs(UnmanagedType.LPWStr)] string pszFile);
+    }
+
+    [ComImport]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    [Guid("0000010b-0000-0000-C000-000000000046")]
+    private interface IPersistFile
+    {
+        void GetClassID(out Guid pClassID);
+        [PreserveSig]
+        int IsDirty();
+        void Load([MarshalAs(UnmanagedType.LPWStr)] string pszFileName, uint dwMode);
+        void Save([MarshalAs(UnmanagedType.LPWStr)] string pszFileName, [MarshalAs(UnmanagedType.Bool)] bool fRemember);
+        void SaveCompleted([MarshalAs(UnmanagedType.LPWStr)] string pszFileName);
+        void GetCurFile([MarshalAs(UnmanagedType.LPWStr)] out string ppszFileName);
+    }
+}

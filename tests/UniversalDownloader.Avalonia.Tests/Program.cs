@@ -491,6 +491,103 @@ internal static class Program
                 $"Dispatcher.UIThread must not use NullDispatcherImpl (got {impl?.GetType().FullName ?? "null"})");
         });
 
+        Run("UniversalDownloader.Setup: CLI parsing, headless SetupMainWindow navigation, and SetupEngine install/uninstall", () =>
+        {
+            var parsed = global::UniversalDownloader.Setup.Services.SetupCliArguments.Parse(new[]
+            {
+                "--silent", "--all-users", "--install-dir", @"C:\Apps\UD", "--no-desktop", "--no-protocols", "--launch"
+            });
+            AssertTrue(parsed.Silent, "Silent parsed");
+            AssertEqual(global::UniversalDownloader.Setup.Services.InstallScope.AllUsers, parsed.Scope!.Value);
+            AssertEqual(@"C:\Apps\UD", parsed.InstallDirectory);
+            AssertTrue(parsed.CreateDesktopShortcut == false, "--no-desktop parsed");
+            AssertTrue(parsed.RegisterProtocols == false, "--no-protocols parsed");
+            AssertTrue(parsed.LaunchAfterInstall == true, "--launch parsed");
+
+            var setupWin = new global::UniversalDownloader.Setup.SetupMainWindow();
+            try
+            {
+                setupWin.ApplyTemplate();
+                AssertNoDisallowedIconGlyphs(setupWin, "SetupMainWindow");
+                AssertTrue(setupWin.WelcomePage.IsVisible, "Starts on WelcomePage");
+                setupWin.NavigateToStep(global::UniversalDownloader.Setup.SetupMainWindow.WizardStep.Options);
+                AssertTrue(setupWin.OptionsPage.IsVisible && !setupWin.WelcomePage.IsVisible, "Navigates to OptionsPage");
+
+                setupWin.DesktopShortcutCheck.IsChecked = false;
+                var uiOpts = setupWin.BuildOptionsFromUi(global::UniversalDownloader.Setup.Services.SetupMode.Install);
+                AssertTrue(!uiOpts.CreateDesktopShortcut, "BuildOptionsFromUi reflects DesktopShortcutCheck");
+                AssertTrue(!string.IsNullOrWhiteSpace(uiOpts.InstallDirectory), "Default install directory populated");
+
+                var setupBuilder = global::UniversalDownloader.Setup.Program.BuildAvaloniaApp();
+                AssertTrue(setupBuilder != null, "Setup.Program.BuildAvaloniaApp returned non-null AppBuilder");
+            }
+            finally
+            {
+                setupWin.Close();
+            }
+
+            // Isolated temp Zip payload install + uninstall test
+            var tempRoot = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"ud_setup_test_{Guid.NewGuid():N}");
+            var payloadZip = System.IO.Path.Combine(tempRoot, "payload.zip");
+            var installDir = System.IO.Path.Combine(tempRoot, "installed");
+            try
+            {
+                System.IO.Directory.CreateDirectory(tempRoot);
+                using (var fs = System.IO.File.Create(payloadZip))
+                using (var zip = new System.IO.Compression.ZipArchive(fs, System.IO.Compression.ZipArchiveMode.Create))
+                {
+                    var exeEntry = zip.CreateEntry(global::UniversalDownloader.Setup.Services.SetupPaths.GetMainExecutableName());
+                    using (var sw = new System.IO.StreamWriter(exeEntry.Open()))
+                    {
+                        sw.Write("FAKE_EXE_PAYLOAD");
+                    }
+                    var readmeEntry = zip.CreateEntry("README.md");
+                    using (var sw = new System.IO.StreamWriter(readmeEntry.Open()))
+                    {
+                        sw.Write("# Test");
+                    }
+                }
+
+                var engine = new global::UniversalDownloader.Setup.Services.SetupEngine();
+                var opts = new global::UniversalDownloader.Setup.Services.SetupOptions
+                {
+                    Scope = global::UniversalDownloader.Setup.Services.InstallScope.CurrentUser,
+                    InstallDirectory = installDir,
+                    LaunchAfterInstall = false,
+                    SkipOsIntegrationForTest = true
+                };
+                var payloadInfo = new global::UniversalDownloader.Setup.Services.PayloadSourceInfo
+                {
+                    Kind = global::UniversalDownloader.Setup.Services.PayloadKind.AdjacentZip,
+                    LocalPath = payloadZip,
+                    Description = "Test Zip"
+                };
+
+                var manifest = engine.InstallAsync(opts, overridePayload: payloadInfo).GetAwaiter().GetResult();
+                var installedExe = System.IO.Path.Combine(
+                    global::UniversalDownloader.Setup.Services.SetupPaths.GetBinaryInstallDirectory(installDir),
+                    global::UniversalDownloader.Setup.Services.SetupPaths.GetMainExecutableName());
+                AssertTrue(System.IO.File.Exists(installedExe), "Installed executable extracted from zip payload");
+                AssertTrue(System.IO.File.Exists(global::UniversalDownloader.Setup.Services.SetupPaths.GetManifestPath(installDir)), "install-manifest.json written");
+                AssertTrue(manifest.InstalledFiles.Count >= 2, "Manifest tracks extracted files");
+
+                var existing = new global::UniversalDownloader.Setup.Services.ExistingInstallationInfo
+                {
+                    InstallDirectory = installDir,
+                    InstalledVersion = manifest.Version,
+                    Scope = opts.Scope,
+                    Manifest = manifest
+                };
+                engine.UninstallAsync(existing, opts).GetAwaiter().GetResult();
+                AssertTrue(!System.IO.File.Exists(installedExe), "Uninstall removed installed executable");
+                AssertTrue(!System.IO.Directory.Exists(installDir), "Uninstall cleaned empty install directory");
+            }
+            finally
+            {
+                try { if (System.IO.Directory.Exists(tempRoot)) System.IO.Directory.Delete(tempRoot, recursive: true); } catch { }
+            }
+        });
+
         Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
         return failed == 0 ? 0 : 1;
     }

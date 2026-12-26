@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: "Release Tag (e.g. v5.9.1)"
+        description: "Release Tag (e.g. v6.0.0)"
         required: true
-        default: "v5.9.1"
+        default: "v6.0.0"
 
 permissions:
   contents: write
@@ -69,26 +69,23 @@ jobs:
           name: UniversalDownloader-windows-single
           path: UniversalDownloader-v*-windows-x64.7z
 
-      - name: Install WiX Toolset v5
-        shell: pwsh
-        run: |
-          dotnet tool install --global wix --version 5.0.2
-          wix extension add -g WixToolset.UI.wixext/5.0.2
-
-      - name: Build Windows MSI Installer (.7z Ultra LZMA2)
+      - name: Build Windows Custom Avalonia Setup (.7z Ultra LZMA2)
         shell: pwsh
         run: |
           $rawTag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ github.event.inputs.tag_name }}" } else { "${{ github.ref_name }}" }
           $ver = $rawTag.TrimStart('v')
-          python installer/windows/build_msi.py --exe UniversalDownloader.exe --out UniversalDownloader-Setup-x64.msi --version $ver
-          $msi7z = "UniversalDownloader-v$ver-windows-setup-x64.7z"
-          7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on $msi7z UniversalDownloader-Setup-x64.msi
-          7z t $msi7z
+          $payloadZip = Join-Path $PWD "setup_payload_win.zip"
+          Compress-Archive -Path .\dist_win_portable\* -DestinationPath $payloadZip -Force
+          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=false "-p:SetupPayloadArchive=$payloadZip" -o build_out/windows_setup
+          Copy-Item build_out/windows_setup/UniversalDownloader-Setup.exe UniversalDownloader-Setup-x64.exe -Force
+          $setup7z = "UniversalDownloader-v$ver-windows-setup-x64.7z"
+          7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on $setup7z UniversalDownloader-Setup-x64.exe
+          7z t $setup7z
 
-      - name: Upload Windows MSI Archive
+      - name: Upload Windows Setup Archive
         uses: actions/upload-artifact@v4
         with:
-          name: UniversalDownloader-windows-msi
+          name: UniversalDownloader-windows-setup
           path: UniversalDownloader-v*-windows-setup-x64.7z
 
   build-linux:
@@ -146,11 +143,23 @@ jobs:
           7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "$LINUX_7Z" ./dist_package/UniversalDownloader-linux-x64/*
           7z t "$LINUX_7Z"
 
+          PAYLOAD_ZIP="$PWD/setup_payload_linux.zip"
+          (cd dist_package/UniversalDownloader-linux-x64 && 7z a -tzip "$PAYLOAD_ZIP" .)
+          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=false "-p:SetupPayloadArchive=$PAYLOAD_ZIP" -o build_out/linux/setup
+          mkdir -p dist_setup_linux
+          cp build_out/linux/setup/UniversalDownloader-Setup dist_setup_linux/UniversalDownloader-Setup-linux-x64
+          chmod +x dist_setup_linux/UniversalDownloader-Setup-linux-x64
+          LINUX_SETUP_7Z="UniversalDownloader-v${VER}-linux-setup-x64.7z"
+          (cd dist_setup_linux && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "../../$LINUX_SETUP_7Z" .)
+          7z t "$LINUX_SETUP_7Z"
+
       - name: Upload Linux Artifact
         uses: actions/upload-artifact@v4
         with:
           name: UniversalDownloader-linux-x64
-          path: UniversalDownloader-v*-linux-x64.7z
+          path: |
+            UniversalDownloader-v*-linux-x64.7z
+            UniversalDownloader-v*-linux-setup-x64.7z
 
   build-macos:
     name: Build macOS (ARM64 & x64)
@@ -211,6 +220,16 @@ jobs:
           (cd dist_package/arm64 && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "../../$ARM64_7Z" .)
           7z t "$ARM64_7Z"
 
+          PAYLOAD_ARM64_ZIP="$PWD/setup_payload_arm64.zip"
+          (cd dist_package/arm64 && 7z a -tzip "$PAYLOAD_ARM64_ZIP" .)
+          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r osx-arm64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=false "-p:SetupPayloadArchive=$PAYLOAD_ARM64_ZIP" -o build_out/macos-arm64-setup
+          mkdir -p dist_setup_arm64
+          cp build_out/macos-arm64-setup/UniversalDownloader-Setup dist_setup_arm64/UniversalDownloader-Setup-macos-arm64
+          chmod +x dist_setup_arm64/UniversalDownloader-Setup-macos-arm64
+          ARM64_SETUP_7Z="UniversalDownloader-v${VER}-macos-setup-arm64.7z"
+          (cd dist_setup_arm64 && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "../../$ARM64_SETUP_7Z" .)
+          7z t "$ARM64_SETUP_7Z"
+
           # x64 package
           if [ -f build_out/macos-x64/UniversalDownloader ]; then
             cp build_out/macos-x64/UniversalDownloader dist_package/x64/
@@ -225,17 +244,31 @@ jobs:
           (cd dist_package/x64 && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "../../$X64_7Z" .)
           7z t "$X64_7Z"
 
+          PAYLOAD_X64_ZIP="$PWD/setup_payload_x64.zip"
+          (cd dist_package/x64 && 7z a -tzip "$PAYLOAD_X64_ZIP" .)
+          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r osx-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=false "-p:SetupPayloadArchive=$PAYLOAD_X64_ZIP" -o build_out/macos-x64-setup
+          mkdir -p dist_setup_x64
+          cp build_out/macos-x64-setup/UniversalDownloader-Setup dist_setup_x64/UniversalDownloader-Setup-macos-x64
+          chmod +x dist_setup_x64/UniversalDownloader-Setup-macos-x64
+          X64_SETUP_7Z="UniversalDownloader-v${VER}-macos-setup-x64.7z"
+          (cd dist_setup_x64 && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "../../$X64_SETUP_7Z" .)
+          7z t "$X64_SETUP_7Z"
+
       - name: Upload macOS ARM64 Artifact
         uses: actions/upload-artifact@v4
         with:
           name: UniversalDownloader-macos-arm64
-          path: UniversalDownloader-v*-macos-arm64.7z
+          path: |
+            UniversalDownloader-v*-macos-arm64.7z
+            UniversalDownloader-v*-macos-setup-arm64.7z
 
       - name: Upload macOS x64 Artifact
         uses: actions/upload-artifact@v4
         with:
           name: UniversalDownloader-macos-x64
-          path: UniversalDownloader-v*-macos-x64.7z
+          path: |
+            UniversalDownloader-v*-macos-x64.7z
+            UniversalDownloader-v*-macos-setup-x64.7z
 
   build-android:
     name: Build Android APK (ARM64 & Universal)

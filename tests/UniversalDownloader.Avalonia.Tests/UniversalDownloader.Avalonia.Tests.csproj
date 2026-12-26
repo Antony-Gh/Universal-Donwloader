@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\UniversalDownloader.Avalonia\UniversalDownloader.Avalonia.csproj" />
+    <ProjectReference Include="..\..\src\UniversalDownloader.Setup\UniversalDownloader.Setup.csproj" />
   </ItemGroup>
 
 </Project>

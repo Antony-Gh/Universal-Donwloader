@@ -162,7 +162,7 @@ def get_default_version() -> str:
         match = re.search(r'version\s*=\s*["\']([^"\']+)["\']', text)
         if match:
             return match.group(1).lstrip("v")
-    return "5.9.1"
+    return "6.0.0"
 
 
 def compute_sha256(filepath: Path) -> str:
@@ -509,6 +509,61 @@ def build_and_run_windows_exe(skip_backend: bool = False, launch: bool = True) -
     return exe_path
 
 
+def build_custom_setup_target(rid: str, payload_dir: Path, output_dir: Path, dest_name: str) -> Optional[Path]:
+    """Zip payload_dir and compile the cross-platform UniversalDownloader.Setup binary with embedded payload."""
+    setup_proj = ROOT_DIR / "src" / "UniversalDownloader.Setup" / "UniversalDownloader.Setup.csproj"
+    if not setup_proj.exists() or not payload_dir.exists():
+        return None
+
+    import zipfile
+
+    payload_zip = BUILD_TMP_DIR / f"setup_payload_{rid}.zip"
+    if payload_zip.exists():
+        payload_zip.unlink()
+
+    with zipfile.ZipFile(payload_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+        for item in sorted(payload_dir.rglob("*")):
+            if item.is_file():
+                zf.write(item, arcname=item.relative_to(payload_dir).as_posix())
+
+    if output_dir.exists():
+        shutil.rmtree(output_dir, ignore_errors=True)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    cmd = [
+        "dotnet",
+        "publish",
+        str(setup_proj),
+        "-c", "Release",
+        "-r", rid,
+        "--self-contained", "true",
+        "-p:PublishSingleFile=true",
+        "-p:IncludeNativeLibrariesForSelfExtract=true",
+        "-p:EnableCompressionInSingleFile=false",
+        f"-p:SetupPayloadArchive={payload_zip.resolve()}",
+        "-o", str(output_dir),
+    ]
+    proc = run_command(cmd, check=False)
+    if proc.returncode != 0:
+        print_warning(f"Custom Setup publish failed for {rid}.")
+        return None
+
+    src_name = "UniversalDownloader-Setup.exe" if rid.startswith("win") else "UniversalDownloader-Setup"
+    built = output_dir / src_name
+    if not built.exists():
+        return None
+
+    renamed = output_dir / dest_name
+    if built != renamed:
+        shutil.copy2(built, renamed)
+    if not rid.startswith("win"):
+        try:
+            renamed.chmod(0o755)
+        except Exception:
+            pass
+    return renamed
+
+
 def package_windows_release(version: str, include_raw: bool = False) -> List[Path]:
     """Create Windows ultra-compressed .7z distribution packages and optional raw binaries."""
     print_step("Packaging Windows x64 Standalone Executable")
@@ -546,24 +601,23 @@ def package_windows_release(version: str, include_raw: bool = False) -> List[Pat
         compress_to_7z(staging, archive_7z, preserve_root_dir=False)
         results.append(archive_7z)
 
-        # 3. Build Windows MSI Installer via WiX v5 (if on Windows and WiX is installed)
-        msi_script = ROOT_DIR / "installer" / "windows" / "build_msi.py"
-        if sys.platform.startswith("win") and msi_script.exists():
-            print_step("Building Windows x64 MSI Setup Installer (WiX v5)")
-            msi_out = (RELEASES_DIR if include_raw else BUILD_TMP_DIR) / "UniversalDownloader-Setup-x64.msi"
-            proc = run_command(
-                [sys.executable, str(msi_script), "--exe", str(candidate_exe), "--out", str(msi_out), "--version", version],
-                check=False,
-            )
-            if proc.returncode == 0 and msi_out.exists():
-                print_success(f"Built Windows MSI Installer: {msi_out.name} ({msi_out.stat().st_size / 1024 / 1024:.1f} MB)")
-                msi_7z = RELEASES_DIR / f"UniversalDownloader-v{version}-windows-setup-x64.7z"
-                compress_to_7z(msi_out, msi_7z, preserve_root_dir=False)
-                results.append(msi_7z)
-                if include_raw:
-                    results.append(msi_out)
-            else:
-                print_warning("Windows MSI build skipped or failed (install WiX v5 via 'dotnet tool install -g wix').")
+        # 3. Build Custom Avalonia Windows Setup Executable (.7z Ultra LZMA2)
+        print_step("Building Windows x64 Custom Avalonia Setup Installer")
+        setup_exe = build_custom_setup_target(
+            "win-x64",
+            staging,
+            BUILD_TMP_DIR / "win-x64-setup",
+            "UniversalDownloader-Setup-x64.exe",
+        )
+        if setup_exe and setup_exe.exists():
+            print_success(f"Built Custom Avalonia Setup: {setup_exe.name} ({setup_exe.stat().st_size / 1024 / 1024:.1f} MB)")
+            setup_7z = RELEASES_DIR / f"UniversalDownloader-v{version}-windows-setup-x64.7z"
+            compress_to_7z(setup_exe, setup_7z, preserve_root_dir=False)
+            results.append(setup_7z)
+            if include_raw:
+                raw_setup = RELEASES_DIR / "UniversalDownloader-Setup-x64.exe"
+                shutil.copy2(setup_exe, raw_setup)
+                results.append(raw_setup)
     else:
         print_warning("No compiled Windows executable found to package.")
 
@@ -642,6 +696,24 @@ def package_tar_release(platform_name: str, rid: str, version: str, include_raw:
         archive_7z = RELEASES_DIR / f"{pkg_name}.7z"
         compress_to_7z(staging, archive_7z, preserve_root_dir=True)
         results.append(archive_7z)
+
+        # Build custom Avalonia Setup installer for Linux/macOS with embedded payload
+        setup_bin_name = f"UniversalDownloader-Setup-{platform_name}"
+        setup_bin = build_custom_setup_target(
+            rid,
+            staging,
+            BUILD_TMP_DIR / f"{rid}-setup",
+            setup_bin_name,
+        )
+        if setup_bin and setup_bin.exists():
+            setup_pkg_name = f"UniversalDownloader-v{version}-{platform_name.replace('-', '-setup-', 1)}"
+            setup_7z = RELEASES_DIR / f"{setup_pkg_name}.7z"
+            compress_to_7z(setup_bin, setup_7z, preserve_root_dir=False)
+            results.append(setup_7z)
+            if include_raw:
+                raw_setup = RELEASES_DIR / setup_bin_name
+                shutil.copy2(setup_bin, raw_setup)
+                results.append(raw_setup)
     else:
         print_warning(f"No binaries found to package for {platform_name} ({rid}).")
 
@@ -1196,8 +1268,11 @@ def main() -> None:
             f"UniversalDownloader-v{version}-windows-x64.7z",
             f"UniversalDownloader-v{version}-windows-setup-x64.7z",
             f"UniversalDownloader-v{version}-linux-x64.7z",
+            f"UniversalDownloader-v{version}-linux-setup-x64.7z",
             f"UniversalDownloader-v{version}-macos-arm64.7z",
+            f"UniversalDownloader-v{version}-macos-setup-arm64.7z",
             f"UniversalDownloader-v{version}-macos-x64.7z",
+            f"UniversalDownloader-v{version}-macos-setup-x64.7z",
             f"UniversalDownloader-v{version}-android-arm64.7z",
             f"UniversalDownloader-v{version}-android-universal.7z",
             f"UniversalDownloader-v{version}-browser-extension.7z",
@@ -1205,7 +1280,11 @@ def main() -> None:
         if args.include_raw:
             expected_names.extend([
                 "UniversalDownloader.exe",
+                "UniversalDownloader-Setup-x64.exe",
                 "UniversalDownloader-Setup-x64.msi",
+                "UniversalDownloader-Setup-linux-x64",
+                "UniversalDownloader-Setup-macos-arm64",
+                "UniversalDownloader-Setup-macos-x64",
                 "UniversalDownloader-linux-x64",
                 "UniversalDownloader-android-arm64.apk",
                 "UniversalDownloader-android-universal.apk",

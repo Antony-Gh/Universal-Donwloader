@@ -9,8 +9,8 @@ namespace UniversalDownloader.Core;
 
 public record AppUpdateInfo
 {
-    public string CurrentVersion { get; init; } = "5.9.1";
-    public string LatestVersion { get; init; } = "5.9.1";
+    public string CurrentVersion { get; init; } = "6.0.0";
+    public string LatestVersion { get; init; } = "6.0.0";
     public bool IsUpdateAvailable { get; init; }
     public string ReleaseTitle { get; init; } = string.Empty;
     public string ReleaseUrl { get; init; } = "https://github.com/Antony-Gh/Universal-Donwloader/releases/latest";
@@ -26,7 +26,7 @@ public record VersionPolicyResult
     public bool IsSupported { get; init; } = true;
     public bool IsBlockedVersion { get; init; }
     public string MinSupportedVersion { get; init; } = "5.2.0";
-    public string LatestVersion { get; init; } = "5.9.1";
+    public string LatestVersion { get; init; } = "6.0.0";
     public string SunsetMessage { get; init; } = string.Empty;
     public string DownloadUrl { get; init; } = "https://github.com/Antony-Gh/Universal-Donwloader/releases/latest";
     public string EnforcementMode { get; init; } = "block";
@@ -41,7 +41,7 @@ public static class UpdateChecker
     public static string RepoOwner => GetAssemblyMetadata("GitHubOwner") ?? "Antony-Gh";
     public static string RepoName => GetAssemblyMetadata("GitHubRepo") ?? "Universal-Donwloader";
     public static string AppDisplayName => GetAssemblyMetadata("AppDisplayName") ?? "Universal Media Downloader";
-    public static int AppVersionCode => int.TryParse(GetAssemblyMetadata("AppVersionCode"), out var code) ? code : 591;
+    public static int AppVersionCode => int.TryParse(GetAssemblyMetadata("AppVersionCode"), out var code) ? code : 600;
     public static bool ShowTelemetryInfo => bool.TryParse(GetAssemblyMetadata("ShowTelemetryInfo"), out var show) && show;
     public static string? TelemetryUrl => string.IsNullOrWhiteSpace(GetAssemblyMetadata("TelemetryUrl")) ? null : GetAssemblyMetadata("TelemetryUrl");
     public static string LatestReleaseApiUrl => $"https://api.github.com/repos/{RepoOwner}/{RepoName}/releases/latest";
@@ -119,7 +119,7 @@ public static class UpdateChecker
     {
         var ver = Assembly.GetEntryAssembly()?.GetName().Version
             ?? typeof(UpdateChecker).Assembly.GetName().Version;
-        if (ver == null) return "5.9.1";
+        if (ver == null) return "6.0.0";
         return $"{ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}";
     }
 
@@ -534,6 +534,23 @@ public static class UpdateChecker
             return false;
         }
 
+        // Custom Avalonia Setup installer upgrade path (handles Program Files UAC & desktop integration cleanly)
+        var fileName = Path.GetFileName(downloadedPath);
+        if (downloadedPath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
+            fileName.Contains("Setup", StringComparison.OrdinalIgnoreCase))
+        {
+            var setupArgs = IsInstalledInProgramFiles()
+                ? "--silent --all-users --launch"
+                : "--silent --launch";
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = downloadedPath,
+                Arguments = setupArgs,
+                UseShellExecute = true,
+            });
+            return true;
+        }
+
         // MSI installation upgrade path (handles UAC elevation and Program Files upgrade cleanly)
         if (downloadedPath.EndsWith(".msi", StringComparison.OrdinalIgnoreCase))
         {
@@ -670,6 +687,9 @@ del "%~f0"
             if (!TryExtract7zArchive(archivePath, extractDir))
                 return null;
 
+            var setupExe = Directory.GetFiles(extractDir, "*Setup*.exe", SearchOption.AllDirectories).FirstOrDefault();
+            if (!string.IsNullOrWhiteSpace(setupExe)) return setupExe;
+
             var msi = Directory.GetFiles(extractDir, "*.msi", SearchOption.AllDirectories).FirstOrDefault();
             if (!string.IsNullOrWhiteSpace(msi)) return msi;
 
@@ -690,15 +710,23 @@ del "%~f0"
 
         if (PlatformUtils.IsWindows)
         {
-            if (IsInstalledInProgramFiles())
-            {
-                var msi = assets.FirstOrDefault(a => a.Name.EndsWith(".msi", StringComparison.OrdinalIgnoreCase));
-                if (!string.IsNullOrEmpty(msi.Name)) return msi;
+            bool isSetupInstall = IsInstalledInProgramFiles() ||
+                File.Exists(Path.Combine(AppContext.BaseDirectory, "install-manifest.json"));
 
+            if (isSetupInstall)
+            {
                 var setup7z = assets.FirstOrDefault(a =>
                     a.Name.Contains("windows-setup", StringComparison.OrdinalIgnoreCase) &&
                     a.Name.EndsWith(".7z", StringComparison.OrdinalIgnoreCase));
                 if (!string.IsNullOrEmpty(setup7z.Name)) return setup7z;
+
+                var setupExe = assets.FirstOrDefault(a =>
+                    a.Name.Contains("Setup", StringComparison.OrdinalIgnoreCase) &&
+                    a.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
+                if (!string.IsNullOrEmpty(setupExe.Name)) return setupExe;
+
+                var msi = assets.FirstOrDefault(a => a.Name.EndsWith(".msi", StringComparison.OrdinalIgnoreCase));
+                if (!string.IsNullOrEmpty(msi.Name)) return msi;
             }
 
             var exe = assets.FirstOrDefault(a => a.Name.Equals("UniversalDownloader.exe", StringComparison.OrdinalIgnoreCase));
