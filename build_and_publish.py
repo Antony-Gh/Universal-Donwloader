@@ -510,21 +510,24 @@ def build_and_run_windows_exe(skip_backend: bool = False, launch: bool = True) -
 
 
 def build_custom_setup_target(rid: str, payload_dir: Path, output_dir: Path, dest_name: str) -> Optional[Path]:
-    """Zip payload_dir and compile the cross-platform UniversalDownloader.Setup binary with embedded payload."""
+    """Compress payload_dir as LZMA2 .7z (or .zip fallback) and compile UniversalDownloader.Setup with embedded payload."""
     setup_proj = ROOT_DIR / "src" / "UniversalDownloader.Setup" / "UniversalDownloader.Setup.csproj"
     if not setup_proj.exists() or not payload_dir.exists():
         return None
 
-    import zipfile
+    payload_archive = BUILD_TMP_DIR / f"setup_payload_{rid}.7z"
+    try:
+        compress_to_7z(payload_dir, payload_archive, preserve_root_dir=False)
+    except Exception:
+        import zipfile
 
-    payload_zip = BUILD_TMP_DIR / f"setup_payload_{rid}.zip"
-    if payload_zip.exists():
-        payload_zip.unlink()
-
-    with zipfile.ZipFile(payload_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
-        for item in sorted(payload_dir.rglob("*")):
-            if item.is_file():
-                zf.write(item, arcname=item.relative_to(payload_dir).as_posix())
+        payload_archive = BUILD_TMP_DIR / f"setup_payload_{rid}.zip"
+        if payload_archive.exists():
+            payload_archive.unlink()
+        with zipfile.ZipFile(payload_archive, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+            for item in sorted(payload_dir.rglob("*")):
+                if item.is_file():
+                    zf.write(item, arcname=item.relative_to(payload_dir).as_posix())
 
     if output_dir.exists():
         shutil.rmtree(output_dir, ignore_errors=True)
@@ -540,7 +543,7 @@ def build_custom_setup_target(rid: str, payload_dir: Path, output_dir: Path, des
         "-p:PublishSingleFile=true",
         "-p:IncludeNativeLibrariesForSelfExtract=true",
         "-p:EnableCompressionInSingleFile=false",
-        f"-p:SetupPayloadArchive={payload_zip.resolve()}",
+        f"-p:SetupPayloadArchive={payload_archive.resolve()}",
         "-o", str(output_dir),
     ]
     proc = run_command(cmd, check=False)

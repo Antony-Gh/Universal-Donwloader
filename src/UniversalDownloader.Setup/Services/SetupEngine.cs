@@ -19,11 +19,24 @@ namespace UniversalDownloader.Setup.Services;
 /// </summary>
 public sealed class SetupEngine
 {
+    public const string Embedded7zPayloadResourceName = "setup_payload.7z";
     public const string EmbeddedPayloadResourceName = "setup_payload.zip";
 
     public static PayloadSourceInfo ResolvePayloadSource(string? searchDirectory = null)
     {
         var asm = typeof(SetupEngine).Assembly;
+        if (asm.GetManifestResourceInfo(Embedded7zPayloadResourceName) != null)
+        {
+            using var s = asm.GetManifestResourceStream(Embedded7zPayloadResourceName);
+            long len = s?.Length ?? 0;
+            return new PayloadSourceInfo
+            {
+                Kind = PayloadKind.Embedded7z,
+                Description = $"Offline Installer Bundle (LZMA2, {PlatformUtils.FormatBytes(len)})",
+                EstimatedBytes = len
+            };
+        }
+
         var resInfo = asm.GetManifestResourceInfo(EmbeddedPayloadResourceName);
         if (resInfo != null)
         {
@@ -135,6 +148,26 @@ public sealed class SetupEngine
 
             switch (payload.Kind)
             {
+                case PayloadKind.Embedded7z:
+                    {
+                        progress?.Report((30, "Extracting LZMA2 installer bundle...", "Decompressing embedded setup_payload.7z"));
+                        var temp7z = Path.Combine(Path.GetTempPath(), $"ud_setup_embed_{Environment.ProcessId}_{Guid.NewGuid():N}.7z");
+                        try
+                        {
+                            using (var resStream = typeof(SetupEngine).Assembly.GetManifestResourceStream(Embedded7zPayloadResourceName)
+                                ?? throw new InvalidOperationException("Embedded setup_payload.7z resource could not be opened."))
+                            using (var fs = File.Create(temp7z))
+                            {
+                                resStream.CopyTo(fs);
+                            }
+                            Extract7zToDirectory(temp7z, binaryDir, installedFiles, ct);
+                        }
+                        finally
+                        {
+                            TryDeleteFile(temp7z);
+                        }
+                        break;
+                    }
                 case PayloadKind.EmbeddedZip:
                     {
                         using var stream = typeof(SetupEngine).Assembly.GetManifestResourceStream(EmbeddedPayloadResourceName)
@@ -151,19 +184,7 @@ public sealed class SetupEngine
                 case PayloadKind.Adjacent7z:
                     {
                         progress?.Report((35, "Extracting 7z release archive...", $"Extracting {Path.GetFileName(payload.LocalPath)}"));
-                        var extractTemp = Path.Combine(Path.GetTempPath(), $"ud_setup_7z_{Environment.ProcessId}_{Guid.NewGuid():N}");
-                        try
-                        {
-                            if (!UpdateChecker.TryExtract7zArchive(payload.LocalPath!, extractTemp))
-                            {
-                                throw new InvalidOperationException($"Failed to extract archive '{payload.LocalPath}'.");
-                            }
-                            CopyDirectoryContents(extractTemp, binaryDir, installedFiles, ct);
-                        }
-                        finally
-                        {
-                            try { if (Directory.Exists(extractTemp)) Directory.Delete(extractTemp, recursive: true); } catch { }
-                        }
+                        Extract7zToDirectory(payload.LocalPath!, binaryDir, installedFiles, ct);
                         break;
                     }
                 case PayloadKind.AdjacentExecutable:
@@ -587,6 +608,23 @@ public sealed class SetupEngine
 
             double pct = 25.0 + ((i + 1) / (double)count) * 40.0;
             progress?.Report((pct, $"Extracting {entry.Name}...", $"Extracted {relative}"));
+        }
+    }
+
+    private static void Extract7zToDirectory(string archivePath, string destDir, List<string> installedFiles, CancellationToken ct)
+    {
+        var extractTemp = Path.Combine(Path.GetTempPath(), $"ud_setup_7z_{Environment.ProcessId}_{Guid.NewGuid():N}");
+        try
+        {
+            if (!UpdateChecker.TryExtract7zArchive(archivePath, extractTemp))
+            {
+                throw new InvalidOperationException($"Failed to extract archive '{archivePath}'.");
+            }
+            CopyDirectoryContents(extractTemp, destDir, installedFiles, ct);
+        }
+        finally
+        {
+            try { if (Directory.Exists(extractTemp)) Directory.Delete(extractTemp, recursive: true); } catch { }
         }
     }
 

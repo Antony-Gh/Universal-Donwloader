@@ -20,12 +20,13 @@ public enum SetupMode
 
 public enum PayloadKind
 {
-    EmbeddedZip = 0,
-    AdjacentZip = 1,
-    Adjacent7z = 2,
-    AdjacentExecutable = 3,
-    OnlineGitHubRelease = 4,
-    Unavailable = 5
+    Embedded7z = 0,
+    EmbeddedZip = 1,
+    AdjacentZip = 2,
+    Adjacent7z = 3,
+    AdjacentExecutable = 4,
+    OnlineGitHubRelease = 5,
+    Unavailable = 6
 }
 
 public sealed class PayloadSourceInfo
