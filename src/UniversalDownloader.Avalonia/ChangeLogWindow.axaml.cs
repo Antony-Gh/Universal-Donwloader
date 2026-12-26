@@ -11,7 +11,7 @@ public partial class ChangeLogWindow : Window
 {
     private readonly bool _isArabic;
 
-    public ChangeLogWindow() : this("5.9.1", false)
+    public ChangeLogWindow() : this("6.0.0", false)
     {
     }
 
@@ -36,14 +36,14 @@ public partial class ChangeLogWindow : Window
             WhatsNewSubtitleText.Text = "تم تحديث برنامج Universal Media Downloader بنجاح. إليك أبرز المزايا والإصلاحات الجديدة.";
             ReleaseStatusBadge.Text = "أحدث إصدار";
             HighlightsHeader.Text = "أبرز التحسينات والمزايا الجديدة";
-            ReleaseSummaryTitle.Text = "إصلاح عطل التشغيل الفوري وعرض رسائل الأخطاء الحرجة";
-            ReleaseSummaryDesc.Text = "يصلح الإصدار 5.9.1 العطل الفوري عند بدء تشغيل نسخة سطح المكتب في v5.9.0، ويضمن حفظ سجل أعطال محلي وعرض نافذة خطأ واضحة عند حدوث أي فشل حرج بدلاً من الإغلاق الصامت.";
+            ReleaseSummaryTitle.Text = "مثبّت مخصص متعدد المنصات بواجهة Avalonia";
+            ReleaseSummaryDesc.Text = "يقدم الإصدار 6.0.0 مثبّتاً مخصصاً متعدد المنصات (Windows وLinux وmacOS) يدعم التثبيت للمستخدم الحالي أو لكافة المستخدمين والترقية والإزالة الآمنة، مع كافة إصلاحات استقرار v5.9.1.";
 
-            Feature1Title.Text = "إصلاح عطل بدء التشغيل في نسخة سطح المكتب v5.9.0";
-            Feature1Desc.Text = "تأجيل ربط معالج أخطاء Dispatcher.UIThread إلى مرحلة AppBuilder.AfterSetup لضمان تهيئة مشغل المنصة الفعلي بدلاً من NullDispatcherImpl.";
+            Feature1Title.Text = "معالج تثبيت مخصص لـ Windows وLinux وmacOS";
+            Feature1Desc.Text = "تطبيق UniversalDownloader.Setup بواجهة داكنة متكاملة يدعم اختيار المسار ونطاق التثبيت والحزم المدمجة وأوامر التثبيت الصامت --silent.";
 
-            Feature2Title.Text = "عرض نافذة خطأ واضحة وحفظ سجل الأعطال تلقائياً";
-            Feature2Desc.Text = "عند حدوث أي خطأ غير معالج أثناء التشغيل، يتم حفظ سجل عطل محلي (crash_latest.log) وإرسال التقرير وعرض رسالة خطأ أصلية للمستخدم.";
+            Feature2Title.Text = "تكامل كامل مع النظام وإزالة نظيفة وآمنة";
+            Feature2Desc.Text = "إنشاء الاختصارات وبروتوكولات udloader:// وdownloader://، وملفات .desktop على لينكس وحزم .app على ماك، مع حفظ بيانات المستخدم عند الإزالة افتراضياً.";
 
             Feature3Title.Text = "تحسينات التشغيل والانتظار وإزالة الروابط المكررة";
             Feature3Desc.Text = "تطوير مزامنة مشغل المقاطع وإدارة قوائم الانتظار ودعم إضافة الروابط المتعددة بدون تكرار في أندرويد مع تحليل JSON أسرع.";
@@ -97,9 +97,9 @@ public partial class ChangeLogWindow : Window
         }
 
         ChangelogRawText.Text = $"Universal Media Downloader v{currentVersion}\n" +
-                                "- Fix immediate v5.9.0 Desktop startup crash (PlatformNotSupportedException in Dispatcher.MainLoop) by deferring Dispatcher.UIThread.UnhandledException to AppBuilder.AfterSetup.\n" +
-                                "- Ensure fatal startup/runtime crashes write sanitized local logs (crash_latest.log), flush telemetry, and display a native OS error dialog instead of closing silently.\n" +
-                                "- Includes all v5.9.0 improvements: Avalonia arrange fixes, resilient YouTube inspect/client rotation, Android crash telemetry, and live Version Policy editing.";
+                                "- Introduce custom cross-platform Avalonia Setup Wizard (UniversalDownloader.Setup) for Windows, Linux, and macOS.\n" +
+                                "- Support Current User & All Users scopes, native shortcuts, protocol handlers, macOS .app Info.plist, Linux .desktop entries, and --silent CLI flags.\n" +
+                                "- Integrate Setup self-updates in UpdateChecker and automated Setup builds across win-x64, linux-x64, osx-arm64, and osx-x64.";
     }
 
     private void ViewOnlineButton_Click(object? sender, RoutedEventArgs e)

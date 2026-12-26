@@ -2,6 +2,28 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [6.0.0] - 2026-12-26
+
+### Cross-Platform Custom Avalonia Setup Wizard & Installer Architecture
+
+Universal Media Downloader v6.0.0 introduces a custom-designed, cross-platform **Avalonia Setup Wizard** (`UniversalDownloader.Setup`) for Windows, Linux, and macOS—replacing stock MSI dialogs with a cohesive dark-themed installer supporting per-user and system-wide installs, upgrades, repairs, silent CLI automation, and clean uninstallation.
+
+### Added & Improved
+
+- **Custom Cross-Platform Avalonia Setup Application (`src/UniversalDownloader.Setup`)**:
+  - Multi-step dark-themed Avalonia wizard (`Welcome`, `Options`, `Uninstall Confirmation`, `Progress`, `Finish/Error`) with `InstallScope` selection (`Current User` without admin prompts vs `All Users` system-wide with automatic UAC elevation on Windows), custom install folder browser, shortcut/protocol toggles, and live install log.
+  - Supports embedded offline payload bundles (`setup_payload.zip`), adjacent local `.zip`/`.7z`/executable packages, and GitHub Releases online fallback, plus `--silent`, `--uninstall`, `--modify`/`--repair`, `--install-dir`, and `--remove-data` CLI flags.
+- **Native OS Integration & Clean Uninstallation (`SetupEngine`, `WindowsIntegration`, `UnixIntegration`)**:
+  - **Windows**: Native COM `IShellLinkW` Start Menu & Desktop shortcuts, `HKCU`/`HKLM` Add/Remove Programs registration (`UninstallString`, `ModifyPath`, `EstimatedSize`), `udloader://` and `downloader://` protocol handlers, and self-deleting uninstall cleanup.
+  - **Linux**: `.desktop` launcher entry with `MimeType` protocol bindings and Uninstall action, application icon installation, CLI launcher script (`universal-downloader`), and `chmod +x` permissions.
+  - **macOS**: `.app` bundle layout (`Contents/MacOS`, `Contents/Info.plist` with `CFBundleURLTypes` for `udloader` & `downloader`, `Contents/Resources`) and optional Desktop alias.
+  - Tracks installed artifacts in `install-manifest.json` so uninstalls remove only installer-created files while preserving user downloads, settings, and history by default.
+- **Auto-Updater & CI Release Pipeline (`UpdateChecker.cs`, `.github/workflows/release.yml`, `build_and_publish.py`, `generate_release_notes.py`)**:
+  - Updated `UpdateChecker` to recognize and launch `UniversalDownloader-Setup-x64.exe` (`--silent --launch` / `--silent --all-users --launch`) alongside `.msi` and portable binaries.
+  - Updated GitHub Actions and `build_and_publish.py` to build and package Setup installers for `win-x64`, `linux-x64`, `osx-arm64`, and `osx-x64`.
+
+---
+
 ## [5.9.1] - 2026-12-25
 
 ### Hotfix: Desktop Startup Crash & Fatal Crash Error Dialogs
