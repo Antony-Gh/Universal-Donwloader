@@ -1,0 +1,24 @@
+PackageIdentifier: Antony-Gh.UniversalDownloader
+PackageVersion: 6.1.1
+InstallerLocale: en-US
+MinimumOSVersion: 10.0.17763.0
+InstallerType: exe
+Scope: user
+InstallModes:
+  - interactive
+  - silent
+  - silentWithProgress
+InstallerSwitches:
+  Silent: --silent --current-user --no-launch
+  SilentWithProgress: --silent --current-user --no-launch
+  Custom: --install-dir "<DIR>"
+UpgradeBehavior: install
+Protocols:
+  - udloader
+  - downloader
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/Antony-Gh/Universal-Donwloader/releases/download/v6.1.1/UniversalDownloader-v6.1.1-windows-online-setup-x64.exe
+    InstallerSha256: 0000000000000000000000000000000000000000000000000000000000000000
+ManifestType: installer
+ManifestVersion: 1.9.0

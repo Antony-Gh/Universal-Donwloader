@@ -1,0 +1,26 @@
+PackageIdentifier: Antony-Gh.UniversalDownloader
+PackageVersion: 6.1.1
+PackageLocale: en-US
+Publisher: Antony-Gh
+PublisherUrl: https://github.com/Antony-Gh
+PublisherSupportUrl: https://github.com/Antony-Gh/Universal-Donwloader/issues
+PackageName: Universal Media Downloader
+PackageUrl: https://github.com/Antony-Gh/Universal-Donwloader
+License: MIT
+LicenseUrl: https://github.com/Antony-Gh/Universal-Donwloader/blob/master/LICENSE
+ShortDescription: High-speed cross-platform media downloader supporting 1,000+ platforms.
+Description: >-
+  Universal Media Downloader is a modern Avalonia desktop application backed by
+  yt-dlp and FFmpeg for downloading video, audio, playlists, clips, and metadata
+  from 1,000+ platforms with bilingual EN/AR RTL support.
+Moniker: universal-downloader
+Tags:
+  - downloader
+  - yt-dlp
+  - ffmpeg
+  - media
+  - video
+  - audio
+ReleaseNotesUrl: https://github.com/Antony-Gh/Universal-Donwloader/releases/tag/v6.1.1
+ManifestType: defaultLocale
+ManifestVersion: 1.9.0

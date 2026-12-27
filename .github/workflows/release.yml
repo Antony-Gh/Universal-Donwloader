@@ -48,6 +48,9 @@ jobs:
 
       - name: Package Windows Artifacts (.7z Ultra LZMA2)
         shell: pwsh
+        env:
+          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
         run: |
           $rawTag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ github.event.inputs.tag_name }}" } else { "${{ github.ref_name }}" }
           $ver = $rawTag.TrimStart('v')
@@ -55,6 +58,17 @@ jobs:
             Copy-Item build_out/windows/UniversalDownloader.exe UniversalDownloader.exe
           } elseif (Test-Path build_out/windows/UniversalDownloader.Avalonia.exe) {
             Copy-Item build_out/windows/UniversalDownloader.Avalonia.exe UniversalDownloader.exe
+          }
+          if (-not [string]::IsNullOrWhiteSpace($env:WINDOWS_CERT_PFX_BASE64)) {
+            $pfxPath = Join-Path $env:RUNNER_TEMP "ud_signing.pfx"
+            try {
+              [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String(($env:WINDOWS_CERT_PFX_BASE64 -replace '\s+', '')))
+              & .\scripts\sign_windows_binary.ps1 -FilePath UniversalDownloader.exe -PfxPath $pfxPath -PfxPassword $env:WINDOWS_CERT_PASSWORD
+            } finally {
+              if (Test-Path $pfxPath) { Remove-Item $pfxPath -Force }
+            }
+          } else {
+            Write-Host "Notice: WINDOWS_CERT_PFX_BASE64 secret not configured — skipping Authenticode signing on UniversalDownloader.exe."
           }
           New-Item -ItemType Directory -Force -Path dist_win_portable | Out-Null
           Copy-Item UniversalDownloader.exe dist_win_portable/UniversalDownloader.exe
@@ -71,6 +85,9 @@ jobs:
 
       - name: Build Windows Custom Avalonia Setup (.7z Ultra LZMA2)
         shell: pwsh
+        env:
+          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
         run: |
           $rawTag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ github.event.inputs.tag_name }}" } else { "${{ github.ref_name }}" }
           $ver = $rawTag.TrimStart('v')
@@ -79,14 +96,28 @@ jobs:
           7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on $payload7z .\dist_win_portable\*
           dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:PublishTrimmed=true -p:TrimMode=partial "-p:SetupPayloadArchive=$payload7z" -o build_out/windows_setup
           Copy-Item build_out/windows_setup/UniversalDownloader-Setup.exe UniversalDownloader-Setup-x64.exe -Force
-          $setup7z = "UniversalDownloader-v$ver-windows-setup-x64.7z"
-          7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on $setup7z UniversalDownloader-Setup-x64.exe
-          7z t $setup7z
 
           # Lightweight Slim Online Setup (~23 MB standalone; downloads portable payload from GitHub Releases)
           dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:PublishTrimmed=true -p:TrimMode=partial -o build_out/windows_online_setup
           $onlineExe = "UniversalDownloader-v$ver-windows-online-setup-x64.exe"
           Copy-Item build_out/windows_online_setup/UniversalDownloader-Setup.exe $onlineExe -Force
+
+          if (-not [string]::IsNullOrWhiteSpace($env:WINDOWS_CERT_PFX_BASE64)) {
+            $pfxPath = Join-Path $env:RUNNER_TEMP "ud_signing.pfx"
+            try {
+              [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String(($env:WINDOWS_CERT_PFX_BASE64 -replace '\s+', '')))
+              & .\scripts\sign_windows_binary.ps1 -FilePath UniversalDownloader-Setup-x64.exe -PfxPath $pfxPath -PfxPassword $env:WINDOWS_CERT_PASSWORD
+              & .\scripts\sign_windows_binary.ps1 -FilePath $onlineExe -PfxPath $pfxPath -PfxPassword $env:WINDOWS_CERT_PASSWORD
+            } finally {
+              if (Test-Path $pfxPath) { Remove-Item $pfxPath -Force }
+            }
+          } else {
+            Write-Host "Notice: WINDOWS_CERT_PFX_BASE64 secret not configured — skipping Authenticode signing on Setup executables."
+          }
+
+          $setup7z = "UniversalDownloader-v$ver-windows-setup-x64.7z"
+          7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on $setup7z UniversalDownloader-Setup-x64.exe
+          7z t $setup7z
 
       - name: Upload Windows Setup Archive
         uses: actions/upload-artifact@v5
@@ -320,23 +351,23 @@ jobs:
           cp -R dist_package/arm64/* "$APP_ARM64/Contents/MacOS/"
           [ -f "$APP_ARM64/Contents/MacOS/app-icon.icns" ] && mv "$APP_ARM64/Contents/MacOS/app-icon.icns" "$APP_ARM64/Contents/Resources/app-icon.icns" || true
           cat > "$APP_ARM64/Contents/Info.plist" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-	<key>CFBundleName</key><string>Universal Media Downloader</string>
-	<key>CFBundleDisplayName</key><string>Universal Media Downloader</string>
-	<key>CFBundleIdentifier</key><string>com.antonygh.universaldownloader</string>
-	<key>CFBundleVersion</key><string>${VER}</string>
-	<key>CFBundleShortVersionString</key><string>${VER}</string>
-	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleExecutable</key><string>UniversalDownloader</string>
-	<key>CFBundleIconFile</key><string>app-icon.icns</string>
-	<key>LSMinimumSystemVersion</key><string>12.0</string>
-	<key>NSHighResolutionCapable</key><true/>
-</dict>
-</plist>
-EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key><string>Universal Media Downloader</string>
+            <key>CFBundleDisplayName</key><string>Universal Media Downloader</string>
+            <key>CFBundleIdentifier</key><string>com.antonygh.universaldownloader</string>
+            <key>CFBundleVersion</key><string>${VER}</string>
+            <key>CFBundleShortVersionString</key><string>${VER}</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleExecutable</key><string>UniversalDownloader</string>
+            <key>CFBundleIconFile</key><string>app-icon.icns</string>
+            <key>LSMinimumSystemVersion</key><string>12.0</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict>
+          </plist>
+          EOF
           codesign --force --deep --sign - "$APP_ARM64" 2>/dev/null || true
           ln -s /Applications "$DMG_ARM64_STAGE/Applications"
           hdiutil create -volname "Universal Media Downloader" -srcfolder "$DMG_ARM64_STAGE" -ov -format UDZO "$ROOT_WS/$ARM64_DMG"
@@ -377,23 +408,23 @@ EOF
           cp -R dist_package/x64/* "$APP_X64/Contents/MacOS/"
           [ -f "$APP_X64/Contents/MacOS/app-icon.icns" ] && mv "$APP_X64/Contents/MacOS/app-icon.icns" "$APP_X64/Contents/Resources/app-icon.icns" || true
           cat > "$APP_X64/Contents/Info.plist" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-	<key>CFBundleName</key><string>Universal Media Downloader</string>
-	<key>CFBundleDisplayName</key><string>Universal Media Downloader</string>
-	<key>CFBundleIdentifier</key><string>com.antonygh.universaldownloader</string>
-	<key>CFBundleVersion</key><string>${VER}</string>
-	<key>CFBundleShortVersionString</key><string>${VER}</string>
-	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleExecutable</key><string>UniversalDownloader</string>
-	<key>CFBundleIconFile</key><string>app-icon.icns</string>
-	<key>LSMinimumSystemVersion</key><string>12.0</string>
-	<key>NSHighResolutionCapable</key><true/>
-</dict>
-</plist>
-EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key><string>Universal Media Downloader</string>
+            <key>CFBundleDisplayName</key><string>Universal Media Downloader</string>
+            <key>CFBundleIdentifier</key><string>com.antonygh.universaldownloader</string>
+            <key>CFBundleVersion</key><string>${VER}</string>
+            <key>CFBundleShortVersionString</key><string>${VER}</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleExecutable</key><string>UniversalDownloader</string>
+            <key>CFBundleIconFile</key><string>app-icon.icns</string>
+            <key>LSMinimumSystemVersion</key><string>12.0</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict>
+          </plist>
+          EOF
           codesign --force --deep --sign - "$APP_X64" 2>/dev/null || true
           ln -s /Applications "$DMG_X64_STAGE/Applications"
           hdiutil create -volname "Universal Media Downloader" -srcfolder "$DMG_X64_STAGE" -ov -format UDZO "$ROOT_WS/$X64_DMG"
@@ -523,6 +554,9 @@ EOF
             dpkg-deb --info "$f"
           done
           sha256sum *.7z *.deb *.dmg *.exe > SHA256SUMS.txt
+          python3 "$ROOT_WS/scripts/generate_package_manifests.py" "$VER" --checksums SHA256SUMS.txt --out-dir "$ROOT_WS/generated_packaging" --release-date "$(date -u +%Y-%m-%d)"
+          (cd "$ROOT_WS/generated_packaging" && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "$ROOT_WS/release_assets/UniversalDownloader-v${VER}-package-manifests.7z" .)
+          sha256sum "UniversalDownloader-v${VER}-package-manifests.7z" >> SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
           cat SHA256SUMS.txt
 
