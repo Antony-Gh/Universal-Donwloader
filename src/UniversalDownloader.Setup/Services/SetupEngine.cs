@@ -105,262 +105,254 @@ public sealed class SetupEngine
         };
     }
 
-    public async Task<InstallManifest> InstallAsync(
+    public Task<InstallManifest> InstallAsync(
         SetupOptions options,
         IProgress<(double Percent, string Status, string? LogLine)>? progress = null,
         CancellationToken ct = default,
         PayloadSourceInfo? overridePayload = null)
     {
-        if (string.IsNullOrWhiteSpace(options.InstallDirectory))
+        return Task.Run(async () =>
         {
-            options.InstallDirectory = SetupPaths.GetDefaultInstallDirectory(options.Scope);
-        }
-
-        var installRoot = Path.GetFullPath(options.InstallDirectory);
-        var binaryDir = SetupPaths.GetBinaryInstallDirectory(installRoot);
-        var version = UpdateChecker.GetCurrentVersion();
-
-        progress?.Report((5, "Stopping any running Universal Media Downloader instances...", $"Target directory: {installRoot}"));
-        if (!options.SkipOsIntegrationForTest)
-        {
-            StopRunningAppProcesses();
-        }
-
-        Directory.CreateDirectory(installRoot);
-        Directory.CreateDirectory(binaryDir);
-
-        var payload = overridePayload ?? ResolvePayloadSource();
-        progress?.Report((12, "Preparing installation payload...", $"Payload source: {payload.Description}"));
-
-        var installedFiles = new List<string>();
-        string? tempDownloadDir = null;
-
-        try
-        {
-            if (payload.Kind == PayloadKind.OnlineGitHubRelease)
+            if (string.IsNullOrWhiteSpace(options.InstallDirectory))
             {
-                tempDownloadDir = Path.Combine(Path.GetTempPath(), $"ud_setup_dl_{Environment.ProcessId}_{Guid.NewGuid():N}");
-                Directory.CreateDirectory(tempDownloadDir);
-                payload = await DownloadOnlinePayloadAsync(tempDownloadDir, progress, ct).ConfigureAwait(false);
+                options.InstallDirectory = SetupPaths.GetDefaultInstallDirectory(options.Scope);
+            }
+
+            var installRoot = Path.GetFullPath(options.InstallDirectory);
+            var binaryDir = SetupPaths.GetBinaryInstallDirectory(installRoot);
+            var version = UpdateChecker.GetCurrentVersion();
+
+            progress?.Report((5, "Stopping any running Universal Media Downloader instances...", $"Target directory: {installRoot}"));
+            if (!options.SkipOsIntegrationForTest)
+            {
+                StopRunningAppProcesses();
+            }
+
+            Directory.CreateDirectory(installRoot);
+            Directory.CreateDirectory(binaryDir);
+
+            var payload = overridePayload ?? ResolvePayloadSource();
+            progress?.Report((12, "Preparing installation payload...", $"Payload source: {payload.Description}"));
+
+            var installedFiles = new List<string>();
+            string? tempDownloadDir = null;
+
+            try
+            {
+                if (payload.Kind == PayloadKind.OnlineGitHubRelease)
+                {
+                    tempDownloadDir = Path.Combine(Path.GetTempPath(), $"ud_setup_dl_{Environment.ProcessId}_{Guid.NewGuid():N}");
+                    Directory.CreateDirectory(tempDownloadDir);
+                    payload = await DownloadOnlinePayloadAsync(tempDownloadDir, progress, ct).ConfigureAwait(false);
+                }
+
+                ct.ThrowIfCancellationRequested();
+
+                switch (payload.Kind)
+                {
+                    case PayloadKind.Embedded7z:
+                        {
+                            progress?.Report((20, "Extracting LZMA2 installer bundle...", "Decompressing embedded setup_payload.7z"));
+                            using var resStream = typeof(SetupEngine).Assembly.GetManifestResourceStream(Embedded7zPayloadResourceName)
+                                ?? throw new InvalidOperationException("Embedded setup_payload.7z resource could not be opened.");
+                            Extract7zStreamToDirectory(resStream, binaryDir, installedFiles, progress, ct);
+                            break;
+                        }
+                    case PayloadKind.EmbeddedZip:
+                        {
+                            using var stream = typeof(SetupEngine).Assembly.GetManifestResourceStream(EmbeddedPayloadResourceName)
+                                ?? throw new InvalidOperationException("Embedded setup payload resource could not be opened.");
+                            ExtractZipPayload(stream, binaryDir, installedFiles, progress, ct);
+                            break;
+                        }
+                    case PayloadKind.AdjacentZip:
+                        {
+                            using var fs = File.OpenRead(payload.LocalPath!);
+                            ExtractZipPayload(fs, binaryDir, installedFiles, progress, ct);
+                            break;
+                        }
+                    case PayloadKind.Adjacent7z:
+                        {
+                            progress?.Report((20, "Extracting 7z release archive...", $"Extracting {Path.GetFileName(payload.LocalPath)}"));
+                            Extract7zFileToDirectory(payload.LocalPath!, binaryDir, installedFiles, progress, ct);
+                            break;
+                        }
+                    case PayloadKind.AdjacentExecutable:
+                        {
+                            progress?.Report((45, "Copying application executable...", $"Copying {Path.GetFileName(payload.LocalPath)}"));
+                            var destExe = Path.Combine(binaryDir, Path.GetFileName(payload.LocalPath!));
+                            File.Copy(payload.LocalPath!, destExe, overwrite: true);
+                            installedFiles.Add(destExe);
+                            break;
+                        }
+                    default:
+                        throw new InvalidOperationException("No installation payload is available.");
+                }
+            }
+            finally
+            {
+                if (tempDownloadDir != null)
+                {
+                    try { if (Directory.Exists(tempDownloadDir)) Directory.Delete(tempDownloadDir, recursive: true); } catch { }
+                }
             }
 
             ct.ThrowIfCancellationRequested();
 
-            switch (payload.Kind)
+            // Ensure Unix executable permissions on binaries
+            if (!PlatformUtils.IsWindows)
             {
-                case PayloadKind.Embedded7z:
+                progress?.Report((68, "Setting executable permissions...", "Applying +x permissions to extracted binaries"));
+                foreach (var f in installedFiles)
+                {
+                    var name = Path.GetFileName(f);
+                    if (name is "UniversalDownloader" or "downloader" or "ffmpeg" or "ffprobe" or "run.sh")
                     {
-                        progress?.Report((30, "Extracting LZMA2 installer bundle...", "Decompressing embedded setup_payload.7z"));
-                        var temp7z = Path.Combine(Path.GetTempPath(), $"ud_setup_embed_{Environment.ProcessId}_{Guid.NewGuid():N}.7z");
-                        try
+                        UnixIntegration.EnsureExecutablePermissions(f);
+                    }
+                }
+            }
+
+            // Copy Setup binary into install directory for Add/Remove Programs & --uninstall
+            var setupCopyPath = Path.Combine(binaryDir, SetupPaths.GetSetupCopyFileName());
+            var currentProcessExe = Environment.ProcessPath;
+            if (!string.IsNullOrWhiteSpace(currentProcessExe) &&
+                File.Exists(currentProcessExe) &&
+                !Path.GetFileName(currentProcessExe).StartsWith("dotnet", StringComparison.OrdinalIgnoreCase) &&
+                !Path.GetFileName(currentProcessExe).StartsWith("testhost", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    if (!string.Equals(Path.GetFullPath(currentProcessExe), Path.GetFullPath(setupCopyPath), StringComparison.OrdinalIgnoreCase))
+                    {
+                        progress?.Report((72, "Staging uninstaller helper...", $"Copying uninstaller to {setupCopyPath}"));
+                        File.Copy(currentProcessExe, setupCopyPath, overwrite: true);
+                    }
+                    if (!PlatformUtils.IsWindows)
+                    {
+                        UnixIntegration.EnsureExecutablePermissions(setupCopyPath);
+                    }
+                    if (!installedFiles.Contains(setupCopyPath, StringComparer.OrdinalIgnoreCase))
+                    {
+                        installedFiles.Add(setupCopyPath);
+                    }
+                    progress?.Report((76, "Staging uninstaller helper...", $"Saved uninstaller to {setupCopyPath}"));
+                }
+                catch (Exception ex)
+                {
+                    progress?.Report((76, "Staging uninstaller helper...", $"Skipped copying setup helper: {ex.Message}"));
+                }
+            }
+
+            var mainExePath = ResolveInstalledMainExecutable(binaryDir, installedFiles);
+            var createdShortcuts = new List<string>();
+            bool registeredProtocols = false;
+            bool registeredUninstall = false;
+
+            if (!options.SkipOsIntegrationForTest)
+            {
+                if (PlatformUtils.IsWindows)
+                {
+                    if (OperatingSystem.IsWindows())
+                    {
+                        progress?.Report((82, "Creating shortcuts & Windows registration...", "Writing Start Menu / Desktop shortcuts"));
+                        if (options.CreateStartMenuShortcut)
                         {
-                            using (var resStream = typeof(SetupEngine).Assembly.GetManifestResourceStream(Embedded7zPayloadResourceName)
-                                ?? throw new InvalidOperationException("Embedded setup_payload.7z resource could not be opened."))
-                            using (var fs = File.Create(temp7z))
-                            {
-                                resStream.CopyTo(fs);
-                            }
-                            Extract7zToDirectory(temp7z, binaryDir, installedFiles, ct);
+                            var startPath = SetupPaths.GetWindowsStartMenuShortcutPath(options.Scope);
+                            WindowsIntegration.CreateShortcut(startPath, mainExePath, binaryDir, "Download video and audio from 1,000+ platforms");
+                            createdShortcuts.Add(startPath);
                         }
-                        finally
+                        if (options.CreateDesktopShortcut)
                         {
-                            TryDeleteFile(temp7z);
+                            var desktopPath = SetupPaths.GetWindowsDesktopShortcutPath(options.Scope);
+                            WindowsIntegration.CreateShortcut(desktopPath, mainExePath, binaryDir, "Download video and audio from 1,000+ platforms");
+                            createdShortcuts.Add(desktopPath);
                         }
-                        break;
-                    }
-                case PayloadKind.EmbeddedZip:
-                    {
-                        using var stream = typeof(SetupEngine).Assembly.GetManifestResourceStream(EmbeddedPayloadResourceName)
-                            ?? throw new InvalidOperationException("Embedded setup payload resource could not be opened.");
-                        ExtractZipPayload(stream, binaryDir, installedFiles, progress, ct);
-                        break;
-                    }
-                case PayloadKind.AdjacentZip:
-                    {
-                        using var fs = File.OpenRead(payload.LocalPath!);
-                        ExtractZipPayload(fs, binaryDir, installedFiles, progress, ct);
-                        break;
-                    }
-                case PayloadKind.Adjacent7z:
-                    {
-                        progress?.Report((35, "Extracting 7z release archive...", $"Extracting {Path.GetFileName(payload.LocalPath)}"));
-                        Extract7zToDirectory(payload.LocalPath!, binaryDir, installedFiles, ct);
-                        break;
-                    }
-                case PayloadKind.AdjacentExecutable:
-                    {
-                        progress?.Report((45, "Copying application executable...", $"Copying {Path.GetFileName(payload.LocalPath)}"));
-                        var destExe = Path.Combine(binaryDir, Path.GetFileName(payload.LocalPath!));
-                        File.Copy(payload.LocalPath!, destExe, overwrite: true);
-                        installedFiles.Add(destExe);
-                        break;
-                    }
-                default:
-                    throw new InvalidOperationException("No installation payload is available.");
-            }
-        }
-        finally
-        {
-            if (tempDownloadDir != null)
-            {
-                try { if (Directory.Exists(tempDownloadDir)) Directory.Delete(tempDownloadDir, recursive: true); } catch { }
-            }
-        }
+                        if (options.RegisterProtocolHandlers)
+                        {
+                            WindowsIntegration.RegisterProtocolHandlers(options.Scope, mainExePath);
+                            registeredProtocols = true;
+                            progress?.Report((88, "Registering custom link handlers...", "Registered udloader:// and downloader:// URL schemes"));
+                        }
 
-        ct.ThrowIfCancellationRequested();
-
-        // Ensure Unix executable permissions on binaries
-        if (!PlatformUtils.IsWindows)
-        {
-            progress?.Report((68, "Setting executable permissions...", "Applying +x permissions to extracted binaries"));
-            foreach (var f in installedFiles)
-            {
-                var name = Path.GetFileName(f);
-                if (name is "UniversalDownloader" or "downloader" or "ffmpeg" or "ffprobe" or "run.sh")
-                {
-                    UnixIntegration.EnsureExecutablePermissions(f);
+                        long totalBytes = ComputeTotalFileBytes(installedFiles);
+                        WindowsIntegration.RegisterAddRemovePrograms(
+                            options.Scope,
+                            SetupPaths.AppDisplayName,
+                            version,
+                            UpdateChecker.RepoOwner,
+                            installRoot,
+                            mainExePath,
+                            setupCopyPath,
+                            totalBytes
+                        );
+                        registeredUninstall = true;
+                        progress?.Report((92, "Registering Windows Add/Remove Programs...", "Registered uninstaller entry"));
+                    }
                 }
-            }
-        }
-
-        // Copy Setup binary into install directory for Add/Remove Programs & --uninstall
-        var setupCopyPath = Path.Combine(binaryDir, SetupPaths.GetSetupCopyFileName());
-        var currentProcessExe = Environment.ProcessPath;
-        if (!string.IsNullOrWhiteSpace(currentProcessExe) &&
-            File.Exists(currentProcessExe) &&
-            !Path.GetFileName(currentProcessExe).StartsWith("dotnet", StringComparison.OrdinalIgnoreCase) &&
-            !Path.GetFileName(currentProcessExe).StartsWith("testhost", StringComparison.OrdinalIgnoreCase))
-        {
-            try
-            {
-                if (!string.Equals(Path.GetFullPath(currentProcessExe), Path.GetFullPath(setupCopyPath), StringComparison.OrdinalIgnoreCase))
+                else if (PlatformUtils.IsMacOS)
                 {
-                    File.Copy(currentProcessExe, setupCopyPath, overwrite: true);
-                }
-                if (!PlatformUtils.IsWindows)
-                {
-                    UnixIntegration.EnsureExecutablePermissions(setupCopyPath);
-                }
-                if (!installedFiles.Contains(setupCopyPath, StringComparer.OrdinalIgnoreCase))
-                {
-                    installedFiles.Add(setupCopyPath);
-                }
-                progress?.Report((74, "Staging uninstaller helper...", $"Saved uninstaller to {setupCopyPath}"));
-            }
-            catch (Exception ex)
-            {
-                progress?.Report((74, "Staging uninstaller helper...", $"Skipped copying setup helper: {ex.Message}"));
-            }
-        }
-
-        var mainExePath = ResolveInstalledMainExecutable(binaryDir, installedFiles);
-        var createdShortcuts = new List<string>();
-        bool registeredProtocols = false;
-        bool registeredUninstall = false;
-
-        if (!options.SkipOsIntegrationForTest)
-        {
-            if (PlatformUtils.IsWindows)
-            {
-                if (OperatingSystem.IsWindows())
-                {
-                    progress?.Report((82, "Creating shortcuts & Windows registration...", "Writing Start Menu / Desktop shortcuts"));
-                    if (options.CreateStartMenuShortcut)
-                    {
-                        var startPath = SetupPaths.GetWindowsStartMenuShortcutPath(options.Scope);
-                        WindowsIntegration.CreateShortcut(startPath, mainExePath, binaryDir, "Download video and audio from 1,000+ platforms");
-                        createdShortcuts.Add(startPath);
-                    }
-                    if (options.CreateDesktopShortcut)
-                    {
-                        var desktopPath = SetupPaths.GetWindowsDesktopShortcutPath(options.Scope);
-                        WindowsIntegration.CreateShortcut(desktopPath, mainExePath, binaryDir, "Download video and audio from 1,000+ platforms");
-                        createdShortcuts.Add(desktopPath);
-                    }
-                    if (options.RegisterProtocolHandlers)
-                    {
-                        WindowsIntegration.RegisterProtocolHandlers(options.Scope, mainExePath);
-                        registeredProtocols = true;
-                        progress?.Report((88, "Registering custom link handlers...", "Registered udloader:// and downloader:// URL schemes"));
-                    }
-
-                    long totalBytes = ComputeTotalFileBytes(installedFiles);
-                    WindowsIntegration.RegisterAddRemovePrograms(
-                        options.Scope,
-                        SetupPaths.AppFolderName,
-                        version,
-                        UpdateChecker.RepoOwner,
+                    progress?.Report((85, "Configuring macOS .app bundle...", $"Writing Info.plist and bundle resources in {installRoot}"));
+                    var bundleFiles = UnixIntegration.ConfigureMacOsAppBundle(
                         installRoot,
+                        version,
+                        options.CreateDesktopShortcut,
+                        options.RegisterProtocolHandlers);
+                    foreach (var bf in bundleFiles)
+                    {
+                        if (bf.StartsWith(installRoot, StringComparison.OrdinalIgnoreCase))
+                            installedFiles.Add(bf);
+                        else
+                            createdShortcuts.Add(bf);
+                    }
+                    registeredProtocols = options.RegisterProtocolHandlers;
+                }
+                else
+                {
+                    progress?.Report((85, "Creating Linux desktop integration...", "Writing .desktop entry, icon, and CLI launcher"));
+                    var linuxEntries = UnixIntegration.InstallLinuxDesktopIntegration(
+                        options.Scope,
                         mainExePath,
                         setupCopyPath,
-                        totalBytes
-                    );
-                    registeredUninstall = true;
-                    progress?.Report((92, "Registering Windows Add/Remove Programs...", "Registered uninstaller entry"));
+                        options.CreateStartMenuShortcut,
+                        options.RegisterProtocolHandlers);
+                    createdShortcuts.AddRange(linuxEntries);
+                    registeredProtocols = options.RegisterProtocolHandlers;
                 }
             }
-            else if (PlatformUtils.IsMacOS)
+
+            // Write install manifest
+            var manifest = new InstallManifest
             {
-                progress?.Report((85, "Configuring macOS .app bundle...", $"Writing Info.plist and bundle resources in {installRoot}"));
-                var bundleFiles = UnixIntegration.ConfigureMacOsAppBundle(
-                    installRoot,
-                    version,
-                    options.CreateDesktopShortcut,
-                    options.RegisterProtocolHandlers);
-                foreach (var bf in bundleFiles)
-                {
-                    if (bf.StartsWith(installRoot, StringComparison.OrdinalIgnoreCase))
-                        installedFiles.Add(bf);
-                    else
-                        createdShortcuts.Add(bf);
-                }
-                registeredProtocols = options.RegisterProtocolHandlers;
-            }
-            else
+                AppName = SetupPaths.AppDisplayName,
+                Version = version,
+                InstalledUtc = DateTimeOffset.UtcNow.ToString("O"),
+                Platform = PlatformUtils.DetectOsDescription(),
+                Scope = options.Scope.ToString(),
+                InstallDirectory = installRoot,
+                ExecutablePath = mainExePath,
+                SetupCopyPath = setupCopyPath,
+                UserDataDirectory = SetupPaths.GetUserDataDirectory(),
+                InstalledFiles = installedFiles.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+                CreatedShortcuts = createdShortcuts.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+                RegisteredProtocols = registeredProtocols,
+                RegisteredUninstallEntry = registeredUninstall
+            };
+
+            var manifestPath = SetupPaths.GetManifestPath(installRoot);
+            var manifestJson = JsonSerializer.Serialize(manifest, SetupJsonContext.Default.InstallManifest);
+            File.WriteAllText(manifestPath, manifestJson);
+            progress?.Report((97, "Finalizing installation manifest...", $"Wrote {manifestPath}"));
+
+            if (options.LaunchAfterInstall && !options.SkipOsIntegrationForTest && File.Exists(mainExePath))
             {
-                progress?.Report((85, "Creating Linux desktop integration...", "Writing .desktop entry, icon, and CLI launcher"));
-                var linuxEntries = UnixIntegration.InstallLinuxDesktopIntegration(
-                    options.Scope,
-                    mainExePath,
-                    setupCopyPath,
-                    options.CreateStartMenuShortcut,
-                    options.RegisterProtocolHandlers);
-                createdShortcuts.AddRange(linuxEntries);
-                registeredProtocols = options.RegisterProtocolHandlers;
+                progress?.Report((99, "Launching Universal Media Downloader...", $"Starting {mainExePath}"));
+                LaunchInstalledApp(installRoot, mainExePath);
             }
-        }
 
-        // Write install manifest
-        var manifest = new InstallManifest
-        {
-            AppName = SetupPaths.AppFolderName,
-            Version = version,
-            InstalledUtc = DateTimeOffset.UtcNow.ToString("O"),
-            Platform = PlatformUtils.DetectOsDescription(),
-            Scope = options.Scope.ToString(),
-            InstallDirectory = installRoot,
-            ExecutablePath = mainExePath,
-            SetupCopyPath = setupCopyPath,
-            UserDataDirectory = SetupPaths.GetUserDataDirectory(),
-            InstalledFiles = installedFiles.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
-            CreatedShortcuts = createdShortcuts.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
-            RegisteredProtocols = registeredProtocols,
-            RegisteredUninstallEntry = registeredUninstall
-        };
-
-        var manifestPath = SetupPaths.GetManifestPath(installRoot);
-        var manifestJson = JsonSerializer.Serialize(manifest, SetupJsonContext.Default.InstallManifest);
-        File.WriteAllText(manifestPath, manifestJson);
-        progress?.Report((97, "Finalizing installation manifest...", $"Wrote {manifestPath}"));
-
-        if (options.LaunchAfterInstall && !options.SkipOsIntegrationForTest && File.Exists(mainExePath))
-        {
-            progress?.Report((99, "Launching Universal Media Downloader...", $"Starting {mainExePath}"));
-            LaunchInstalledApp(installRoot, mainExePath);
-        }
-
-        progress?.Report((100, $"Universal Media Downloader v{version} installed successfully!", "Installation complete."));
-        return manifest;
+            progress?.Report((100, $"Universal Media Downloader v{version} installed successfully!", "Installation complete."));
+            return manifest;
+        }, ct);
     }
 
     public Task UninstallAsync(
@@ -611,20 +603,85 @@ public sealed class SetupEngine
         }
     }
 
-    private static void Extract7zToDirectory(string archivePath, string destDir, List<string> installedFiles, CancellationToken ct)
+    private static void Extract7zStreamToDirectory(
+        Stream archiveStream,
+        string destDir,
+        List<string> installedFiles,
+        IProgress<(double Percent, string Status, string? LogLine)>? progress,
+        CancellationToken ct)
     {
-        var extractTemp = Path.Combine(Path.GetTempPath(), $"ud_setup_7z_{Environment.ProcessId}_{Guid.NewGuid():N}");
+        var fullDestDir = Path.GetFullPath(destDir);
+        using var archive = SharpCompress.Archives.SevenZip.SevenZipArchive.OpenArchive(archiveStream);
+        var entries = archive.Entries.Where(e => !e.IsDirectory && !string.IsNullOrWhiteSpace(e.Key)).ToList();
+        long totalUncompressed = Math.Max(1L, entries.Sum(e => Math.Max(0L, e.Size)));
+        long extractedBytes = 0;
+
+        foreach (var entry in entries)
+        {
+            ct.ThrowIfCancellationRequested();
+            var cleanKey = entry.Key!.Replace('/', Path.DirectorySeparatorChar).TrimStart(Path.DirectorySeparatorChar);
+            var targetPath = Path.GetFullPath(Path.Combine(fullDestDir, cleanKey));
+            if (!targetPath.StartsWith(fullDestDir, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var parent = Path.GetDirectoryName(targetPath);
+            if (!string.IsNullOrWhiteSpace(parent))
+                Directory.CreateDirectory(parent);
+
+            var entryName = Path.GetFileName(targetPath);
+            progress?.Report((20.0 + (extractedBytes / (double)totalUncompressed) * 45.0, $"Extracting {entryName}...", $"Extracting {cleanKey}"));
+
+            using (var entryStream = entry.OpenEntryStream())
+            using (var outStream = File.Create(targetPath))
+            {
+                var buffer = new byte[131072];
+                int read;
+                long lastReportBytes = extractedBytes;
+                while ((read = entryStream.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    outStream.Write(buffer, 0, read);
+                    extractedBytes += read;
+                    if (extractedBytes - lastReportBytes >= 4 * 1024 * 1024)
+                    {
+                        lastReportBytes = extractedBytes;
+                        double pct = 20.0 + Math.Min(1.0, extractedBytes / (double)totalUncompressed) * 45.0;
+                        progress?.Report((pct, $"Extracting {entryName} ({PlatformUtils.FormatBytes(extractedBytes)} / {PlatformUtils.FormatBytes(totalUncompressed)})...", null));
+                    }
+                }
+            }
+
+            installedFiles.Add(targetPath);
+        }
+    }
+
+    private static void Extract7zFileToDirectory(
+        string archivePath,
+        string destDir,
+        List<string> installedFiles,
+        IProgress<(double Percent, string Status, string? LogLine)>? progress,
+        CancellationToken ct)
+    {
         try
         {
-            if (!UpdateChecker.TryExtract7zArchive(archivePath, extractTemp))
-            {
-                throw new InvalidOperationException($"Failed to extract archive '{archivePath}'.");
-            }
-            CopyDirectoryContents(extractTemp, destDir, installedFiles, ct);
+            using var fs = File.OpenRead(archivePath);
+            Extract7zStreamToDirectory(fs, destDir, installedFiles, progress, ct);
         }
-        finally
+        catch (Exception) when (!ct.IsCancellationRequested)
         {
-            try { if (Directory.Exists(extractTemp)) Directory.Delete(extractTemp, recursive: true); } catch { }
+            var extractTemp = Path.Combine(Path.GetTempPath(), $"ud_setup_7z_{Environment.ProcessId}_{Guid.NewGuid():N}");
+            try
+            {
+                if (!UpdateChecker.TryExtract7zArchive(archivePath, extractTemp))
+                {
+                    throw new InvalidOperationException($"Failed to extract archive '{archivePath}'.");
+                }
+                CopyDirectoryContents(extractTemp, destDir, installedFiles, ct);
+            }
+            finally
+            {
+                try { if (Directory.Exists(extractTemp)) Directory.Delete(extractTemp, recursive: true); } catch { }
+            }
         }
     }
 

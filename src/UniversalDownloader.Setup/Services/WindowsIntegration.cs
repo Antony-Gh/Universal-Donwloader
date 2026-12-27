@@ -88,18 +88,38 @@ internal static class WindowsIntegration
     [SupportedOSPlatform("windows")]
     public static void CreateShortcut(string shortcutPath, string targetPath, string workingDirectory, string description, string? iconPath = null)
     {
-        var dir = Path.GetDirectoryName(shortcutPath);
-        if (!string.IsNullOrWhiteSpace(dir))
-            Directory.CreateDirectory(dir);
+        Exception? threadError = null;
+        void SaveOnSta()
+        {
+            var dir = Path.GetDirectoryName(shortcutPath);
+            if (!string.IsNullOrWhiteSpace(dir))
+                Directory.CreateDirectory(dir);
 
-        var link = (IShellLinkW)new ShellLink();
-        link.SetPath(targetPath);
-        link.SetWorkingDirectory(workingDirectory);
-        link.SetDescription(description);
-        link.SetIconLocation(string.IsNullOrWhiteSpace(iconPath) ? targetPath : iconPath, 0);
+            var link = (IShellLinkW)new ShellLink();
+            link.SetPath(targetPath);
+            link.SetWorkingDirectory(workingDirectory);
+            link.SetDescription(description);
+            link.SetIconLocation(string.IsNullOrWhiteSpace(iconPath) ? targetPath : iconPath, 0);
 
-        var file = (IPersistFile)link;
-        file.Save(shortcutPath, false);
+            var file = (IPersistFile)link;
+            file.Save(shortcutPath, false);
+        }
+
+        if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)
+        {
+            SaveOnSta();
+            return;
+        }
+
+        var staThread = new Thread(() =>
+        {
+            try { SaveOnSta(); }
+            catch (Exception ex) { threadError = ex; }
+        });
+        staThread.SetApartmentState(ApartmentState.STA);
+        staThread.Start();
+        staThread.Join();
+        if (threadError != null) throw threadError;
     }
 
     [SupportedOSPlatform("windows")]

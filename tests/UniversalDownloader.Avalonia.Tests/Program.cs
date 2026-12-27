@@ -493,18 +493,32 @@ internal static class Program
 
         Run("UniversalDownloader.Setup: CLI parsing, headless SetupMainWindow navigation, and SetupEngine install/uninstall", () =>
         {
+            // Verify default install directories never contain spaces
+            var curUserDir = global::UniversalDownloader.Setup.Services.SetupPaths.GetDefaultInstallDirectory(global::UniversalDownloader.Setup.Services.InstallScope.CurrentUser);
+            var allUsersDir = global::UniversalDownloader.Setup.Services.SetupPaths.GetDefaultInstallDirectory(global::UniversalDownloader.Setup.Services.InstallScope.AllUsers);
+            if (OperatingSystem.IsWindows())
+            {
+                AssertTrue(!System.IO.Path.GetFileName(curUserDir).Contains(' '), $"CurrentUser folder must not contain spaces: {curUserDir}");
+                AssertTrue(curUserDir.EndsWith("Universal-Media-Downloader", StringComparison.OrdinalIgnoreCase), $"Expected Universal-Media-Downloader suffix: {curUserDir}");
+                AssertTrue(!System.IO.Path.GetFileName(allUsersDir).Contains(' '), $"AllUsers folder must not contain spaces: {allUsersDir}");
+                AssertTrue(allUsersDir.EndsWith("Universal-Media-Downloader", StringComparison.OrdinalIgnoreCase), $"Expected Universal-Media-Downloader suffix: {allUsersDir}");
+            }
+
             var parsed = global::UniversalDownloader.Setup.Services.SetupCliArguments.Parse(new[]
             {
-                "--silent", "--all-users", "--install-dir", @"C:\Apps\UD", "--no-desktop", "--no-protocols", "--launch"
+                "--silent", "--auto-install", "--all-users", "--install-dir", @"C:\Apps\UD", "--no-desktop", "--no-protocols", "--launch"
             });
             AssertTrue(parsed.Silent, "Silent parsed");
+            AssertTrue(parsed.AutoInstall, "AutoInstall parsed");
             AssertEqual(global::UniversalDownloader.Setup.Services.InstallScope.AllUsers, parsed.Scope!.Value);
             AssertEqual(@"C:\Apps\UD", parsed.InstallDirectory);
             AssertTrue(parsed.CreateDesktopShortcut == false, "--no-desktop parsed");
             AssertTrue(parsed.RegisterProtocols == false, "--no-protocols parsed");
             AssertTrue(parsed.LaunchAfterInstall == true, "--launch parsed");
 
-            var setupWin = new global::UniversalDownloader.Setup.SetupMainWindow();
+            var setupWin = new global::UniversalDownloader.Setup.SetupMainWindow(
+                new global::UniversalDownloader.Setup.Services.SetupCliArguments(),
+                skipDetectForTest: true);
             try
             {
                 setupWin.ApplyTemplate();
@@ -512,6 +526,21 @@ internal static class Program
                 AssertTrue(setupWin.WelcomePage.IsVisible, "Starts on WelcomePage");
                 setupWin.NavigateToStep(global::UniversalDownloader.Setup.SetupMainWindow.WizardStep.Options);
                 AssertTrue(setupWin.OptionsPage.IsVisible && !setupWin.WelcomePage.IsVisible, "Navigates to OptionsPage");
+
+                // Switching between Current User and All Users must update default install directory
+                setupWin.ScopeAllUsersRadio.IsChecked = true;
+                Dispatcher.UIThread.RunJobs();
+                AssertEqual(allUsersDir, setupWin.InstallDirTextBox.Text);
+
+                setupWin.ScopeCurrentUserRadio.IsChecked = true;
+                Dispatcher.UIThread.RunJobs();
+                AssertEqual(curUserDir, setupWin.InstallDirTextBox.Text);
+
+                // Custom directory must be preserved when toggling scope
+                setupWin.InstallDirTextBox.Text = @"D:\CustomApps\UD";
+                setupWin.ScopeAllUsersRadio.IsChecked = true;
+                Dispatcher.UIThread.RunJobs();
+                AssertEqual(@"D:\CustomApps\UD", setupWin.InstallDirTextBox.Text);
 
                 setupWin.DesktopShortcutCheck.IsChecked = false;
                 var uiOpts = setupWin.BuildOptionsFromUi(global::UniversalDownloader.Setup.Services.SetupMode.Install);
@@ -524,6 +553,28 @@ internal static class Program
             finally
             {
                 setupWin.Close();
+            }
+
+            // Even with an existing CurrentUser installation detected, switching to AllUsers updates the install path
+            var existingWin = new global::UniversalDownloader.Setup.SetupMainWindow(
+                new global::UniversalDownloader.Setup.Services.SetupCliArguments(),
+                existingOverride: new global::UniversalDownloader.Setup.Services.ExistingInstallationInfo
+                {
+                    InstallDirectory = curUserDir,
+                    InstalledVersion = "6.1.0",
+                    Scope = global::UniversalDownloader.Setup.Services.InstallScope.CurrentUser
+                },
+                skipDetectForTest: true);
+            try
+            {
+                existingWin.NavigateToStep(global::UniversalDownloader.Setup.SetupMainWindow.WizardStep.Options);
+                existingWin.ScopeAllUsersRadio.IsChecked = true;
+                Dispatcher.UIThread.RunJobs();
+                AssertEqual(allUsersDir, existingWin.InstallDirTextBox.Text);
+            }
+            finally
+            {
+                existingWin.Close();
             }
 
             // Isolated temp Zip payload install + uninstall test

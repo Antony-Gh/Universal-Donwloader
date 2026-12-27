@@ -11,9 +11,12 @@ namespace UniversalDownloader.Setup.Services;
 public static class SetupPaths
 {
     public const string ManifestFileName = "install-manifest.json";
-    public const string AppFolderName = "Universal Media Downloader";
+    public const string AppDisplayName = "Universal Media Downloader";
+    public const string AppFolderName = "Universal-Media-Downloader";
+    public const string LegacyAppFolderName = "Universal Media Downloader";
     public const string LinuxSlug = "universal-downloader";
-    public const string MacBundleName = "Universal Media Downloader.app";
+    public const string MacBundleName = "Universal-Media-Downloader.app";
+    public const string LegacyMacBundleName = "Universal Media Downloader.app";
 
     public static string GetDefaultInstallDirectory(InstallScope scope)
     {
@@ -50,6 +53,49 @@ public static class SetupPaths
         return Path.Combine(userHome, ".local", "share", LinuxSlug);
     }
 
+    public static bool IsKnownDefaultInstallDirectory(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return true;
+        string normalized;
+        try { normalized = Path.GetFullPath(path.Trim()).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar); }
+        catch { return false; }
+
+        var cmp = PlatformUtils.IsWindows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        foreach (var scope in new[] { InstallScope.CurrentUser, InstallScope.AllUsers })
+        {
+            var def = Path.GetFullPath(GetDefaultInstallDirectory(scope)).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (string.Equals(normalized, def, cmp)) return true;
+
+            var legacy = Path.GetFullPath(GetLegacyDefaultInstallDirectory(scope)).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (string.Equals(normalized, legacy, cmp)) return true;
+        }
+        return false;
+    }
+
+    internal static string GetLegacyDefaultInstallDirectory(InstallScope scope)
+    {
+        if (PlatformUtils.IsWindows)
+        {
+            if (scope == InstallScope.AllUsers)
+            {
+                var pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+                if (string.IsNullOrWhiteSpace(pf)) pf = @"C:\Program Files";
+                return Path.Combine(pf, LegacyAppFolderName);
+            }
+            var localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (string.IsNullOrWhiteSpace(localApp)) localApp = Path.GetTempPath();
+            return Path.Combine(localApp, "Programs", LegacyAppFolderName);
+        }
+        if (PlatformUtils.IsMacOS)
+        {
+            if (scope == InstallScope.AllUsers)
+                return Path.Combine("/Applications", LegacyMacBundleName);
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            return Path.Combine(home, "Applications", LegacyMacBundleName);
+        }
+        return GetDefaultInstallDirectory(scope);
+    }
+
     public static string GetBinaryInstallDirectory(string installRoot)
     {
         if (PlatformUtils.IsMacOS && installRoot.EndsWith(".app", StringComparison.OrdinalIgnoreCase))
@@ -83,38 +129,40 @@ public static class SetupPaths
     {
         foreach (var scope in new[] { InstallScope.CurrentUser, InstallScope.AllUsers })
         {
-            var dir = GetDefaultInstallDirectory(scope);
-            var manifestPath = GetManifestPath(dir);
-            if (File.Exists(manifestPath))
+            foreach (var dir in new[] { GetDefaultInstallDirectory(scope), GetLegacyDefaultInstallDirectory(scope) })
             {
-                try
+                var manifestPath = GetManifestPath(dir);
+                if (File.Exists(manifestPath))
                 {
-                    var manifest = JsonSerializer.Deserialize(File.ReadAllText(manifestPath), SetupJsonContext.Default.InstallManifest);
-                    if (manifest != null)
+                    try
                     {
-                        return new ExistingInstallationInfo
+                        var manifest = JsonSerializer.Deserialize(File.ReadAllText(manifestPath), SetupJsonContext.Default.InstallManifest);
+                        if (manifest != null)
                         {
-                            InstallDirectory = string.IsNullOrWhiteSpace(manifest.InstallDirectory) ? dir : manifest.InstallDirectory,
-                            InstalledVersion = manifest.Version,
-                            Scope = Enum.TryParse<InstallScope>(manifest.Scope, out var parsed) ? parsed : scope,
-                            Manifest = manifest
-                        };
+                            return new ExistingInstallationInfo
+                            {
+                                InstallDirectory = string.IsNullOrWhiteSpace(manifest.InstallDirectory) ? dir : manifest.InstallDirectory,
+                                InstalledVersion = manifest.Version,
+                                Scope = Enum.TryParse<InstallScope>(manifest.Scope, out var parsed) ? parsed : scope,
+                                Manifest = manifest
+                            };
+                        }
                     }
+                    catch { }
                 }
-                catch { }
-            }
 
-            var binDir = GetBinaryInstallDirectory(dir);
-            var exePath = Path.Combine(binDir, GetMainExecutableName());
-            if (File.Exists(exePath))
-            {
-                return new ExistingInstallationInfo
+                var binDir = GetBinaryInstallDirectory(dir);
+                var exePath = Path.Combine(binDir, GetMainExecutableName());
+                if (File.Exists(exePath))
                 {
-                    InstallDirectory = dir,
-                    InstalledVersion = string.Empty,
-                    Scope = scope,
-                    Manifest = null
-                };
+                    return new ExistingInstallationInfo
+                    {
+                        InstallDirectory = dir,
+                        InstalledVersion = string.Empty,
+                        Scope = scope,
+                        Manifest = null
+                    };
+                }
             }
         }
 
@@ -141,7 +189,7 @@ public static class SetupPaths
         var programsDir = scope == InstallScope.AllUsers
             ? Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms)
             : Environment.GetFolderPath(Environment.SpecialFolder.Programs);
-        return Path.Combine(programsDir, AppFolderName, $"{AppFolderName}.lnk");
+        return Path.Combine(programsDir, AppDisplayName, $"{AppDisplayName}.lnk");
     }
 
     public static string GetWindowsDesktopShortcutPath(InstallScope scope)
@@ -149,7 +197,7 @@ public static class SetupPaths
         var desktopDir = scope == InstallScope.AllUsers
             ? Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory)
             : Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-        return Path.Combine(desktopDir, $"{AppFolderName}.lnk");
+        return Path.Combine(desktopDir, $"{AppDisplayName}.lnk");
     }
 
     public static string GetLinuxDesktopFilePath(InstallScope scope)
@@ -179,6 +227,6 @@ public static class SetupPaths
     public static string GetMacDesktopAliasPath()
     {
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        return Path.Combine(home, "Desktop", AppFolderName);
+        return Path.Combine(home, "Desktop", AppDisplayName);
     }
 }

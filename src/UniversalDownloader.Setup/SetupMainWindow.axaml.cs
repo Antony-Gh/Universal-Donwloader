@@ -31,8 +31,8 @@ public partial class SetupMainWindow : Window
     private readonly ExistingInstallationInfo? _existingInstall;
     private readonly PayloadSourceInfo _payloadInfo;
     private WizardStep _currentStep = WizardStep.Welcome;
-    private bool _customDirEdited;
     private bool _isBusy;
+    private bool _autoActionStarted;
     private bool _lastOperationSucceeded;
     private string _lastInstalledRoot = string.Empty;
     private CancellationTokenSource? _cts;
@@ -41,7 +41,7 @@ public partial class SetupMainWindow : Window
     {
     }
 
-    internal SetupMainWindow(SetupCliArguments cli)
+    internal SetupMainWindow(SetupCliArguments cli, ExistingInstallationInfo? existingOverride = null, bool skipDetectForTest = false)
     {
         _cli = cli ?? new SetupCliArguments();
         InitializeComponent();
@@ -58,17 +58,47 @@ public partial class SetupMainWindow : Window
             ? $"Estimated required space: ~{PlatformUtils.FormatBytes(Math.Max(_payloadInfo.EstimatedBytes, 25 * 1024 * 1024))}"
             : "Estimated required space: ~80 MB";
 
-        _existingInstall = SetupPaths.DetectExistingInstallation();
+        _existingInstall = skipDetectForTest ? existingOverride : (existingOverride ?? SetupPaths.DetectExistingInstallation());
         InitializeOptionsFromState();
 
-        ScopeCurrentUserRadio.IsCheckedChanged += (_, _) => OnScopeSelectionChanged();
-        ScopeAllUsersRadio.IsCheckedChanged += (_, _) => OnScopeSelectionChanged();
-        InstallDirTextBox.TextChanged += (_, _) =>
+        ScopeCurrentUserRadio.PropertyChanged += (_, e) =>
         {
-            if (!_isSyncingDir) _customDirEdited = true;
+            if (e.Property == global::Avalonia.Controls.Primitives.ToggleButton.IsCheckedProperty &&
+                ScopeCurrentUserRadio.IsChecked == true)
+            {
+                OnScopeSelectionChanged();
+            }
+        };
+        ScopeAllUsersRadio.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == global::Avalonia.Controls.Primitives.ToggleButton.IsCheckedProperty &&
+                ScopeAllUsersRadio.IsChecked == true)
+            {
+                OnScopeSelectionChanged();
+            }
         };
 
-        if (_cli.Mode == SetupMode.Uninstall)
+        if (_cli.AutoInstall && _cli.Mode == SetupMode.Uninstall)
+        {
+            NavigateToStep(WizardStep.Progress);
+            Opened += async (_, _) =>
+            {
+                if (_autoActionStarted) return;
+                _autoActionStarted = true;
+                await StartUninstallAsync();
+            };
+        }
+        else if (_cli.AutoInstall)
+        {
+            NavigateToStep(WizardStep.Progress);
+            Opened += async (_, _) =>
+            {
+                if (_autoActionStarted) return;
+                _autoActionStarted = true;
+                await StartInstallAsync();
+            };
+        }
+        else if (_cli.Mode == SetupMode.Uninstall)
         {
             NavigateToStep(WizardStep.UninstallConfirm);
         }
@@ -96,12 +126,10 @@ public partial class SetupMainWindow : Window
             if (!string.IsNullOrWhiteSpace(_cli.InstallDirectory))
             {
                 InstallDirTextBox.Text = _cli.InstallDirectory;
-                _customDirEdited = true;
             }
             else if (_existingInstall != null)
             {
                 InstallDirTextBox.Text = _existingInstall.InstallDirectory;
-                _customDirEdited = true;
             }
             else
             {
@@ -135,18 +163,41 @@ public partial class SetupMainWindow : Window
         }
     }
 
-    private void OnScopeSelectionChanged()
+    internal void OnScopeSelectionChanged()
     {
-        if (_isSyncingDir || _customDirEdited) return;
+        if (_isSyncingDir) return;
         var scope = ScopeAllUsersRadio.IsChecked == true ? InstallScope.AllUsers : InstallScope.CurrentUser;
-        _isSyncingDir = true;
-        try
+
+        if (SetupPaths.IsKnownDefaultInstallDirectory(InstallDirTextBox.Text))
         {
-            InstallDirTextBox.Text = SetupPaths.GetDefaultInstallDirectory(scope);
+            _isSyncingDir = true;
+            try
+            {
+                InstallDirTextBox.Text = SetupPaths.GetDefaultInstallDirectory(scope);
+            }
+            finally
+            {
+                _isSyncingDir = false;
+            }
         }
-        finally
+
+        if (_currentStep == WizardStep.Options)
         {
-            _isSyncingDir = false;
+            UpdateInstallPrimaryButtonLabel();
+        }
+    }
+
+    private void UpdateInstallPrimaryButtonLabel()
+    {
+        var scope = ScopeAllUsersRadio.IsChecked == true ? InstallScope.AllUsers : InstallScope.CurrentUser;
+        bool needsAdmin = PlatformUtils.IsWindows && scope == InstallScope.AllUsers && !WindowsIntegration.IsProcessElevated();
+        if (needsAdmin)
+        {
+            PrimaryActionButton.Content = _existingInstall != null ? "Upgrade (Admin)" : "Install Now (Admin)";
+        }
+        else
+        {
+            PrimaryActionButton.Content = _existingInstall != null ? "Install / Upgrade" : "Install Now";
         }
     }
 
@@ -200,7 +251,7 @@ public partial class SetupMainWindow : Window
             case WizardStep.Options:
                 PrimaryActionButton.IsVisible = true;
                 PrimaryActionButton.IsEnabled = true;
-                PrimaryActionButton.Content = _existingInstall != null ? "Install / Upgrade" : "Install Now";
+                UpdateInstallPrimaryButtonLabel();
                 break;
             case WizardStep.UninstallConfirm:
                 PrimaryActionButton.IsVisible = true;
@@ -291,7 +342,6 @@ public partial class SetupMainWindow : Window
                 var path = folders[0].Path.LocalPath;
                 if (!string.IsNullOrWhiteSpace(path))
                 {
-                    _customDirEdited = true;
                     InstallDirTextBox.Text = path;
                 }
             }
@@ -364,6 +414,7 @@ public partial class SetupMainWindow : Window
         {
             var args = new System.Collections.Generic.List<string>
             {
+                "--auto-install",
                 "--all-users",
                 "--install-dir", options.InstallDirectory,
                 options.LaunchAfterInstall ? "--launch" : "--no-launch"
@@ -445,7 +496,7 @@ public partial class SetupMainWindow : Window
 
         if (PlatformUtils.IsWindows && options.Scope == InstallScope.AllUsers && !WindowsIntegration.IsProcessElevated())
         {
-            var args = new System.Collections.Generic.List<string> { "--uninstall", "--all-users" };
+            var args = new System.Collections.Generic.List<string> { "--uninstall", "--auto-install", "--all-users" };
             if (options.RemoveUserDataOnUninstall) args.Add("--remove-data");
             if (WindowsIntegration.RelaunchElevated(args.ToArray()))
             {

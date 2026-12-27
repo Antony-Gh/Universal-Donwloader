@@ -113,6 +113,7 @@ public sealed class SetupCliArguments
     public bool? RegisterProtocols { get; init; }
     public bool? LaunchAfterInstall { get; init; }
     public bool RemoveUserData { get; init; }
+    public bool AutoInstall { get; init; }
 
     public static SetupCliArguments Parse(string[]? args)
     {
@@ -126,6 +127,7 @@ public sealed class SetupCliArguments
         bool? protocols = null;
         bool? launch = null;
         bool removeData = false;
+        bool autoInstall = false;
 
         if (args != null)
         {
@@ -182,6 +184,10 @@ public sealed class SetupCliArguments
                 {
                     removeData = true;
                 }
+                else if (arg.Equals("--auto-install", StringComparison.OrdinalIgnoreCase))
+                {
+                    autoInstall = true;
+                }
                 else if ((arg.Equals("--install-dir", StringComparison.OrdinalIgnoreCase) || arg.Equals("--dir", StringComparison.OrdinalIgnoreCase)) && i + 1 < args.Length)
                 {
                     installDir = args[++i].Trim().Trim('"');
@@ -205,6 +211,7 @@ public sealed class SetupCliArguments
             RegisterProtocols = protocols,
             LaunchAfterInstall = launch,
             RemoveUserData = removeData,
+            AutoInstall = autoInstall,
         };
     }
 }
