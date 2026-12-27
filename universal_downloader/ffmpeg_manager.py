@@ -501,3 +501,142 @@ def ensure_ffmpeg(
 def is_ffmpeg_available() -> bool:
     """Check if FFmpeg is currently accessible."""
     return find_ffmpeg() is not None
+
+
+DENO_DOWNLOAD_URLS = {
+    "windows_x64": "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip",
+    "windows_arm64": "https://github.com/denoland/deno/releases/latest/download/deno-aarch64-pc-windows-msvc.zip",
+    "linux_x64": "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-unknown-linux-gnu.zip",
+    "linux_arm64": "https://github.com/denoland/deno/releases/latest/download/deno-aarch64-unknown-linux-gnu.zip",
+    "macos_x64": "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-apple-darwin.zip",
+    "macos_arm64": "https://github.com/denoland/deno/releases/latest/download/deno-aarch64-apple-darwin.zip",
+}
+
+
+def get_deno_download_url() -> Optional[str]:
+    """Determine the official Deno release zip URL for the current OS and CPU architecture."""
+    system = sys.platform
+    machine = platform.machine().lower()
+    is_arm = "arm" in machine or "aarch64" in machine
+
+    if system == "win32":
+        return DENO_DOWNLOAD_URLS["windows_arm64" if is_arm else "windows_x64"]
+    if system == "darwin":
+        return DENO_DOWNLOAD_URLS["macos_arm64" if is_arm else "macos_x64"]
+    if system.startswith("linux"):
+        return DENO_DOWNLOAD_URLS["linux_arm64" if is_arm else "linux_x64"]
+    return None
+
+
+def find_deno() -> Optional[Path]:
+    """Locate an existing Deno executable in the local bin cache, user profile, or PATH."""
+    exe_name = "deno.exe" if sys.platform == "win32" else "deno"
+    candidates: list[Path] = [
+        get_local_bin_dir() / exe_name,
+        Path.home() / ".deno" / "bin" / exe_name,
+    ]
+    if sys.platform == "win32":
+        user_prof = os.environ.get("USERPROFILE", "")
+        local_app = os.environ.get("LOCALAPPDATA", "")
+        if user_prof:
+            candidates.append(Path(user_prof) / ".deno" / "bin" / exe_name)
+        if local_app:
+            candidates.append(Path(local_app) / "Microsoft" / "WinGet" / "Links" / exe_name)
+
+    for candidate in candidates:
+        try:
+            if candidate.is_file():
+                _ensure_in_path(candidate.parent)
+                return candidate.resolve()
+        except OSError:
+            continue
+
+    which_deno = shutil.which("deno")
+    if which_deno:
+        p = Path(which_deno).resolve()
+        if p.is_file():
+            return p
+    return None
+
+
+def download_and_install_deno(
+    progress_callback: Optional[Callable[[str], None]] = None,
+) -> Optional[Path]:
+    """Download and extract static Deno JS runtime into the local bin cache for YouTube EJS."""
+    url = get_deno_download_url()
+    if not url:
+        LOGGER.warning("No prebuilt Deno distribution URL available for platform '%s'.", sys.platform)
+        return None
+
+    system = sys.platform
+    bin_dir = get_local_bin_dir()
+    exe_name = "deno.exe" if system == "win32" else "deno"
+    final_deno = bin_dir / exe_name
+    temp_archive = tempfile.NamedTemporaryFile(delete=False, suffix=".zip")
+
+    try:
+        msg = f"Auto-downloading standalone Deno JS runtime from {url} to {bin_dir}..."
+        LOGGER.info(msg)
+        if progress_callback:
+            progress_callback(msg)
+
+        req = urllib.request.Request(
+            url,
+            headers={"User-Agent": "UniversalDownloader/1.0 (Turnkey Media Client)"},
+        )
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            while True:
+                chunk = resp.read(1024 * 64)
+                if not chunk:
+                    break
+                temp_archive.write(chunk)
+        temp_archive.close()
+
+        with zipfile.ZipFile(temp_archive.name, "r") as zf:
+            for member in zf.namelist():
+                if os.path.basename(member).lower() == exe_name.lower():
+                    with zf.open(member) as src, open(final_deno, "wb") as dst:
+                        shutil.copyfileobj(src, dst)
+                    if system != "win32":
+                        final_deno.chmod(
+                            final_deno.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH
+                        )
+                    break
+
+        if final_deno.is_file():
+            _ensure_in_path(bin_dir)
+            LOGGER.info("Standalone Deno JS runtime ready at %s.", final_deno)
+            return final_deno
+    except Exception as exc:
+        LOGGER.warning("Could not auto-download Deno JS runtime from %s: %s.", url, exc)
+    finally:
+        try:
+            temp_archive.close()
+        except Exception:
+            pass
+        try:
+            os.unlink(temp_archive.name)
+        except OSError:
+            pass
+
+    return None
+
+
+def ensure_js_runtime(
+    auto_download: bool = True,
+    progress_callback: Optional[Callable[[str], None]] = None,
+) -> Optional[Path]:
+    """Ensure a JavaScript runtime is available for yt-dlp YouTube challenge solving."""
+    existing = find_deno()
+    if existing:
+        return existing
+
+    for runtime_name in ("node", "bun", "quickjs", "qjs"):
+        found = shutil.which(runtime_name)
+        if found and Path(found).is_file():
+            return Path(found).resolve()
+
+    if auto_download:
+        return download_and_install_deno(progress_callback=progress_callback)
+
+    return None

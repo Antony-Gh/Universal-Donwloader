@@ -52,8 +52,8 @@ def discover_js_runtimes() -> dict[str, dict[str, str]]:
 
     for name in candidate_names:
         executable = shutil.which(name)
+        search_paths: list[Path] = []
         if not executable and sys.platform == "win32":
-            search_paths: list[Path] = []
             if name == "node":
                 search_paths = [
                     Path(r"C:\Program Files\nodejs\node.exe"),
@@ -81,11 +81,14 @@ def discover_js_runtimes() -> dict[str, dict[str, str]]:
                     Path(r"C:\Program Files\quickjs\quickjs.exe"),
                 ]
 
-            try:
-                search_paths.append(get_local_bin_dir() / f"{name}.exe")
-            except Exception:
-                pass
+        try:
+            ext = ".exe" if sys.platform == "win32" else ""
+            search_paths = list(locals().get("search_paths", []))
+            search_paths.append(get_local_bin_dir() / f"{name}{ext}")
+        except Exception:
+            search_paths = list(locals().get("search_paths", []))
 
+        if not executable:
             for sp in search_paths:
                 if sp and sp.is_file():
                     executable = str(sp)
@@ -261,6 +264,9 @@ class YTDLPExtractor:
         if self.config.no_check_certificate:
             options["nocheckcertificate"] = True
 
+        # Allow yt-dlp to fetch/refresh YouTube EJS challenge solver components when needed
+        options["remote_components"] = ["ejs:github"]
+
         js_runtimes = discover_js_runtimes()
         if js_runtimes:
             options["js_runtimes"] = js_runtimes
@@ -354,6 +360,14 @@ class YTDLPExtractor:
                 "extractor_retries": 2,
             }
         if platform == Platform.YOUTUBE:
+            # Ensure a JS runtime is available for YouTube EJS signature/n-challenge solving
+            if not discover_js_runtimes():
+                try:
+                    from universal_downloader.ffmpeg_manager import ensure_js_runtime
+                    ensure_js_runtime(auto_download=True)
+                except Exception:
+                    pass
+
             # Attempt 1 uses yt-dlp's native default clients & PO-token filtering (no missing_pot)
             # to avoid HTTP 403 Forbidden on PO-token-gated DASH formats and deprecated client warnings.
             if attempt <= 1:
@@ -364,22 +378,23 @@ class YTDLPExtractor:
                 clients = (
                     ["web_creator", "mweb", "web"]
                     if has_auth
-                    else ["mweb", "android", "web"]
+                    else ["tv_simply", "android", "web_safari", "mweb", "web"]
                 )
             elif attempt == 3:
                 clients = (
-                    ["ios", "web_creator", "web"]
+                    ["web_safari", "ios", "web_creator", "web"]
                     if has_auth
-                    else ["ios", "mweb", "web"]
+                    else ["ios", "tv_simply", "web_safari", "web"]
                 )
             else:
                 clients = (
                     ["android", "mweb", "web"]
                     if has_auth
-                    else ["android", "ios", "web_safari", "web"]
+                    else ["android", "ios", "tv_simply", "web_safari", "web"]
                 )
 
-            return {
+            js_runtimes = discover_js_runtimes()
+            yt_opts: dict[str, Any] = {
                 "extractor_args": {
                     "youtube": {
                         "player_client": clients,
@@ -387,6 +402,9 @@ class YTDLPExtractor:
                 },
                 **({"source_address": "0.0.0.0"} if attempt >= 3 else {}),
             }
+            if js_runtimes:
+                yt_opts["js_runtimes"] = js_runtimes
+            return yt_opts
         if attempt >= 3:
             return {"source_address": "0.0.0.0"}
         return {}

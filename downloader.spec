@@ -5,21 +5,23 @@ Compiles downloader.py and the universal_downloader package into a
 standalone, single-file Windows executable (downloader.exe).
 """
 
+import sys
 from PyInstaller.utils.hooks import collect_all, collect_submodules, collect_data_files
 
 block_cipher = None
 
-# Collect curl_cffi for yt-dlp browser TLS impersonation (Instagram, TikTok, etc.)
+# Collect curl_cffi (TLS impersonation) and yt_dlp_ejs (YouTube EJS challenge solver JS scripts)
 extra_binaries = []
 extra_datas = []
 extra_hidden = []
-try:
-    _c_datas, _c_bins, _c_hidden = collect_all("curl_cffi")
-    extra_datas.extend(_c_datas)
-    extra_binaries.extend(_c_bins)
-    extra_hidden.extend(_c_hidden)
-except Exception:
-    pass
+for _pkg in ("curl_cffi", "yt_dlp_ejs", "yt_dlp_plugins"):
+    try:
+        _c_datas, _c_bins, _c_hidden = collect_all(_pkg)
+        extra_datas.extend(_c_datas)
+        extra_binaries.extend(_c_bins)
+        extra_hidden.extend(_c_hidden)
+    except Exception:
+        pass
 
 # Collect all submodules from yt_dlp and universal_downloader
 hidden_imports = [
@@ -98,7 +100,7 @@ exe = EXE(
     name="downloader",
     debug=False,
     bootloader_ignore_signals=False,
-    strip=False,
+    strip=sys.platform.startswith("linux"),
     upx=False,
     upx_exclude=[],
     runtime_tmpdir=None,

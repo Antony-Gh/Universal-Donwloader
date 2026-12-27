@@ -528,13 +528,41 @@ class DownloadEngine:
         selector = quality_to_selector(self.config.quality, self.config.audio_only, self.config.prefer_codec)
         progress = ProgressRenderer(self.config)
 
-        downloaded_info = self._download_media(
-            target,
-            output_template,
-            selector,
-            progress,
-            attempt=attempt,
-        )
+        try:
+            downloaded_info = self._download_media(
+                target,
+                output_template,
+                selector,
+                progress,
+                attempt=attempt,
+            )
+        except (DownloadError, ExtractionError) as exc:
+            lowered_dl_err = str(exc).lower()
+            is_format_or_sig_err = (
+                "requested format is not available" in lowered_dl_err
+                or "signature solving failed" in lowered_dl_err
+                or "formats may be missing" in lowered_dl_err
+            )
+            fallback_selector = (
+                "bestaudio/best"
+                if (self.config.audio_only or self.config.quality.strip().lower() in {"audio", "audio-only"})
+                else "bestvideo*+bestaudio/best[ext=mp4]/best/best*"
+            )
+            if target.platform == Platform.YOUTUBE and is_format_or_sig_err and selector != fallback_selector:
+                LOGGER.info(
+                    "Format/signature error with selector '%s' on YouTube; retrying with universal fallback selector and alternate client...",
+                    selector,
+                )
+                progress.reset()
+                downloaded_info = self._download_media(
+                    target,
+                    output_template,
+                    fallback_selector,
+                    progress,
+                    attempt=max(attempt + 1, 2),
+                )
+            else:
+                raise
 
         files_and_info: list[tuple[Path, dict[str, Any]]] = []
 
@@ -950,8 +978,11 @@ class DownloadEngine:
                 )
 
         last_error: Optional[Exception] = None
+        max_attempts = self.config.retries + 1
+        if target.platform == Platform.YOUTUBE and max_attempts < 4:
+            max_attempts = 4
 
-        for attempt in range(1, self.config.retries + 2):
+        for attempt in range(1, max_attempts + 1):
             try:
                 res = self.download_once(target, attempt=attempt)
 
@@ -1165,9 +1196,15 @@ class DownloadEngine:
                     self.config.no_check_certificate = True
                     self.extractor.config.no_check_certificate = True
 
-                is_youtube_403 = (
-                    target.platform == Platform.YOUTUBE
-                    and ("http error 403" in lowered_err or "403: forbidden" in lowered_err)
+                is_youtube_recoverable = target.platform == Platform.YOUTUBE and any(
+                    marker in lowered_err
+                    for marker in (
+                        "http error 403",
+                        "403: forbidden",
+                        "signature solving failed",
+                        "requested format is not available",
+                        "formats may be missing",
+                    )
                 )
 
                 if "429" in lowered_err or "too many requests" in lowered_err or "rate limit" in lowered_err:
@@ -1175,13 +1212,14 @@ class DownloadEngine:
                     HOST_LIMITS.record_rate_limit(target.normalized_url, safe_concurrency=1, ttl_seconds=300.0)
                     LOGGER.info("Rate limit detected for %s; recorded host throttle limit.", target.normalized_url)
 
-                if is_youtube_403 and attempt <= self.config.retries:
+                if is_youtube_recoverable and attempt < max_attempts:
                     LOGGER.info(
-                        "YouTube returned HTTP 403 on attempt %d; rotating player client and retrying...",
+                        "YouTube returned recoverable error on attempt %d (%s); rotating player client and retrying...",
                         attempt,
+                        message,
                     )
 
-                if is_non_retryable_error(message) and not is_youtube_403:
+                if is_non_retryable_error(message) and not is_youtube_recoverable:
                     break
 
                 if (
@@ -1190,7 +1228,7 @@ class DownloadEngine:
                 ):
                     break
 
-                if attempt > self.config.retries:
+                if attempt >= max_attempts:
                     break
 
                 delay = min(2 ** (attempt - 1), 15)
@@ -1198,7 +1236,7 @@ class DownloadEngine:
                 if self.config.verbose:
                     warning(
                         f"Transient failure. Retry "
-                        f"{attempt}/{self.config.retries} in {delay}s...",
+                        f"{attempt}/{max_attempts - 1} in {delay}s...",
                         self.config,
                     )
 

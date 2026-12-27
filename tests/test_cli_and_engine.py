@@ -523,6 +523,80 @@ def test_cli_history_and_utility_flags(monkeypatch, tmp_path):
     assert main(["--rules-list"]) == 0
 
 
+def test_youtube_ejs_and_format_recovery(monkeypatch, tmp_path):
+    """Verify EJS bundling in downloader.spec, remote_components, JS runtime fallback, and format recovery."""
+    from universal_downloader.exceptions import DownloadError
+    from universal_downloader.models import DownloadResult
+
+    spec_text = Path("downloader.spec").read_text(encoding="utf-8")
+    assert "yt_dlp_ejs" in spec_text
+
+    cfg = AppConfig(output_dir=tmp_path, retries=1, no_history=True, json_output=True)
+    engine = DownloadEngine(cfg)
+
+    base_opts = engine.extractor.base_options()
+    assert "ejs:github" in (base_opts.get("remote_components") or [])
+
+    monkeypatch.setattr("universal_downloader.extractor.discover_js_runtimes", lambda: {})
+    called_ensure = []
+    monkeypatch.setattr(
+        "universal_downloader.ffmpeg_manager.ensure_js_runtime",
+        lambda auto_download=True: called_ensure.append(auto_download),
+    )
+    yt_opts = engine.extractor.platform_extra_options(Platform.YOUTUBE, attempt=2)
+    assert called_ensure == [True]
+    clients = yt_opts["extractor_args"]["youtube"]["player_client"]
+    assert "tv_simply" in clients
+    assert "android" in clients
+
+    target = DetectedTarget(
+        original_url="https://www.youtube.com/watch?v=2lr2_CwZLeM",
+        normalized_url="https://www.youtube.com/watch?v=2lr2_CwZLeM",
+        platform=Platform.YOUTUBE,
+        content_type=ContentType.VIDEO,
+    )
+
+    calls = []
+    out_file = tmp_path / "youtube" / "sample.mp4"
+    out_file.parent.mkdir(parents=True, exist_ok=True)
+    out_file.write_bytes(b"mp4data")
+
+    def fake_download_media(t, out_tmpl, sel, prog, attempt=1):
+        calls.append((sel, attempt))
+        if len(calls) == 1:
+            raise DownloadError("ERROR: [youtube] 2lr2_CwZLeM: Requested format is not available.")
+        return {
+            "id": "2lr2_CwZLeM",
+            "title": "Sample",
+            "requested_downloads": [{"filepath": str(out_file)}],
+        }
+
+    monkeypatch.setattr(engine, "_download_media", fake_download_media)
+    res = engine.download_once(target, attempt=1)
+    assert res.success is True
+    assert len(calls) == 2
+    assert calls[1][0] == "bestvideo*+bestaudio/best[ext=mp4]/best/best*"
+    assert calls[1][1] >= 2
+
+    # Even with retries=1, YouTube 403 -> Signature solving failed -> retries across all 4 client tiers
+    retry_attempts = []
+
+    def fake_download_once(t, attempt=1):
+        retry_attempts.append(attempt)
+        if attempt == 1:
+            raise DownloadError("unable to download video data: HTTP Error 403: Forbidden")
+        if attempt == 2:
+            raise DownloadError("Signature solving failed: Requested format is not available")
+        return DownloadResult(success=True, url=t.normalized_url, files=[out_file], metadata={"title": "OK"})
+
+    monkeypatch.setattr(engine, "download_once", fake_download_once)
+    monkeypatch.setattr("time.sleep", lambda *_args, **_kwargs: None)
+    final_res = engine.download("https://www.youtube.com/watch?v=2lr2_CwZLeM")
+    assert final_res.success is True
+    assert retry_attempts == [1, 2, 3]
+
+
+
 
 
 
