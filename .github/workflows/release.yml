@@ -241,6 +241,32 @@ jobs:
           dpkg-deb --build "$DEB_STAGE" "$LINUX_DEB"
           dpkg-deb --info "$LINUX_DEB"
 
+      - name: Verify Linux Setup E2E (--silent, desktop-file-validate) & .deb Install
+        run: |
+          RAW_TAG="${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag_name || github.ref_name }}"
+          VER="${RAW_TAG#v}"
+          LINUX_DEB="UniversalDownloader-v${VER}-linux-x64.deb"
+          SETUP_BIN="./dist_setup_linux/UniversalDownloader-Setup-linux-x64"
+
+          sudo apt-get update && sudo apt-get install -y desktop-file-utils
+          "$SETUP_BIN" --help
+          "$SETUP_BIN" --silent --current-user --install-dir /tmp/ud-test --no-launch
+          test -f /tmp/ud-test/UniversalDownloader
+          test -f /tmp/ud-test/install-manifest.json
+          desktop-file-validate ~/.local/share/applications/universal-downloader.desktop
+          test -f ~/.config/google-chrome/NativeMessagingHosts/com.universaldownloader.coapp.json
+          test -f ~/.mozilla/native-messaging-hosts/com.universaldownloader.coapp.json
+          "$SETUP_BIN" --silent --uninstall --install-dir /tmp/ud-test
+          test ! -f /tmp/ud-test/install-manifest.json
+          test ! -f ~/.local/share/applications/universal-downloader.desktop
+
+          sudo apt-get install -y "./$LINUX_DEB"
+          test -x /opt/universal-downloader/UniversalDownloader
+          test -x /usr/bin/universal-downloader
+          desktop-file-validate /usr/share/applications/universal-downloader.desktop
+          sudo apt-get purge -y universal-downloader
+          test ! -e /usr/bin/universal-downloader
+
       - name: Upload Linux Artifact
         uses: actions/upload-artifact@v5
         with:
