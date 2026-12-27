@@ -2,6 +2,24 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [6.1.1] - 2026-12-27
+
+### Hotfix: Setup Path Switching, Space-Free Install Paths & Responsive Async Extraction
+
+Universal Media Downloader v6.1.1 fixes the Windows Setup wizard issues where toggling **All Users** did not update the destination path, removes spaces from default install folder names, and moves Setup extraction onto a background thread with automatic continuation after UAC elevation.
+
+### Fixed & Improved
+
+- **Space-Free Default Install Directories (`SetupPaths.cs`)**:
+  - Updated default install paths to `Universal-Media-Downloader` (Windows) and `Universal-Media-Downloader.app` (macOS) while preserving detection of legacy spaced installations.
+- **Dynamic Scope-to-Path Switching (`SetupMainWindow.axaml.cs`)**:
+  - Fixed `Current User` / `All Users` radio-button handling so toggling scope updates `InstallDirTextBox` between `%LocalAppData%\Programs\Universal-Media-Downloader` and `%ProgramFiles%\Universal-Media-Downloader` (while preserving custom user-typed paths).
+- **Non-Blocking Async Setup & Seamless UAC Continuation (`SetupEngine.cs`, `SetupModels.cs`, `WindowsIntegration.cs`, `SetupMainWindow.axaml.cs`)**:
+  - Moved `SetupEngine.InstallAsync()` onto `Task.Run()` with direct streaming LZMA2 `.7z` extraction and STA COM shortcut creation, eliminating `"Not Responding"` UI freezes.
+  - Added `--auto-install` so elevated UAC relaunches immediately begin installing without requiring a second click.
+
+---
+
 ## [6.1.0] - 2026-12-27
 
 ### LZMA2 Setup Optimization, Cross-Platform Self-Updates, Linux `.deb`, macOS Signing & Fastlane AR

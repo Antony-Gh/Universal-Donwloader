@@ -1,0 +1,3 @@
+Universal Media Downloader v6.1.1:
+- Improved reliability, extractor resilience, and cross-platform stability.
+- Enhanced crash telemetry, queue workflows, and playback controls.

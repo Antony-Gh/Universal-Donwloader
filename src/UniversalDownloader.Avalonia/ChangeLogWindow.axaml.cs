@@ -11,7 +11,7 @@ public partial class ChangeLogWindow : Window
 {
     private readonly bool _isArabic;
 
-    public ChangeLogWindow() : this("6.1.0", false)
+    public ChangeLogWindow() : this("6.1.1", false)
     {
     }
 
@@ -36,14 +36,14 @@ public partial class ChangeLogWindow : Window
             WhatsNewSubtitleText.Text = "تم تحديث برنامج Universal Media Downloader بنجاح. إليك أبرز المزايا والإصلاحات الجديدة.";
             ReleaseStatusBadge.Text = "أحدث إصدار";
             HighlightsHeader.Text = "أبرز التحسينات والمزايا الجديدة";
-            ReleaseSummaryTitle.Text = "ضغط LZMA2 للمثبّت والتحديث التلقائي عبر المنصات وحزم .deb";
-            ReleaseSummaryDesc.Text = "يضغط الإصدار 6.1.0 حزم المثبّت بتقنية LZMA2 لتقليص الحجم، ويضيف التحديث التلقائي لنسخ Setup على Linux وmacOS، وحزم Debian .deb وأيقونات وتوقيع macOS، وبيانات Fastlane باللغة العربية.";
+            ReleaseSummaryTitle.Text = "إصلاحات المثبّت: مسارات بدون مسافات واستجابة فورية";
+            ReleaseSummaryDesc.Text = "يُزيل الإصدار 6.1.1 المسافات من مجلدات التثبيت الافتراضية (Universal-Media-Downloader)، ويُصلح تحديث المسار عند التبديل لكافة المستخدمين، ويمنع تجمّد الواجهة أثناء فك الضغط مع المتابعة التلقائية بعد صلاحيات المسؤول.";
 
-            Feature1Title.Text = "حزم مثبّت أصغر بتقنية LZMA2 وتحديث تلقائي متعدد المنصات";
-            Feature1Desc.Text = "تضمين setup_payload.7z مع manifest ويندوز، ودعم الترقية الصامتة التلقائية عبر UpdateChecker على Windows وLinux وmacOS.";
+            Feature1Title.Text = "منع تجمّد المثبّت والمتابعة التلقائية بعد UAC";
+            Feature1Desc.Text = "تشغيل التثبيت وفك ضغط 7z في الخلفية بعيداً عن خيط الواجهة مع دعم --auto-install لبدء التثبيت فوراً بعد الموافقة على صلاحيات المسؤول.";
 
-            Feature2Title.Text = "حزم Linux .deb وتوقيع macOS وبيانات Fastlane العربية";
-            Feature2Desc.Text = "بناء حزم .deb لتوزيعات ديبيان وأوبونتو، وتوليد أيقونات .icns وتوقيع macOS، وإضافة وصف أندرويد بالعربية وسجلات التغيير التلقائية.";
+            Feature2Title.Text = "مسارات نظيفة بدون مسافات وتبديل تلقائي للنطاق";
+            Feature2Desc.Text = "تحديث مسار التثبيت تلقائياً عند التبديل بين المستخدم الحالي وكافة المستخدمين مع استخدام Universal-Media-Downloader بدون مسافات.";
 
             Feature3Title.Text = "تحسينات التشغيل والانتظار وإزالة الروابط المكررة";
             Feature3Desc.Text = "تطوير مزامنة مشغل المقاطع وإدارة قوائم الانتظار ودعم إضافة الروابط المتعددة بدون تكرار في أندرويد مع تحليل JSON أسرع.";
@@ -97,9 +97,9 @@ public partial class ChangeLogWindow : Window
         }
 
         ChangelogRawText.Text = $"Universal Media Downloader v{currentVersion}\n" +
-                                "- Compress embedded Setup bundles with LZMA2 (.7z) and add Windows app.manifest (asInvoker + PerMonitorV2).\n" +
-                                "- Add cross-platform Setup self-updates on Linux & macOS via UpdateChecker.TryLaunchSelfUpdate().\n" +
-                                "- Fix Linux/macOS Setup .7z workflow paths, add Linux .deb packaging, macOS .icns + ad-hoc codesign, and Arabic Fastlane metadata.";
+                                "- Remove spaces from default install directories (Universal-Media-Downloader) while preserving legacy detection.\n" +
+                                "- Fix Current User / All Users radio toggle so InstallDirTextBox updates dynamically.\n" +
+                                "- Run SetupEngine.InstallAsync off the UI thread with direct streaming 7z extraction, STA shortcuts, and --auto-install after UAC.";
     }
 
     private void ViewOnlineButton_Click(object? sender, RoutedEventArgs e)
