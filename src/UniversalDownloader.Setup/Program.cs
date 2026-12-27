@@ -35,6 +35,8 @@ sealed class Program
                 "  --no-desktop               Skip desktop shortcut\n" +
                 "  --no-start-menu            Skip Start Menu / Applications shortcut\n" +
                 "  --no-protocols             Skip udloader:// & downloader:// handlers\n" +
+                "  --no-native-messaging      Skip browser Native Messaging host setup\n" +
+                "  --lang <en|ar>             Force wizard UI language\n" +
                 "  --launch / --no-launch     Launch app after install\n" +
                 "  --remove-data              With --uninstall, also remove settings & cache\n";
             Console.WriteLine(helpText);
@@ -95,6 +97,13 @@ sealed class Program
                 Console.Error.WriteLine("Administrator privileges are required for --all-users installation.");
                 return 1;
             }
+            if (PlatformUtils.IsLinux && scope == InstallScope.AllUsers && !UnixIntegration.IsLinuxRoot())
+            {
+                if (UnixIntegration.RelaunchLinuxElevated(rawArgs))
+                    return 0;
+                Console.Error.WriteLine("Root privileges (pkexec / sudo) are required for --all-users installation.");
+                return 1;
+            }
 
             var options = new SetupOptions
             {
@@ -105,6 +114,7 @@ sealed class Program
                 CreateDesktopShortcut = cli.CreateDesktopShortcut ?? true,
                 CreateStartMenuShortcut = cli.CreateStartMenuShortcut ?? true,
                 RegisterProtocolHandlers = cli.RegisterProtocols ?? true,
+                RegisterNativeMessaging = cli.RegisterNativeMessaging ?? true,
                 LaunchAfterInstall = cli.LaunchAfterInstall ?? false,
                 RemoveUserDataOnUninstall = cli.RemoveUserData,
                 Silent = true,

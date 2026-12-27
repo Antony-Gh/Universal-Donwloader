@@ -35,6 +35,7 @@ public partial class SetupMainWindow : Window
     private bool _autoActionStarted;
     private bool _lastOperationSucceeded;
     private string _lastInstalledRoot = string.Empty;
+    private bool _isArabic;
     private CancellationTokenSource? _cts;
 
     public SetupMainWindow() : this(new SetupCliArguments())
@@ -54,12 +55,13 @@ public partial class SetupMainWindow : Window
 
         _payloadInfo = SetupEngine.ResolvePayloadSource();
         PayloadSourceText.Text = _payloadInfo.Description;
-        EstimatedSpaceText.Text = _payloadInfo.EstimatedBytes > 0
-            ? $"Estimated required space: ~{PlatformUtils.FormatBytes(Math.Max(_payloadInfo.EstimatedBytes, 25 * 1024 * 1024))}"
-            : "Estimated required space: ~80 MB";
+
+        _isArabic = string.Equals(_cli.Language, "ar", StringComparison.OrdinalIgnoreCase)
+            || (string.IsNullOrWhiteSpace(_cli.Language) && SetupLocalization.DetectDefaultArabic());
 
         _existingInstall = skipDetectForTest ? existingOverride : (existingOverride ?? SetupPaths.DetectExistingInstallation());
         InitializeOptionsFromState();
+        ApplyLanguage(_isArabic);
 
         ScopeCurrentUserRadio.PropertyChanged += (_, e) =>
         {
@@ -144,23 +146,98 @@ public partial class SetupMainWindow : Window
         if (_cli.CreateStartMenuShortcut.HasValue) StartMenuCheck.IsChecked = _cli.CreateStartMenuShortcut.Value;
         if (_cli.CreateDesktopShortcut.HasValue) DesktopShortcutCheck.IsChecked = _cli.CreateDesktopShortcut.Value;
         if (_cli.RegisterProtocols.HasValue) ProtocolHandlersCheck.IsChecked = _cli.RegisterProtocols.Value;
+        if (_cli.RegisterNativeMessaging.HasValue) NativeMessagingCheck.IsChecked = _cli.RegisterNativeMessaging.Value;
         if (_cli.LaunchAfterInstall.HasValue) LaunchAfterInstallCheck.IsChecked = _cli.LaunchAfterInstall.Value;
         RemoveUserDataCheck.IsChecked = _cli.RemoveUserData;
+
+        RefreshLocalizedDynamicCopy();
+    }
+
+    private string Tr(string key) => SetupLocalization.T(_isArabic, key);
+
+    internal void ApplyLanguage(bool isArabic)
+    {
+        _isArabic = isArabic;
+        FlowDirection = SetupLocalization.GetFlowDirection(isArabic);
+
+        Title = Tr("window.title");
+        AppTitleText.Text = Tr("app.title");
+        HeaderSubtitleText.Text = Tr("header.subtitle");
+        LangToggleButton.Content = Tr("lang.toggle");
+
+        Step1Label.Text = Tr("step.1");
+        Step2Label.Text = Tr("step.2");
+        Step3Label.Text = Tr("step.3");
+        Step4Label.Text = Tr("step.4");
+
+        WelcomeTitleText.Text = Tr("welcome.title");
+        WelcomeBodyText.Text = Tr("welcome.body");
+        ExistingInstallTitle.Text = Tr("welcome.existing.title");
+        WelcomeFeaturesTitleText.Text = Tr("welcome.features.title");
+        WelcomeFeature1Text.Text = Tr("welcome.feature.1");
+        WelcomeFeature2Text.Text = Tr("welcome.feature.2");
+        WelcomeFeature3Text.Text = Tr("welcome.feature.3");
+        PayloadSourceLabelText.Text = Tr("welcome.payload.title");
+        LicenseNoticeText.Text = Tr("welcome.license");
+
+        OptionsTitleText.Text = Tr("options.title");
+        ScopeSectionTitleText.Text = Tr("options.scope.title");
+        ScopeCurrentUserRadio.Content = Tr("options.scope.current");
+        ScopeAllUsersRadio.Content = Tr("options.scope.all");
+        DestFolderTitleText.Text = Tr("options.dir.title");
+        BrowseDirButton.Content = Tr("options.dir.browse");
+        IntegrationSectionTitleText.Text = Tr("options.integration.title");
+        StartMenuCheck.Content = Tr("options.startmenu");
+        DesktopShortcutCheck.Content = Tr("options.desktop");
+        ProtocolHandlersCheck.Content = Tr("options.protocols");
+        NativeMessagingCheck.Content = Tr("options.native");
+        LaunchAfterInstallCheck.Content = Tr("options.launch");
+
+        UninstallTitleText.Text = Tr("uninstall.title");
+        UninstallCleanupTitleText.Text = Tr("uninstall.cleanup.title");
+        RemoveUserDataCheck.Content = Tr("uninstall.removedata");
+        UninstallNoteText.Text = Tr("uninstall.note");
+
+        FinishLocationLabelText.Text = Tr("finish.location");
+
+        RefreshLocalizedDynamicCopy();
+        NavigateToStep(_currentStep);
+    }
+
+    private void RefreshLocalizedDynamicCopy()
+    {
+        var initialScope = ScopeAllUsersRadio.IsChecked == true ? InstallScope.AllUsers : InstallScope.CurrentUser;
+        EstimatedSpaceText.Text = _payloadInfo.EstimatedBytes > 0
+            ? $"{Tr("options.space.prefix")}{PlatformUtils.FormatBytes(Math.Max(_payloadInfo.EstimatedBytes, 25 * 1024 * 1024))}"
+            : Tr("options.space.fallback");
 
         if (_existingInstall != null)
         {
             ExistingInstallBanner.IsVisible = true;
             var verText = string.IsNullOrWhiteSpace(_existingInstall.InstalledVersion)
-                ? "Detected existing installation"
-                : $"Installed version: v{_existingInstall.InstalledVersion}";
-            ExistingInstallDetails.Text = $"{verText} at {_existingInstall.InstallDirectory}. Continue to upgrade/repair, or choose Uninstall.";
-            UninstallTargetText.Text = $"Remove Universal Media Downloader from:\n{_existingInstall.InstallDirectory}";
+                ? Tr("welcome.existing.detected")
+                : (_isArabic ? $"الإصدار المثبّت: v{_existingInstall.InstalledVersion}" : $"Installed version: v{_existingInstall.InstalledVersion}");
+            ExistingInstallDetails.Text = _isArabic
+                ? $"{verText} في {_existingInstall.InstallDirectory}. تابع للترقية أو الإصلاح، أو اختر إزالة التثبيت."
+                : $"{verText} at {_existingInstall.InstallDirectory}. Continue to upgrade/repair, or choose Uninstall.";
+            UninstallTargetText.Text = _isArabic
+                ? $"سيتم إزالة Universal Media Downloader من:\n{_existingInstall.InstallDirectory}"
+                : $"Remove Universal Media Downloader from:\n{_existingInstall.InstallDirectory}";
         }
         else
         {
             ExistingInstallBanner.IsVisible = false;
-            UninstallTargetText.Text = $"Remove Universal Media Downloader from:\n{SetupPaths.GetDefaultInstallDirectory(initialScope)}";
+            var targetDir = SetupPaths.GetDefaultInstallDirectory(initialScope);
+            UninstallTargetText.Text = _isArabic
+                ? $"سيتم إزالة Universal Media Downloader من:\n{targetDir}"
+                : $"Remove Universal Media Downloader from:\n{targetDir}";
         }
+    }
+
+    private void LangToggleButton_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_isBusy) return;
+        ApplyLanguage(!_isArabic);
     }
 
     internal void OnScopeSelectionChanged()
@@ -190,14 +267,15 @@ public partial class SetupMainWindow : Window
     private void UpdateInstallPrimaryButtonLabel()
     {
         var scope = ScopeAllUsersRadio.IsChecked == true ? InstallScope.AllUsers : InstallScope.CurrentUser;
-        bool needsAdmin = PlatformUtils.IsWindows && scope == InstallScope.AllUsers && !WindowsIntegration.IsProcessElevated();
+        bool needsAdmin = (PlatformUtils.IsWindows && scope == InstallScope.AllUsers && !WindowsIntegration.IsProcessElevated())
+            || (PlatformUtils.IsLinux && scope == InstallScope.AllUsers && !UnixIntegration.IsLinuxRoot());
         if (needsAdmin)
         {
-            PrimaryActionButton.Content = _existingInstall != null ? "Upgrade (Admin)" : "Install Now (Admin)";
+            PrimaryActionButton.Content = _existingInstall != null ? Tr("btn.upgrade_admin") : Tr("btn.install_now_admin");
         }
         else
         {
-            PrimaryActionButton.Content = _existingInstall != null ? "Install / Upgrade" : "Install Now";
+            PrimaryActionButton.Content = _existingInstall != null ? Tr("btn.install_upgrade") : Tr("btn.install_now");
         }
     }
 
@@ -215,6 +293,7 @@ public partial class SetupMainWindow : Window
             CreateStartMenuShortcut = StartMenuCheck.IsChecked == true,
             CreateDesktopShortcut = DesktopShortcutCheck.IsChecked == true,
             RegisterProtocolHandlers = ProtocolHandlersCheck.IsChecked == true,
+            RegisterNativeMessaging = NativeMessagingCheck.IsChecked == true,
             LaunchAfterInstall = LaunchAfterInstallCheck.IsChecked == true,
             RemoveUserDataOnUninstall = RemoveUserDataCheck.IsChecked == true,
             RequestedMode = mode
@@ -234,19 +313,20 @@ public partial class SetupMainWindow : Window
         UpdateStepPills(step);
 
         BackButton.IsVisible = step == WizardStep.Options || (step == WizardStep.UninstallConfirm && _cli.Mode != SetupMode.Uninstall);
+        BackButton.Content = Tr("btn.back");
         SecondaryActionButton.IsVisible = step == WizardStep.Welcome && _existingInstall != null;
-        SecondaryActionButton.Content = "Uninstall";
+        SecondaryActionButton.Content = Tr("btn.uninstall");
 
         CancelButton.IsVisible = step != WizardStep.Finish;
         CancelButton.IsEnabled = !_isBusy || step == WizardStep.Progress;
-        CancelButton.Content = step == WizardStep.Progress ? "Cancel" : "Close";
+        CancelButton.Content = step == WizardStep.Progress ? Tr("btn.cancel") : Tr("btn.close");
 
         switch (step)
         {
             case WizardStep.Welcome:
                 PrimaryActionButton.IsVisible = true;
                 PrimaryActionButton.IsEnabled = true;
-                PrimaryActionButton.Content = _existingInstall != null ? "Upgrade / Repair" : "Configure Install";
+                PrimaryActionButton.Content = _existingInstall != null ? Tr("btn.upgrade_repair") : Tr("btn.configure");
                 break;
             case WizardStep.Options:
                 PrimaryActionButton.IsVisible = true;
@@ -256,7 +336,7 @@ public partial class SetupMainWindow : Window
             case WizardStep.UninstallConfirm:
                 PrimaryActionButton.IsVisible = true;
                 PrimaryActionButton.IsEnabled = true;
-                PrimaryActionButton.Content = "Uninstall Now";
+                PrimaryActionButton.Content = Tr("btn.uninstall_now");
                 break;
             case WizardStep.Progress:
                 PrimaryActionButton.IsVisible = false;
@@ -264,13 +344,13 @@ public partial class SetupMainWindow : Window
             case WizardStep.Finish:
                 PrimaryActionButton.IsVisible = true;
                 PrimaryActionButton.IsEnabled = true;
-                PrimaryActionButton.Content = "Finish";
+                PrimaryActionButton.Content = Tr("btn.finish");
                 if (_lastOperationSucceeded && !string.IsNullOrWhiteSpace(_lastInstalledRoot) && Directory.Exists(_lastInstalledRoot))
                 {
                     SecondaryActionButton.IsVisible = true;
                     SecondaryActionButton.Background = Brush.Parse("#1E293B");
                     SecondaryActionButton.Foreground = Brush.Parse("#E2E8F0");
-                    SecondaryActionButton.Content = "Launch App";
+                    SecondaryActionButton.Content = Tr("btn.launch");
                 }
                 else
                 {
@@ -334,7 +414,7 @@ public partial class SetupMainWindow : Window
         {
             var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
             {
-                Title = "Select Installation Directory",
+                Title = Tr("options.dir.picker"),
                 AllowMultiple = false
             });
             if (folders != null && folders.Count > 0)
@@ -361,7 +441,7 @@ public partial class SetupMainWindow : Window
         {
             _cts.Cancel();
             CancelButton.IsEnabled = false;
-            ProgressStatusText.Text = "Cancelling...";
+            ProgressStatusText.Text = Tr("progress.cancelling");
             return;
         }
         Close();
@@ -410,26 +490,34 @@ public partial class SetupMainWindow : Window
         var mode = _existingInstall != null ? SetupMode.Upgrade : SetupMode.Install;
         var options = BuildOptionsFromUi(mode);
 
-        if (PlatformUtils.IsWindows && options.Scope == InstallScope.AllUsers && !WindowsIntegration.IsProcessElevated())
+        bool needsWindowsAdmin = PlatformUtils.IsWindows && options.Scope == InstallScope.AllUsers && !WindowsIntegration.IsProcessElevated();
+        bool needsLinuxRoot = PlatformUtils.IsLinux && options.Scope == InstallScope.AllUsers && !UnixIntegration.IsLinuxRoot();
+        if (needsWindowsAdmin || needsLinuxRoot)
         {
             var args = new System.Collections.Generic.List<string>
             {
                 "--auto-install",
                 "--all-users",
                 "--install-dir", options.InstallDirectory,
+                "--lang", _isArabic ? "ar" : "en",
                 options.LaunchAfterInstall ? "--launch" : "--no-launch"
             };
             if (!options.CreateDesktopShortcut) args.Add("--no-desktop");
             if (!options.CreateStartMenuShortcut) args.Add("--no-start-menu");
             if (!options.RegisterProtocolHandlers) args.Add("--no-protocols");
+            if (!options.RegisterNativeMessaging) args.Add("--no-native-messaging");
             if (mode == SetupMode.Upgrade) args.Add("--repair");
 
-            if (WindowsIntegration.RelaunchElevated(args.ToArray()))
+            bool relaunched = needsWindowsAdmin
+                ? WindowsIntegration.RelaunchElevated(args.ToArray())
+                : UnixIntegration.RelaunchLinuxElevated(args.ToArray());
+
+            if (relaunched)
             {
                 Close();
                 return;
             }
-            ShowFinishResult(false, "Administrator Permission Required", "Elevation was cancelled. Choose 'Current User Only' to install without administrator privileges.", options.InstallDirectory);
+            ShowFinishResult(false, Tr("finish.admin.title"), Tr("finish.admin.install"), options.InstallDirectory);
             return;
         }
 
@@ -437,11 +525,11 @@ public partial class SetupMainWindow : Window
         _cts = new CancellationTokenSource();
         _logLines.Clear();
         ProgressHeaderText.Text = mode == SetupMode.Upgrade
-            ? "Upgrading Universal Media Downloader..."
-            : "Installing Universal Media Downloader...";
+            ? Tr("progress.upgrading")
+            : Tr("progress.installing");
         SetupProgressBar.Value = 0;
         ProgressPercentText.Text = "0%";
-        ProgressStatusText.Text = "Starting setup...";
+        ProgressStatusText.Text = Tr("progress.starting");
         NavigateToStep(WizardStep.Progress);
 
         var progress = new Progress<(double Percent, string Status, string? LogLine)>(update =>
@@ -462,20 +550,22 @@ public partial class SetupMainWindow : Window
             _lastInstalledRoot = manifest.InstallDirectory;
             ShowFinishResult(
                 true,
-                $"Universal Media Downloader v{manifest.Version} Installed",
+                _isArabic
+                    ? $"تم تثبيت Universal Media Downloader v{manifest.Version}"
+                    : $"Universal Media Downloader v{manifest.Version} Installed",
                 options.LaunchAfterInstall
-                    ? "Installation succeeded and the application has been launched."
-                    : "Installation succeeded. You can launch Universal Media Downloader now.",
+                    ? Tr("finish.ok.launched")
+                    : Tr("finish.ok.ready"),
                 manifest.InstallDirectory);
         }
         catch (OperationCanceledException)
         {
-            ShowFinishResult(false, "Installation Cancelled", "Setup was cancelled before completion.", options.InstallDirectory);
+            ShowFinishResult(false, Tr("finish.cancelled.title"), Tr("finish.cancelled.summary"), options.InstallDirectory);
         }
         catch (Exception ex)
         {
             CrashReporter.RecordCrash(ex, "DesktopSetup");
-            ShowFinishResult(false, "Installation Failed", $"{ex.GetType().Name}: {ex.Message}", options.InstallDirectory);
+            ShowFinishResult(false, Tr("finish.failed.title"), $"{ex.GetType().Name}: {ex.Message}", options.InstallDirectory);
         }
         finally
         {
@@ -494,26 +584,31 @@ public partial class SetupMainWindow : Window
             options.InstallDirectory = _existingInstall.InstallDirectory;
         }
 
-        if (PlatformUtils.IsWindows && options.Scope == InstallScope.AllUsers && !WindowsIntegration.IsProcessElevated())
+        bool needsWindowsAdmin = PlatformUtils.IsWindows && options.Scope == InstallScope.AllUsers && !WindowsIntegration.IsProcessElevated();
+        bool needsLinuxRoot = PlatformUtils.IsLinux && options.Scope == InstallScope.AllUsers && !UnixIntegration.IsLinuxRoot();
+        if (needsWindowsAdmin || needsLinuxRoot)
         {
-            var args = new System.Collections.Generic.List<string> { "--uninstall", "--auto-install", "--all-users" };
+            var args = new System.Collections.Generic.List<string> { "--uninstall", "--auto-install", "--all-users", "--lang", _isArabic ? "ar" : "en" };
             if (options.RemoveUserDataOnUninstall) args.Add("--remove-data");
-            if (WindowsIntegration.RelaunchElevated(args.ToArray()))
+            bool relaunched = needsWindowsAdmin
+                ? WindowsIntegration.RelaunchElevated(args.ToArray())
+                : UnixIntegration.RelaunchLinuxElevated(args.ToArray());
+            if (relaunched)
             {
                 Close();
                 return;
             }
-            ShowFinishResult(false, "Administrator Permission Required", "Administrator permission is required to uninstall a system-wide installation.", options.InstallDirectory);
+            ShowFinishResult(false, Tr("finish.admin.title"), Tr("finish.admin.uninstall"), options.InstallDirectory);
             return;
         }
 
         _isBusy = true;
         _cts = new CancellationTokenSource();
         _logLines.Clear();
-        ProgressHeaderText.Text = "Uninstalling Universal Media Downloader...";
+        ProgressHeaderText.Text = Tr("progress.uninstalling");
         SetupProgressBar.Value = 0;
         ProgressPercentText.Text = "0%";
-        ProgressStatusText.Text = "Removing files...";
+        ProgressStatusText.Text = Tr("progress.removing");
         NavigateToStep(WizardStep.Progress);
 
         var progress = new Progress<(double Percent, string Status, string? LogLine)>(update =>
@@ -532,12 +627,12 @@ public partial class SetupMainWindow : Window
         {
             await _engine.UninstallAsync(_existingInstall, options, progress, _cts.Token);
             _lastInstalledRoot = string.Empty;
-            ShowFinishResult(true, "Uninstall Complete", "Universal Media Downloader was removed from your computer.", options.InstallDirectory);
+            ShowFinishResult(true, Tr("finish.uninstall.ok.title"), Tr("finish.uninstall.ok.summary"), options.InstallDirectory);
         }
         catch (Exception ex)
         {
             CrashReporter.RecordCrash(ex, "DesktopSetup");
-            ShowFinishResult(false, "Uninstall Failed", $"{ex.GetType().Name}: {ex.Message}", options.InstallDirectory);
+            ShowFinishResult(false, Tr("finish.uninstall.failed.title"), $"{ex.GetType().Name}: {ex.Message}", options.InstallDirectory);
         }
         finally
         {

@@ -5,6 +5,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.Principal;
+using System.Text.Json;
 using Microsoft.Win32;
 using UniversalDownloader.Core;
 
@@ -172,8 +173,73 @@ internal static class WindowsIntegration
         }
     }
 
+    public const string NativeHostName = "com.universaldownloader.coapp";
+
+    public static List<string> RegisterNativeMessaging(
+        InstallScope scope,
+        string hostBinaryPath,
+        string? manifestDirOverride = null,
+        bool writeRegistry = true)
+    {
+        var created = new List<string>();
+        var baseDir = !string.IsNullOrWhiteSpace(manifestDirOverride)
+            ? manifestDirOverride
+            : (scope == InstallScope.AllUsers
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "UniversalDownloader", "NativeMessaging")
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "UniversalDownloader", "NativeMessaging"));
+
+        Directory.CreateDirectory(baseDir);
+        var launcherPath = Path.Combine(baseDir, "universal_downloader_host.bat");
+        File.WriteAllText(launcherPath, $"@echo off\r\n\"{hostBinaryPath}\" --native-host %*\r\n");
+        created.Add(launcherPath);
+
+        var chromePath = Path.Combine(baseDir, $"{NativeHostName}.chrome.json");
+        var firefoxPath = Path.Combine(baseDir, $"{NativeHostName}.firefox.json");
+
+        var chromeJson = JsonSerializer.Serialize(new NativeMessagingManifest
+        {
+            Name = NativeHostName,
+            Description = "Universal Media Downloader Companion Host",
+            Path = launcherPath,
+            Type = "stdio",
+            AllowedOrigins = new[] { "chrome-extension://universaldownloaderextension/" }
+        }, SetupJsonContext.Default.NativeMessagingManifest);
+
+        var firefoxJson = JsonSerializer.Serialize(new NativeMessagingManifest
+        {
+            Name = NativeHostName,
+            Description = "Universal Media Downloader Companion Host",
+            Path = launcherPath,
+            Type = "stdio",
+            AllowedExtensions = new[] { "universal-downloader@antony-gh.github.io" }
+        }, SetupJsonContext.Default.NativeMessagingManifest);
+
+        File.WriteAllText(chromePath, chromeJson);
+        File.WriteAllText(firefoxPath, firefoxJson);
+        created.Add(chromePath);
+        created.Add(firefoxPath);
+
+        if (writeRegistry && OperatingSystem.IsWindows())
+        {
+            var root = scope == InstallScope.AllUsers ? Registry.LocalMachine : Registry.CurrentUser;
+            var regTargets = new[]
+            {
+                ($@"Software\Google\Chrome\NativeMessagingHosts\{NativeHostName}", chromePath),
+                ($@"Software\Microsoft\Edge\NativeMessagingHosts\{NativeHostName}", chromePath),
+                ($@"Software\Mozilla\NativeMessagingHosts\{NativeHostName}", firefoxPath),
+            };
+            foreach (var (subkey, manifestFile) in regTargets)
+            {
+                using var key = root.CreateSubKey(subkey);
+                key?.SetValue(string.Empty, manifestFile);
+            }
+        }
+
+        return created;
+    }
+
     [SupportedOSPlatform("windows")]
-    public static void UnregisterAll(InstallScope scope, bool removeProtocols)
+    public static void UnregisterAll(InstallScope scope, bool removeProtocols, bool removeNativeMessaging = true)
     {
         var root = scope == InstallScope.AllUsers ? Registry.LocalMachine : Registry.CurrentUser;
         try { root.DeleteSubKeyTree(UninstallSubKey, throwOnMissingSubKey: false); } catch { }
@@ -183,6 +249,19 @@ internal static class WindowsIntegration
             foreach (var scheme in new[] { "udloader", "downloader" })
             {
                 try { root.DeleteSubKeyTree($@"Software\Classes\{scheme}", throwOnMissingSubKey: false); } catch { }
+            }
+        }
+
+        if (removeNativeMessaging)
+        {
+            foreach (var subkey in new[]
+            {
+                $@"Software\Google\Chrome\NativeMessagingHosts\{NativeHostName}",
+                $@"Software\Microsoft\Edge\NativeMessagingHosts\{NativeHostName}",
+                $@"Software\Mozilla\NativeMessagingHosts\{NativeHostName}",
+            })
+            {
+                try { root.DeleteSubKeyTree(subkey, throwOnMissingSubKey: false); } catch { }
             }
         }
     }

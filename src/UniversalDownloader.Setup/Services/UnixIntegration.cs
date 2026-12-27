@@ -3,15 +3,97 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Security;
+using System.Text.Json;
 using Avalonia.Platform;
 
 namespace UniversalDownloader.Setup.Services;
 
 /// <summary>
-/// Linux (.desktop entries, CLI symlinks, chmod +x) and macOS (.app bundle Info.plist, resources, aliases) integration.
+/// Linux (.desktop entries, pkexec elevation, CLI symlinks, chmod +x) and macOS (.app bundle Info.plist, resources, aliases) integration.
 /// </summary>
 internal static class UnixIntegration
 {
+    public const string NativeHostName = "com.universaldownloader.coapp";
+
+    public static bool IsLinuxRoot()
+    {
+        if (!OperatingSystem.IsLinux()) return false;
+        try
+        {
+            return Environment.IsPrivilegedProcess;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static bool RelaunchLinuxElevated(string[] args)
+    {
+        if (!OperatingSystem.IsLinux()) return false;
+        try
+        {
+            var exePath = Environment.ProcessPath;
+            if (string.IsNullOrWhiteSpace(exePath)) return false;
+
+            var pkexec = FindPkexecPath();
+            if (string.IsNullOrWhiteSpace(pkexec)) return false;
+
+            var psi = new ProcessStartInfo(pkexec)
+            {
+                UseShellExecute = false
+            };
+
+            // Preserve X11/Wayland session environment variables across pkexec so the GUI can reopen cleanly.
+            var hasDisplayEnv = false;
+            var envArgs = new List<string>();
+            foreach (var envKey in new[] { "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS" })
+            {
+                var val = Environment.GetEnvironmentVariable(envKey);
+                if (!string.IsNullOrWhiteSpace(val))
+                {
+                    envArgs.Add($"{envKey}={val}");
+                    if (envKey is "DISPLAY" or "WAYLAND_DISPLAY") hasDisplayEnv = true;
+                }
+            }
+
+            if (hasDisplayEnv && envArgs.Count > 0)
+            {
+                psi.ArgumentList.Add("env");
+                foreach (var kv in envArgs)
+                    psi.ArgumentList.Add(kv);
+            }
+
+            psi.ArgumentList.Add(exePath);
+            foreach (var arg in args)
+            {
+                if (!string.IsNullOrWhiteSpace(arg))
+                    psi.ArgumentList.Add(arg);
+            }
+
+            Process.Start(psi);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static string? FindPkexecPath()
+    {
+        foreach (var candidate in new[] { "/usr/bin/pkexec", "/bin/pkexec", "/usr/local/bin/pkexec" })
+        {
+            if (File.Exists(candidate)) return candidate;
+        }
+        var pathEnv = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+        foreach (var dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var candidate = Path.Combine(dir, "pkexec");
+            if (File.Exists(candidate)) return candidate;
+        }
+        return null;
+    }
     public static void EnsureExecutablePermissions(string filePath)
     {
         if (OperatingSystem.IsWindows() || !File.Exists(filePath)) return;
@@ -212,6 +294,111 @@ internal static class UnixIntegration
         }
 
         return created;
+    }
+
+    public static List<string> RegisterNativeMessaging(string hostBinaryPath, string? homeRootOverride = null)
+    {
+        var created = new List<string>();
+        var homeDir = string.IsNullOrWhiteSpace(homeRootOverride)
+            ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+            : homeRootOverride;
+
+        var manifestDir = OperatingSystem.IsMacOS() && string.IsNullOrWhiteSpace(homeRootOverride)
+            ? Path.Combine(homeDir, "Library", "Application Support", "UniversalDownloader", "NativeMessaging")
+            : Path.Combine(homeDir, ".config", "universal-downloader", "native-messaging");
+
+        Directory.CreateDirectory(manifestDir);
+        var launcherPath = Path.Combine(manifestDir, "universal_downloader_host.sh");
+        File.WriteAllText(launcherPath, $"#!/usr/bin/env sh\nexec \"{hostBinaryPath}\" --native-host \"$@\"\n");
+        EnsureExecutablePermissions(launcherPath);
+        created.Add(launcherPath);
+
+        var chromeJson = JsonSerializer.Serialize(new NativeMessagingManifest
+        {
+            Name = NativeHostName,
+            Description = "Universal Media Downloader Companion Host",
+            Path = launcherPath,
+            Type = "stdio",
+            AllowedOrigins = new[] { "chrome-extension://universaldownloaderextension/" }
+        }, SetupJsonContext.Default.NativeMessagingManifest);
+
+        var firefoxJson = JsonSerializer.Serialize(new NativeMessagingManifest
+        {
+            Name = NativeHostName,
+            Description = "Universal Media Downloader Companion Host",
+            Path = launcherPath,
+            Type = "stdio",
+            AllowedExtensions = new[] { "universal-downloader@antony-gh.github.io" }
+        }, SetupJsonContext.Default.NativeMessagingManifest);
+
+        var targets = OperatingSystem.IsMacOS() && string.IsNullOrWhiteSpace(homeRootOverride)
+            ? new[]
+            {
+                (Path.Combine(homeDir, "Library", "Application Support", "Google", "Chrome", "NativeMessagingHosts"), chromeJson),
+                (Path.Combine(homeDir, "Library", "Application Support", "Microsoft Edge", "NativeMessagingHosts"), chromeJson),
+                (Path.Combine(homeDir, "Library", "Application Support", "Mozilla", "NativeMessagingHosts"), firefoxJson),
+            }
+            : new[]
+            {
+                (Path.Combine(homeDir, ".config", "google-chrome", "NativeMessagingHosts"), chromeJson),
+                (Path.Combine(homeDir, ".config", "microsoft-edge", "NativeMessagingHosts"), chromeJson),
+                (Path.Combine(homeDir, ".mozilla", "native-messaging-hosts"), firefoxJson),
+            };
+
+        foreach (var (dir, content) in targets)
+        {
+            try
+            {
+                Directory.CreateDirectory(dir);
+                var manifestPath = Path.Combine(dir, $"{NativeHostName}.json");
+                File.WriteAllText(manifestPath, content);
+                created.Add(manifestPath);
+            }
+            catch { }
+        }
+
+        return created;
+    }
+
+    public static void UnregisterNativeMessaging(string? homeRootOverride = null)
+    {
+        var homeDir = string.IsNullOrWhiteSpace(homeRootOverride)
+            ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+            : homeRootOverride;
+
+        var dirs = OperatingSystem.IsMacOS() && string.IsNullOrWhiteSpace(homeRootOverride)
+            ? new[]
+            {
+                Path.Combine(homeDir, "Library", "Application Support", "Google", "Chrome", "NativeMessagingHosts"),
+                Path.Combine(homeDir, "Library", "Application Support", "Microsoft Edge", "NativeMessagingHosts"),
+                Path.Combine(homeDir, "Library", "Application Support", "Mozilla", "NativeMessagingHosts"),
+            }
+            : new[]
+            {
+                Path.Combine(homeDir, ".config", "google-chrome", "NativeMessagingHosts"),
+                Path.Combine(homeDir, ".config", "microsoft-edge", "NativeMessagingHosts"),
+                Path.Combine(homeDir, ".mozilla", "native-messaging-hosts"),
+            };
+
+        foreach (var dir in dirs)
+        {
+            try
+            {
+                var p = Path.Combine(dir, $"{NativeHostName}.json");
+                if (File.Exists(p)) File.Delete(p);
+            }
+            catch { }
+        }
+
+        var manifestDir = OperatingSystem.IsMacOS() && string.IsNullOrWhiteSpace(homeRootOverride)
+            ? Path.Combine(homeDir, "Library", "Application Support", "UniversalDownloader", "NativeMessaging")
+            : Path.Combine(homeDir, ".config", "universal-downloader", "native-messaging");
+        try
+        {
+            var launcher = Path.Combine(manifestDir, "universal_downloader_host.sh");
+            if (File.Exists(launcher)) File.Delete(launcher);
+        }
+        catch { }
     }
 
     private static void TryRunQuiet(string command, string args)

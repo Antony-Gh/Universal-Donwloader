@@ -15,14 +15,14 @@
     <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="22">
         <!-- Header Banner -->
         <Border Grid.Row="0" Background="#161622" BorderBrush="#2E2E3E" BorderThickness="1" CornerRadius="10" Padding="16,14">
-            <Grid ColumnDefinitions="Auto,14,*,Auto">
+            <Grid ColumnDefinitions="Auto,14,*,Auto,8,Auto">
                 <Border Grid.Column="0" Width="46" Height="46" Background="#1E1B4B" BorderBrush="#4338CA" BorderThickness="1" CornerRadius="12" Padding="6">
                     <Image Source="avares://UniversalDownloader-Setup/Assets/app-icon.png" Stretch="Uniform"/>
                 </Border>
 
                 <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="3">
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <TextBlock Text="Universal Media Downloader" FontSize="17" FontWeight="Bold" Foreground="#FFFFFF"/>
+                        <TextBlock x:Name="AppTitleText" Text="Universal Media Downloader" FontSize="17" FontWeight="Bold" Foreground="#FFFFFF"/>
                         <Border Background="#4F46E5" CornerRadius="10" Padding="8,2" VerticalAlignment="Center">
                             <TextBlock x:Name="VersionBadgeText" Text="v5.9.1" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF"/>
                         </Border>
@@ -30,7 +30,11 @@
                     <TextBlock x:Name="HeaderSubtitleText" Text="Cross-Platform Setup &amp; Maintenance Wizard" FontSize="12" Foreground="#94A3B8"/>
                 </StackPanel>
 
-                <Border Grid.Column="3" Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="6" Padding="10,4" VerticalAlignment="Center">
+                <Button x:Name="LangToggleButton" Grid.Column="3" Content="العربية" Padding="10,4" FontSize="11" FontWeight="SemiBold"
+                        Background="#252538" BorderBrush="#4F46E5" BorderThickness="1" CornerRadius="6" Foreground="#E2E8F0"
+                        VerticalAlignment="Center" Click="LangToggleButton_Click"/>
+
+                <Border Grid.Column="5" Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="6" Padding="10,4" VerticalAlignment="Center">
                     <TextBlock x:Name="PlatformBadgeText" Text="Windows x64" FontSize="11" FontWeight="SemiBold" Foreground="#CBD5E1"/>
                 </Border>
             </Grid>
@@ -77,16 +81,16 @@
                         <!-- Included Features Cards -->
                         <Border Background="#161620" BorderBrush="#262636" BorderThickness="1" CornerRadius="8" Padding="12">
                             <StackPanel Spacing="8">
-                                <TextBlock Text="What will be configured" FontSize="12" FontWeight="SemiBold" Foreground="#E2E8F0"/>
+                                <TextBlock x:Name="WelcomeFeaturesTitleText" Text="What will be configured" FontSize="12" FontWeight="SemiBold" Foreground="#E2E8F0"/>
                                 <Grid ColumnDefinitions="Auto,10,*" RowDefinitions="Auto,7,Auto,7,Auto">
                                     <PathIcon Grid.Row="0" Grid.Column="0" Data="M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z" Width="16" Height="16" Foreground="#818CF8"/>
-                                    <TextBlock Grid.Row="0" Grid.Column="2" Text="Standalone desktop application with embedded extraction engine &amp; FFmpeg support" FontSize="11.5" Foreground="#CBD5E1" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="WelcomeFeature1Text" Grid.Row="0" Grid.Column="2" Text="Standalone desktop application with embedded extraction engine &amp; FFmpeg support" FontSize="11.5" Foreground="#CBD5E1" TextWrapping="Wrap"/>
 
                                     <PathIcon Grid.Row="2" Grid.Column="0" Data="M10.59,13.41C11,13.8 11,14.44 10.59,14.83C10.2,15.22 9.56,15.22 9.17,14.83C7.22,12.88 7.22,9.71 9.17,7.76L12.71,4.22C14.66,2.27 17.83,2.27 19.78,4.22C21.73,6.17 21.73,9.34 19.78,11.29L18.29,12.78C18.3,11.96 18.17,11.14 17.89,10.36L18.36,9.89C19.54,8.71 19.54,6.81 18.36,5.64C17.19,4.46 15.29,4.46 14.11,5.64L10.59,9.17C9.41,10.34 9.41,12.24 10.59,13.41M13.41,9.17C13.8,8.78 14.44,8.78 14.83,9.17C16.78,11.12 16.78,14.29 14.83,16.24L11.29,19.78C9.34,21.73 6.17,21.73 4.22,19.78C2.27,17.83 2.27,14.66 4.22,12.71L5.71,11.22C5.7,12.04 5.83,12.86 6.11,13.64L5.64,14.11C4.46,15.29 4.46,17.19 5.64,18.36C6.81,19.54 8.71,19.54 9.89,18.36L13.41,14.83C14.59,13.66 14.59,11.76 13.41,10.59C13,10.2 13,9.56 13.41,9.17Z" Width="16" Height="16" Foreground="#38BDF8"/>
-                                    <TextBlock Grid.Row="2" Grid.Column="2" Text="Start Menu / Desktop / App Bundle integration plus custom URL protocol handlers" FontSize="11.5" Foreground="#CBD5E1" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="WelcomeFeature2Text" Grid.Row="2" Grid.Column="2" Text="Start Menu / Desktop / App Bundle integration plus custom URL &amp; browser extension host" FontSize="11.5" Foreground="#CBD5E1" TextWrapping="Wrap"/>
 
                                     <PathIcon Grid.Row="4" Grid.Column="0" Data="M12,1L3,5V11C3,16.55 6.84,21.74 12,23C17.16,21.74 21,16.55 21,11V5L12,1Z" Width="16" Height="16" Foreground="#34D399"/>
-                                    <TextBlock Grid.Row="4" Grid.Column="2" Text="Clean uninstall support that preserves your downloads, settings, and history by default" FontSize="11.5" Foreground="#CBD5E1" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="WelcomeFeature3Text" Grid.Row="4" Grid.Column="2" Text="Clean uninstall support that preserves your downloads, settings, and history by default" FontSize="11.5" Foreground="#CBD5E1" TextWrapping="Wrap"/>
                                 </Grid>
                             </StackPanel>
                         </Border>
@@ -96,25 +100,25 @@
                             <Grid ColumnDefinitions="Auto,10,*">
                                 <PathIcon Grid.Column="0" Data="M21,16.5C21,16.88 20.79,17.21 20.47,17.38L12.57,21.82C12.41,21.94 12.21,22 12,22C11.79,22 11.59,21.94 11.43,21.82L3.53,17.38C3.21,17.21 3,16.88 3,16.5V7.5C3,7.12 3.21,6.79 3.53,6.62L11.43,2.18C11.59,2.06 11.79,2 12,2C12.21,2 12.41,2.06 12.57,2.18L20.47,6.62C20.79,6.79 21,7.12 21,7.5V16.5Z" Width="18" Height="18" Foreground="#FBBF24"/>
                                 <StackPanel Grid.Column="2" Spacing="2">
-                                    <TextBlock Text="Installer Package Source" FontSize="11" FontWeight="SemiBold" Foreground="#94A3B8"/>
+                                    <TextBlock x:Name="PayloadSourceLabelText" Text="Installer Package Source" FontSize="11" FontWeight="SemiBold" Foreground="#94A3B8"/>
                                     <TextBlock x:Name="PayloadSourceText" Text="Checking payload..." FontSize="12" FontWeight="SemiBold" Foreground="#F8FAFC" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
 
-                        <TextBlock Text="By continuing, you accept the MIT License terms of Universal Media Downloader." FontSize="11" Foreground="#64748B"/>
+                        <TextBlock x:Name="LicenseNoticeText" Text="By continuing, you accept the MIT License terms of Universal Media Downloader." FontSize="11" Foreground="#64748B"/>
                     </StackPanel>
                 </ScrollViewer>
 
                 <!-- Page 2: Options -->
                 <ScrollViewer x:Name="OptionsPage" IsVisible="False" VerticalScrollBarVisibility="Auto">
                     <StackPanel Spacing="14">
-                        <TextBlock Text="Installation Options" FontSize="16" FontWeight="Bold" Foreground="#F8FAFC"/>
+                        <TextBlock x:Name="OptionsTitleText" Text="Installation Options" FontSize="16" FontWeight="Bold" Foreground="#F8FAFC"/>
 
                         <!-- Scope Selection -->
                         <Border Background="#161620" BorderBrush="#262636" BorderThickness="1" CornerRadius="8" Padding="12">
                             <StackPanel Spacing="6">
-                                <TextBlock Text="Install Scope" FontSize="12" FontWeight="SemiBold" Foreground="#E2E8F0"/>
+                                <TextBlock x:Name="ScopeSectionTitleText" Text="Install Scope" FontSize="12" FontWeight="SemiBold" Foreground="#E2E8F0"/>
                                 <RadioButton x:Name="ScopeCurrentUserRadio" GroupName="InstallScope" IsChecked="True"
                                              Content="Current User Only (Recommended — no administrator prompt)" FontSize="12" Foreground="#CBD5E1"/>
                                 <RadioButton x:Name="ScopeAllUsersRadio" GroupName="InstallScope"
@@ -125,9 +129,9 @@
                         <!-- Install Directory -->
                         <Border Background="#161620" BorderBrush="#262636" BorderThickness="1" CornerRadius="8" Padding="12">
                             <StackPanel Spacing="6">
-                                <TextBlock Text="Destination Folder" FontSize="12" FontWeight="SemiBold" Foreground="#E2E8F0"/>
+                                <TextBlock x:Name="DestFolderTitleText" Text="Destination Folder" FontSize="12" FontWeight="SemiBold" Foreground="#E2E8F0"/>
                                 <Grid ColumnDefinitions="*,8,Auto">
-                                    <TextBox x:Name="InstallDirTextBox" Grid.Column="0" FontSize="12" Padding="8,7"/>
+                                    <TextBox x:Name="InstallDirTextBox" Grid.Column="0" FlowDirection="LeftToRight" FontSize="12" Padding="8,7"/>
                                     <Button x:Name="BrowseDirButton" Grid.Column="2" Content="Browse..." Padding="12,7" Background="#252538" Foreground="#E2E8F0" Click="BrowseDirButton_Click"/>
                                 </Grid>
                                 <TextBlock x:Name="EstimatedSpaceText" Text="" FontSize="11" Foreground="#94A3B8"/>
@@ -137,10 +141,11 @@
                         <!-- Integration Checkboxes -->
                         <Border Background="#161620" BorderBrush="#262636" BorderThickness="1" CornerRadius="8" Padding="12">
                             <StackPanel Spacing="6">
-                                <TextBlock Text="Shortcuts &amp; System Integration" FontSize="12" FontWeight="SemiBold" Foreground="#E2E8F0"/>
+                                <TextBlock x:Name="IntegrationSectionTitleText" Text="Shortcuts &amp; System Integration" FontSize="12" FontWeight="SemiBold" Foreground="#E2E8F0"/>
                                 <CheckBox x:Name="StartMenuCheck" IsChecked="True" Content="Create Start Menu / Applications launcher shortcut" FontSize="12" Foreground="#CBD5E1"/>
                                 <CheckBox x:Name="DesktopShortcutCheck" IsChecked="True" Content="Create Desktop shortcut" FontSize="12" Foreground="#CBD5E1"/>
                                 <CheckBox x:Name="ProtocolHandlersCheck" IsChecked="True" Content="Register udloader:// and downloader:// browser links" FontSize="12" Foreground="#CBD5E1"/>
+                                <CheckBox x:Name="NativeMessagingCheck" IsChecked="True" Content="Register Browser Extension Native Messaging host (Chrome / Edge / Firefox)" FontSize="12" Foreground="#CBD5E1"/>
                                 <CheckBox x:Name="LaunchAfterInstallCheck" IsChecked="True" Content="Launch Universal Media Downloader when setup completes" FontSize="12" Foreground="#CBD5E1"/>
                             </StackPanel>
                         </Border>
@@ -150,16 +155,16 @@
                 <!-- Page 3: Uninstall Confirmation -->
                 <ScrollViewer x:Name="UninstallConfirmPage" IsVisible="False" VerticalScrollBarVisibility="Auto">
                     <StackPanel Spacing="14">
-                        <TextBlock Text="Uninstall Universal Media Downloader" FontSize="16" FontWeight="Bold" Foreground="#F8FAFC"/>
+                        <TextBlock x:Name="UninstallTitleText" Text="Uninstall Universal Media Downloader" FontSize="16" FontWeight="Bold" Foreground="#F8FAFC"/>
                         <TextBlock x:Name="UninstallTargetText" Text="The application will be removed from your computer." FontSize="12" Foreground="#CBD5E1" TextWrapping="Wrap"/>
 
                         <Border Background="#1F1215" BorderBrush="#7F1D1D" BorderThickness="1" CornerRadius="8" Padding="12">
                             <StackPanel Spacing="8">
-                                <TextBlock Text="Cleanup Options" FontSize="12" FontWeight="SemiBold" Foreground="#FECACA"/>
+                                <TextBlock x:Name="UninstallCleanupTitleText" Text="Cleanup Options" FontSize="12" FontWeight="SemiBold" Foreground="#FECACA"/>
                                 <CheckBox x:Name="RemoveUserDataCheck" IsChecked="False"
                                           Content="Also remove local settings, download history database, and cookies"
                                           FontSize="12" Foreground="#FCA5A5"/>
-                                <TextBlock Text="Your downloaded media files in your Downloads folder are never deleted." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="UninstallNoteText" Text="Your downloaded media files in your Downloads folder are never deleted." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -174,7 +179,7 @@
                     </Grid>
                     <ProgressBar x:Name="SetupProgressBar" Grid.Row="2" Minimum="0" Maximum="100" Value="0" Height="10" Margin="0,0,0,12" Foreground="#4F46E5"/>
                     <Border Grid.Row="3" Background="#0B0B10" BorderBrush="#242432" BorderThickness="1" CornerRadius="8" Padding="8">
-                        <ListBox x:Name="SetupLogListBox" Background="Transparent" BorderThickness="0" FontFamily="Cascadia Code, Consolas, monospace" FontSize="11" Foreground="#94A3B8"/>
+                        <ListBox x:Name="SetupLogListBox" FlowDirection="LeftToRight" Background="Transparent" BorderThickness="0" FontFamily="Cascadia Code, Consolas, monospace" FontSize="11" Foreground="#94A3B8"/>
                     </Border>
                 </Grid>
 
@@ -193,8 +198,8 @@
 
                         <Border Background="#161620" BorderBrush="#262636" BorderThickness="1" CornerRadius="8" Padding="12">
                             <StackPanel Spacing="4">
-                                <TextBlock Text="Location" FontSize="11" FontWeight="SemiBold" Foreground="#94A3B8"/>
-                                <TextBlock x:Name="FinishPathText" Text="" FontFamily="Cascadia Code, Consolas, monospace" FontSize="11.5" Foreground="#E2E8F0" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="FinishLocationLabelText" Text="Location" FontSize="11" FontWeight="SemiBold" Foreground="#94A3B8"/>
+                                <TextBlock x:Name="FinishPathText" FlowDirection="LeftToRight" Text="" FontFamily="Cascadia Code, Consolas, monospace" FontSize="11.5" Foreground="#E2E8F0" TextWrapping="Wrap"/>
                             </StackPanel>
                         </Border>
                     </StackPanel>

@@ -506,7 +506,7 @@ internal static class Program
 
             var parsed = global::UniversalDownloader.Setup.Services.SetupCliArguments.Parse(new[]
             {
-                "--silent", "--auto-install", "--all-users", "--install-dir", @"C:\Apps\UD", "--no-desktop", "--no-protocols", "--launch"
+                "--silent", "--auto-install", "--all-users", "--install-dir", @"C:\Apps\UD", "--no-desktop", "--no-protocols", "--no-native-messaging", "--lang", "ar", "--launch"
             });
             AssertTrue(parsed.Silent, "Silent parsed");
             AssertTrue(parsed.AutoInstall, "AutoInstall parsed");
@@ -514,16 +514,28 @@ internal static class Program
             AssertEqual(@"C:\Apps\UD", parsed.InstallDirectory);
             AssertTrue(parsed.CreateDesktopShortcut == false, "--no-desktop parsed");
             AssertTrue(parsed.RegisterProtocols == false, "--no-protocols parsed");
+            AssertTrue(parsed.RegisterNativeMessaging == false, "--no-native-messaging parsed");
+            AssertEqual("ar", parsed.Language);
             AssertTrue(parsed.LaunchAfterInstall == true, "--launch parsed");
 
             var setupWin = new global::UniversalDownloader.Setup.SetupMainWindow(
-                new global::UniversalDownloader.Setup.Services.SetupCliArguments(),
+                new global::UniversalDownloader.Setup.Services.SetupCliArguments { Language = "en" },
                 skipDetectForTest: true);
             try
             {
                 setupWin.ApplyTemplate();
                 AssertNoDisallowedIconGlyphs(setupWin, "SetupMainWindow");
                 AssertTrue(setupWin.WelcomePage.IsVisible, "Starts on WelcomePage");
+                AssertEqual(global::Avalonia.Media.FlowDirection.LeftToRight, setupWin.FlowDirection);
+
+                // Toggle to Arabic & verify RTL + localized labels
+                setupWin.ApplyLanguage(true);
+                AssertEqual(global::Avalonia.Media.FlowDirection.RightToLeft, setupWin.FlowDirection);
+                AssertEqual("English", setupWin.LangToggleButton.Content?.ToString());
+                AssertEqual(global::Avalonia.Media.FlowDirection.LeftToRight, setupWin.InstallDirTextBox.FlowDirection);
+                setupWin.ApplyLanguage(false);
+                AssertEqual(global::Avalonia.Media.FlowDirection.LeftToRight, setupWin.FlowDirection);
+
                 setupWin.NavigateToStep(global::UniversalDownloader.Setup.SetupMainWindow.WizardStep.Options);
                 AssertTrue(setupWin.OptionsPage.IsVisible && !setupWin.WelcomePage.IsVisible, "Navigates to OptionsPage");
 
@@ -543,8 +555,10 @@ internal static class Program
                 AssertEqual(@"D:\CustomApps\UD", setupWin.InstallDirTextBox.Text);
 
                 setupWin.DesktopShortcutCheck.IsChecked = false;
+                setupWin.NativeMessagingCheck.IsChecked = false;
                 var uiOpts = setupWin.BuildOptionsFromUi(global::UniversalDownloader.Setup.Services.SetupMode.Install);
                 AssertTrue(!uiOpts.CreateDesktopShortcut, "BuildOptionsFromUi reflects DesktopShortcutCheck");
+                AssertTrue(!uiOpts.RegisterNativeMessaging, "BuildOptionsFromUi reflects NativeMessagingCheck");
                 AssertTrue(!string.IsNullOrWhiteSpace(uiOpts.InstallDirectory), "Default install directory populated");
 
                 var setupBuilder = global::UniversalDownloader.Setup.Program.BuildAvaloniaApp();
@@ -632,6 +646,22 @@ internal static class Program
                 engine.UninstallAsync(existing, opts).GetAwaiter().GetResult();
                 AssertTrue(!System.IO.File.Exists(installedExe), "Uninstall removed installed executable");
                 AssertTrue(!System.IO.Directory.Exists(installDir), "Uninstall cleaned empty install directory");
+
+                // Isolated Native Messaging manifest creation test (Windows & Unix)
+                var nmWinDir = System.IO.Path.Combine(tempRoot, "nm_win");
+                var winCreated = global::UniversalDownloader.Setup.Services.WindowsIntegration.RegisterNativeMessaging(
+                    global::UniversalDownloader.Setup.Services.InstallScope.CurrentUser,
+                    installedExe,
+                    manifestDirOverride: nmWinDir,
+                    writeRegistry: false);
+                AssertTrue(winCreated.Count == 3, "Windows Native Messaging created launcher + Chrome/Firefox JSONs");
+                AssertTrue(System.IO.File.Exists(System.IO.Path.Combine(nmWinDir, "com.universaldownloader.coapp.chrome.json")), "Chrome native messaging manifest exists");
+
+                var nmUnixHome = System.IO.Path.Combine(tempRoot, "nm_unix");
+                var unixCreated = global::UniversalDownloader.Setup.Services.UnixIntegration.RegisterNativeMessaging(installedExe, homeRootOverride: nmUnixHome);
+                AssertTrue(unixCreated.Count >= 4, "Unix Native Messaging created launcher + browser JSONs");
+                global::UniversalDownloader.Setup.Services.UnixIntegration.UnregisterNativeMessaging(homeRootOverride: nmUnixHome);
+                AssertTrue(!System.IO.File.Exists(System.IO.Path.Combine(nmUnixHome, ".mozilla", "native-messaging-hosts", "com.universaldownloader.coapp.json")), "Unix Native Messaging cleaned up");
             }
             finally
             {

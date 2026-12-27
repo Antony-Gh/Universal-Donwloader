@@ -44,6 +44,7 @@ public sealed class SetupOptions
     public bool CreateStartMenuShortcut { get; set; } = true;
     public bool CreateDesktopShortcut { get; set; } = true;
     public bool RegisterProtocolHandlers { get; set; } = true;
+    public bool RegisterNativeMessaging { get; set; } = true;
     public bool LaunchAfterInstall { get; set; } = true;
     public bool RemoveUserDataOnUninstall { get; set; } = false;
     public bool Silent { get; set; } = false;
@@ -97,6 +98,9 @@ public sealed class InstallManifest
     [JsonPropertyName("registered_protocols")]
     public bool RegisteredProtocols { get; set; }
 
+    [JsonPropertyName("registered_native_messaging")]
+    public bool RegisteredNativeMessaging { get; set; }
+
     [JsonPropertyName("registered_uninstall_entry")]
     public bool RegisteredUninstallEntry { get; set; }
 }
@@ -111,9 +115,11 @@ public sealed class SetupCliArguments
     public bool? CreateDesktopShortcut { get; init; }
     public bool? CreateStartMenuShortcut { get; init; }
     public bool? RegisterProtocols { get; init; }
+    public bool? RegisterNativeMessaging { get; init; }
     public bool? LaunchAfterInstall { get; init; }
     public bool RemoveUserData { get; init; }
     public bool AutoInstall { get; init; }
+    public string? Language { get; init; }
 
     public static SetupCliArguments Parse(string[]? args)
     {
@@ -125,9 +131,11 @@ public sealed class SetupCliArguments
         bool? desktop = null;
         bool? startMenu = null;
         bool? protocols = null;
+        bool? nativeMessaging = null;
         bool? launch = null;
         bool removeData = false;
         bool autoInstall = false;
+        string? language = null;
 
         if (args != null)
         {
@@ -172,6 +180,14 @@ public sealed class SetupCliArguments
                 {
                     protocols = false;
                 }
+                else if (arg.Equals("--native-messaging", StringComparison.OrdinalIgnoreCase))
+                {
+                    nativeMessaging = true;
+                }
+                else if (arg.Equals("--no-native-messaging", StringComparison.OrdinalIgnoreCase))
+                {
+                    nativeMessaging = false;
+                }
                 else if (arg.Equals("--launch", StringComparison.OrdinalIgnoreCase))
                 {
                     launch = true;
@@ -196,6 +212,14 @@ public sealed class SetupCliArguments
                 {
                     installDir = arg.Substring("--install-dir=".Length).Trim().Trim('"');
                 }
+                else if (arg.Equals("--lang", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                {
+                    language = args[++i].Trim().ToLowerInvariant();
+                }
+                else if (arg.StartsWith("--lang=", StringComparison.OrdinalIgnoreCase))
+                {
+                    language = arg.Substring("--lang=".Length).Trim().ToLowerInvariant();
+                }
             }
         }
 
@@ -209,15 +233,41 @@ public sealed class SetupCliArguments
             CreateDesktopShortcut = desktop,
             CreateStartMenuShortcut = startMenu,
             RegisterProtocols = protocols,
+            RegisterNativeMessaging = nativeMessaging,
             LaunchAfterInstall = launch,
             RemoveUserData = removeData,
             AutoInstall = autoInstall,
+            Language = language,
         };
     }
 }
 
+public sealed class NativeMessagingManifest
+{
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = "com.universaldownloader.coapp";
+
+    [JsonPropertyName("description")]
+    public string Description { get; set; } = "Universal Media Downloader Companion Host";
+
+    [JsonPropertyName("path")]
+    public string Path { get; set; } = string.Empty;
+
+    [JsonPropertyName("type")]
+    public string Type { get; set; } = "stdio";
+
+    [JsonPropertyName("allowed_origins")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? AllowedOrigins { get; set; }
+
+    [JsonPropertyName("allowed_extensions")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? AllowedExtensions { get; set; }
+}
+
 [JsonSourceGenerationOptions(WriteIndented = true)]
 [JsonSerializable(typeof(InstallManifest))]
+[JsonSerializable(typeof(NativeMessagingManifest))]
 internal partial class SetupJsonContext : JsonSerializerContext
 {
 }
