@@ -245,8 +245,11 @@ public sealed class SetupEngine
             }
 
             var mainExePath = ResolveInstalledMainExecutable(binaryDir, installedFiles);
+            var downloaderCliPath = Path.Combine(binaryDir, PlatformUtils.IsWindows ? "downloader.exe" : "downloader");
+            var nativeHostBinary = File.Exists(downloaderCliPath) ? downloaderCliPath : mainExePath;
             var createdShortcuts = new List<string>();
             bool registeredProtocols = false;
+            bool registeredNativeMessaging = false;
             bool registeredUninstall = false;
 
             if (!options.SkipOsIntegrationForTest)
@@ -273,6 +276,13 @@ public sealed class SetupEngine
                             WindowsIntegration.RegisterProtocolHandlers(options.Scope, mainExePath);
                             registeredProtocols = true;
                             progress?.Report((88, "Registering custom link handlers...", "Registered udloader:// and downloader:// URL schemes"));
+                        }
+                        if (options.RegisterNativeMessaging)
+                        {
+                            var nativeFiles = WindowsIntegration.RegisterNativeMessaging(options.Scope, nativeHostBinary);
+                            createdShortcuts.AddRange(nativeFiles);
+                            registeredNativeMessaging = true;
+                            progress?.Report((90, "Registering browser Native Messaging host...", $"Registered {WindowsIntegration.NativeHostName} for Chrome, Edge, and Firefox"));
                         }
 
                         long totalBytes = ComputeTotalFileBytes(installedFiles);
@@ -306,6 +316,12 @@ public sealed class SetupEngine
                             createdShortcuts.Add(bf);
                     }
                     registeredProtocols = options.RegisterProtocolHandlers;
+                    if (options.RegisterNativeMessaging)
+                    {
+                        var nativeFiles = UnixIntegration.RegisterNativeMessaging(nativeHostBinary);
+                        createdShortcuts.AddRange(nativeFiles);
+                        registeredNativeMessaging = true;
+                    }
                 }
                 else
                 {
@@ -318,6 +334,12 @@ public sealed class SetupEngine
                         options.RegisterProtocolHandlers);
                     createdShortcuts.AddRange(linuxEntries);
                     registeredProtocols = options.RegisterProtocolHandlers;
+                    if (options.RegisterNativeMessaging)
+                    {
+                        var nativeFiles = UnixIntegration.RegisterNativeMessaging(nativeHostBinary);
+                        createdShortcuts.AddRange(nativeFiles);
+                        registeredNativeMessaging = true;
+                    }
                 }
             }
 
@@ -336,6 +358,7 @@ public sealed class SetupEngine
                 InstalledFiles = installedFiles.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
                 CreatedShortcuts = createdShortcuts.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
                 RegisteredProtocols = registeredProtocols,
+                RegisteredNativeMessaging = registeredNativeMessaging,
                 RegisteredUninstallEntry = registeredUninstall
             };
 
@@ -409,17 +432,21 @@ public sealed class SetupEngine
                 {
                     TryDeleteFile(SetupPaths.GetWindowsStartMenuShortcutPath(scope));
                     TryDeleteFile(SetupPaths.GetWindowsDesktopShortcutPath(scope));
-                    WindowsIntegration.UnregisterAll(scope, removeProtocols: manifest?.RegisteredProtocols ?? true);
+                    WindowsIntegration.UnregisterAll(scope, removeProtocols: manifest?.RegisteredProtocols ?? true, removeNativeMessaging: manifest?.RegisteredNativeMessaging ?? true);
                 }
                 else if (PlatformUtils.IsLinux)
                 {
                     TryDeleteFile(SetupPaths.GetLinuxDesktopFilePath(scope));
                     TryDeleteFile(SetupPaths.GetLinuxBinSymlinkPath(scope));
                     TryDeleteFile(SetupPaths.GetLinuxIconFilePath(scope));
+                    if (manifest?.RegisteredNativeMessaging ?? true)
+                        UnixIntegration.UnregisterNativeMessaging();
                 }
                 else if (PlatformUtils.IsMacOS)
                 {
                     TryDeleteFile(SetupPaths.GetMacDesktopAliasPath());
+                    if (manifest?.RegisteredNativeMessaging ?? true)
+                        UnixIntegration.UnregisterNativeMessaging();
                 }
             }
 
@@ -513,7 +540,7 @@ public sealed class SetupEngine
         CancellationToken ct)
     {
         progress?.Report((15, "Checking latest release on GitHub...", "Fetching release metadata"));
-        var info = await UpdateChecker.CheckForUpdatesAsync().ConfigureAwait(false);
+        var info = await UpdateChecker.CheckForUpdatesAsync(ct, forceSetupInstall: false).ConfigureAwait(false);
         var url = info.DownloadUrl;
         if (string.IsNullOrWhiteSpace(url))
         {

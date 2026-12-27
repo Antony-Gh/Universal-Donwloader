@@ -246,7 +246,9 @@ public static class UpdateChecker
             : null;
     }
 
-    public static async Task<AppUpdateInfo> CheckForUpdatesAsync(CancellationToken cancellationToken = default)
+    public static async Task<AppUpdateInfo> CheckForUpdatesAsync(
+        CancellationToken cancellationToken = default,
+        bool? forceSetupInstall = null)
     {
         var currentVersionStr = GetCurrentVersion();
         Exception? apiError = null;
@@ -256,7 +258,7 @@ public static class UpdateChecker
         {
             try
             {
-                return await CheckViaGitHubApiAsync(currentVersionStr, cancellationToken);
+                return await CheckViaGitHubApiAsync(currentVersionStr, cancellationToken, forceSetupInstall);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -302,7 +304,8 @@ public static class UpdateChecker
 
     private static async Task<AppUpdateInfo> CheckViaGitHubApiAsync(
         string currentVersionStr,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool? forceSetupInstall = null)
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, LatestReleaseApiUrl);
         req.Headers.Add("User-Agent", $"UniversalDownloader/{currentVersionStr}");
@@ -344,7 +347,7 @@ public static class UpdateChecker
                 }
             }
 
-            var best = PickPlatformAsset(assets);
+            var best = PickPlatformAsset(assets, forceSetupInstall);
             if (best.HasValue)
             {
                 matchedAssetName = best.Value.Name;
@@ -815,11 +818,13 @@ del "%~f0"
             {
                 var setup7z = assets.FirstOrDefault(a =>
                     a.Name.Contains("windows-setup", StringComparison.OrdinalIgnoreCase) &&
+                    !a.Name.Contains("online-setup", StringComparison.OrdinalIgnoreCase) &&
                     a.Name.EndsWith(".7z", StringComparison.OrdinalIgnoreCase));
                 if (!string.IsNullOrEmpty(setup7z.Name)) return setup7z;
 
                 var setupExe = assets.FirstOrDefault(a =>
                     a.Name.Contains("Setup", StringComparison.OrdinalIgnoreCase) &&
+                    !a.Name.Contains("online-setup", StringComparison.OrdinalIgnoreCase) &&
                     a.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
                 if (!string.IsNullOrEmpty(setupExe.Name)) return setupExe;
 
@@ -833,9 +838,6 @@ del "%~f0"
             var anyMsi = assets.FirstOrDefault(a => a.Name.EndsWith(".msi", StringComparison.OrdinalIgnoreCase));
             if (!string.IsNullOrEmpty(anyMsi.Name)) return anyMsi;
 
-            var anyExe = assets.FirstOrDefault(a => a.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
-            if (!string.IsNullOrEmpty(anyExe.Name)) return anyExe;
-
             var winPortable7z = assets.FirstOrDefault(a =>
                 a.Name.Contains("windows-x64", StringComparison.OrdinalIgnoreCase) &&
                 !a.Name.Contains("setup", StringComparison.OrdinalIgnoreCase) &&
@@ -844,6 +846,7 @@ del "%~f0"
 
             var anyWin7z = assets.FirstOrDefault(a =>
                 a.Name.Contains("windows", StringComparison.OrdinalIgnoreCase) &&
+                !a.Name.Contains("setup", StringComparison.OrdinalIgnoreCase) &&
                 a.Name.EndsWith(".7z", StringComparison.OrdinalIgnoreCase));
             if (!string.IsNullOrEmpty(anyWin7z.Name)) return anyWin7z;
 
@@ -859,6 +862,7 @@ del "%~f0"
             {
                 var macSetup = assets.FirstOrDefault(a =>
                     a.Name.Contains("macos-setup", StringComparison.OrdinalIgnoreCase) &&
+                    !a.Name.Contains("online-setup", StringComparison.OrdinalIgnoreCase) &&
                     a.Name.Contains(archToken, StringComparison.OrdinalIgnoreCase));
                 if (!string.IsNullOrEmpty(macSetup.Name)) return macSetup;
             }
@@ -866,12 +870,14 @@ del "%~f0"
             var exactMac = assets.FirstOrDefault(a =>
                 a.Name.Contains("macos", StringComparison.OrdinalIgnoreCase) &&
                 !a.Name.Contains("setup", StringComparison.OrdinalIgnoreCase) &&
-                a.Name.Contains(archToken, StringComparison.OrdinalIgnoreCase));
+                a.Name.Contains(archToken, StringComparison.OrdinalIgnoreCase) &&
+                a.Name.EndsWith(".7z", StringComparison.OrdinalIgnoreCase));
             if (!string.IsNullOrEmpty(exactMac.Name)) return exactMac;
 
             var anyMac = assets.FirstOrDefault(a =>
                 a.Name.Contains("macos", StringComparison.OrdinalIgnoreCase) &&
-                !a.Name.Contains("setup", StringComparison.OrdinalIgnoreCase));
+                !a.Name.Contains("setup", StringComparison.OrdinalIgnoreCase) &&
+                a.Name.EndsWith(".7z", StringComparison.OrdinalIgnoreCase));
             if (!string.IsNullOrEmpty(anyMac.Name)) return anyMac;
         }
         else if (PlatformUtils.IsLinux)
@@ -880,6 +886,7 @@ del "%~f0"
             {
                 var linuxSetup = assets.FirstOrDefault(a =>
                     a.Name.Contains("linux-setup", StringComparison.OrdinalIgnoreCase) &&
+                    !a.Name.Contains("online-setup", StringComparison.OrdinalIgnoreCase) &&
                     a.Name.EndsWith(".7z", StringComparison.OrdinalIgnoreCase));
                 if (!string.IsNullOrEmpty(linuxSetup.Name)) return linuxSetup;
             }

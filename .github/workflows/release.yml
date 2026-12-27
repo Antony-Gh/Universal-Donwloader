@@ -77,17 +77,24 @@ jobs:
           $payload7z = Join-Path $PWD "setup_payload_win.7z"
           if (Test-Path $payload7z) { Remove-Item $payload7z -Force }
           7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on $payload7z .\dist_win_portable\*
-          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=false "-p:SetupPayloadArchive=$payload7z" -o build_out/windows_setup
+          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:PublishTrimmed=true -p:TrimMode=partial "-p:SetupPayloadArchive=$payload7z" -o build_out/windows_setup
           Copy-Item build_out/windows_setup/UniversalDownloader-Setup.exe UniversalDownloader-Setup-x64.exe -Force
           $setup7z = "UniversalDownloader-v$ver-windows-setup-x64.7z"
           7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on $setup7z UniversalDownloader-Setup-x64.exe
           7z t $setup7z
 
+          # Lightweight Slim Online Setup (~23 MB standalone; downloads portable payload from GitHub Releases)
+          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:PublishTrimmed=true -p:TrimMode=partial -o build_out/windows_online_setup
+          $onlineExe = "UniversalDownloader-v$ver-windows-online-setup-x64.exe"
+          Copy-Item build_out/windows_online_setup/UniversalDownloader-Setup.exe $onlineExe -Force
+
       - name: Upload Windows Setup Archive
         uses: actions/upload-artifact@v5
         with:
           name: UniversalDownloader-windows-setup
-          path: UniversalDownloader-v*-windows-setup-x64.7z
+          path: |
+            UniversalDownloader-v*-windows-setup-x64.7z
+            UniversalDownloader-v*-windows-online-setup-x64.exe
 
   build-linux:
     name: Build Linux x64
@@ -135,9 +142,9 @@ jobs:
           elif [ -f build_out/linux/avalonia/UniversalDownloader.Avalonia ]; then
             cp build_out/linux/avalonia/UniversalDownloader.Avalonia dist_package/UniversalDownloader-linux-x64/UniversalDownloader
           fi
-          [ -f dist/downloader ] && cp dist/downloader dist_package/UniversalDownloader-linux-x64/ || true
+          # Note: dist/downloader is already embedded inside UniversalDownloader (LogicalName: downloader)
+          # and auto-extracted at runtime; keeping a loose duplicate adds ~75 MB to Linux archives.
           [ -f README.md ] && cp README.md dist_package/UniversalDownloader-linux-x64/ || true
-          [ -d assets ] && cp -r assets dist_package/UniversalDownloader-linux-x64/ 2>/dev/null || true
           chmod +x dist_package/UniversalDownloader-linux-x64/* 2>/dev/null || true
 
           ROOT_WS="$PWD"
@@ -148,13 +155,21 @@ jobs:
           PAYLOAD_7Z="$ROOT_WS/setup_payload_linux.7z"
           rm -f "$PAYLOAD_7Z"
           (cd dist_package/UniversalDownloader-linux-x64 && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "$PAYLOAD_7Z" .)
-          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=false "-p:SetupPayloadArchive=$PAYLOAD_7Z" -o build_out/linux/setup
+          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:PublishTrimmed=true -p:TrimMode=partial "-p:SetupPayloadArchive=$PAYLOAD_7Z" -o build_out/linux/setup
           mkdir -p dist_setup_linux
           cp build_out/linux/setup/UniversalDownloader-Setup dist_setup_linux/UniversalDownloader-Setup-linux-x64
           chmod +x dist_setup_linux/UniversalDownloader-Setup-linux-x64
           LINUX_SETUP_7Z="UniversalDownloader-v${VER}-linux-setup-x64.7z"
           (cd dist_setup_linux && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "$ROOT_WS/$LINUX_SETUP_7Z" .)
           7z t "$LINUX_SETUP_7Z"
+
+          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:PublishTrimmed=true -p:TrimMode=partial -o build_out/linux/online_setup
+          mkdir -p dist_online_setup_linux
+          cp build_out/linux/online_setup/UniversalDownloader-Setup dist_online_setup_linux/UniversalDownloader-Setup-linux-x64
+          chmod +x dist_online_setup_linux/UniversalDownloader-Setup-linux-x64
+          LINUX_ONLINE_7Z="UniversalDownloader-v${VER}-linux-online-setup-x64.7z"
+          (cd dist_online_setup_linux && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "$ROOT_WS/$LINUX_ONLINE_7Z" .)
+          7z t "$LINUX_ONLINE_7Z"
 
           # Build Debian/Ubuntu .deb package
           DEB_STAGE="$PWD/deb_stage"
@@ -202,6 +217,7 @@ jobs:
           path: |
             UniversalDownloader-v*-linux-x64.7z
             UniversalDownloader-v*-linux-setup-x64.7z
+            UniversalDownloader-v*-linux-online-setup-x64.7z
             UniversalDownloader-v*-linux-x64.deb
 
   build-macos:
@@ -275,12 +291,11 @@ jobs:
             cp build_out/macos-arm64/UniversalDownloader.Avalonia dist_package/arm64/UniversalDownloader
           fi
           cp build_out/macos-arm64/*.dylib dist_package/arm64/ 2>/dev/null || true
-          [ -f dist/downloader ] && cp dist/downloader dist_package/arm64/ || true
+          # dist/downloader is already embedded in UniversalDownloader; avoid duplicating ~75 MB
           [ -f README.md ] && cp README.md dist_package/arm64/ || true
           [ -n "$ICNS_FILE" ] && [ -f "$ICNS_FILE" ] && cp "$ICNS_FILE" dist_package/arm64/app-icon.icns || true
           chmod +x dist_package/arm64/* 2>/dev/null || true
           codesign --force --deep --sign - dist_package/arm64/UniversalDownloader 2>/dev/null || true
-          [ -f dist_package/arm64/downloader ] && codesign --force --sign - dist_package/arm64/downloader 2>/dev/null || true
           ARM64_7Z="UniversalDownloader-v${VER}-macos-arm64.7z"
           (cd dist_package/arm64 && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "$ROOT_WS/$ARM64_7Z" .)
           7z t "$ARM64_7Z"
@@ -288,7 +303,7 @@ jobs:
           PAYLOAD_ARM64_7Z="$ROOT_WS/setup_payload_arm64.7z"
           rm -f "$PAYLOAD_ARM64_7Z"
           (cd dist_package/arm64 && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "$PAYLOAD_ARM64_7Z" .)
-          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r osx-arm64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=false "-p:SetupPayloadArchive=$PAYLOAD_ARM64_7Z" -o build_out/macos-arm64-setup
+          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r osx-arm64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:PublishTrimmed=true -p:TrimMode=partial "-p:SetupPayloadArchive=$PAYLOAD_ARM64_7Z" -o build_out/macos-arm64-setup
           mkdir -p dist_setup_arm64
           cp build_out/macos-arm64-setup/UniversalDownloader-Setup dist_setup_arm64/UniversalDownloader-Setup-macos-arm64
           chmod +x dist_setup_arm64/UniversalDownloader-Setup-macos-arm64
@@ -297,6 +312,35 @@ jobs:
           (cd dist_setup_arm64 && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "$ROOT_WS/$ARM64_SETUP_7Z" .)
           7z t "$ARM64_SETUP_7Z"
 
+          # Create signed drag-to-Applications .app inside macOS ARM64 .dmg
+          ARM64_DMG="UniversalDownloader-v${VER}-macos-arm64.dmg"
+          DMG_ARM64_STAGE="$ROOT_WS/dmg_stage_arm64"
+          APP_ARM64="$DMG_ARM64_STAGE/Universal Media Downloader.app"
+          mkdir -p "$APP_ARM64/Contents/MacOS" "$APP_ARM64/Contents/Resources"
+          cp -R dist_package/arm64/* "$APP_ARM64/Contents/MacOS/"
+          [ -f "$APP_ARM64/Contents/MacOS/app-icon.icns" ] && mv "$APP_ARM64/Contents/MacOS/app-icon.icns" "$APP_ARM64/Contents/Resources/app-icon.icns" || true
+          cat > "$APP_ARM64/Contents/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key><string>Universal Media Downloader</string>
+	<key>CFBundleDisplayName</key><string>Universal Media Downloader</string>
+	<key>CFBundleIdentifier</key><string>com.antonygh.universaldownloader</string>
+	<key>CFBundleVersion</key><string>${VER}</string>
+	<key>CFBundleShortVersionString</key><string>${VER}</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleExecutable</key><string>UniversalDownloader</string>
+	<key>CFBundleIconFile</key><string>app-icon.icns</string>
+	<key>LSMinimumSystemVersion</key><string>12.0</string>
+	<key>NSHighResolutionCapable</key><true/>
+</dict>
+</plist>
+EOF
+          codesign --force --deep --sign - "$APP_ARM64" 2>/dev/null || true
+          ln -s /Applications "$DMG_ARM64_STAGE/Applications"
+          hdiutil create -volname "Universal Media Downloader" -srcfolder "$DMG_ARM64_STAGE" -ov -format UDZO "$ROOT_WS/$ARM64_DMG"
+
           # x64 package
           if [ -f build_out/macos-x64/UniversalDownloader ]; then
             cp build_out/macos-x64/UniversalDownloader dist_package/x64/
@@ -304,12 +348,11 @@ jobs:
             cp build_out/macos-x64/UniversalDownloader.Avalonia dist_package/x64/UniversalDownloader
           fi
           cp build_out/macos-x64/*.dylib dist_package/x64/ 2>/dev/null || true
-          [ -f dist/downloader ] && cp dist/downloader dist_package/x64/ || true
+          # dist/downloader is already embedded in UniversalDownloader; avoid duplicating ~75 MB
           [ -f README.md ] && cp README.md dist_package/x64/ || true
           [ -n "$ICNS_FILE" ] && [ -f "$ICNS_FILE" ] && cp "$ICNS_FILE" dist_package/x64/app-icon.icns || true
           chmod +x dist_package/x64/* 2>/dev/null || true
           codesign --force --deep --sign - dist_package/x64/UniversalDownloader 2>/dev/null || true
-          [ -f dist_package/x64/downloader ] && codesign --force --sign - dist_package/x64/downloader 2>/dev/null || true
           X64_7Z="UniversalDownloader-v${VER}-macos-x64.7z"
           (cd dist_package/x64 && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "$ROOT_WS/$X64_7Z" .)
           7z t "$X64_7Z"
@@ -317,7 +360,7 @@ jobs:
           PAYLOAD_X64_7Z="$ROOT_WS/setup_payload_x64.7z"
           rm -f "$PAYLOAD_X64_7Z"
           (cd dist_package/x64 && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "$PAYLOAD_X64_7Z" .)
-          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r osx-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=false "-p:SetupPayloadArchive=$PAYLOAD_X64_7Z" -o build_out/macos-x64-setup
+          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r osx-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:PublishTrimmed=true -p:TrimMode=partial "-p:SetupPayloadArchive=$PAYLOAD_X64_7Z" -o build_out/macos-x64-setup
           mkdir -p dist_setup_x64
           cp build_out/macos-x64-setup/UniversalDownloader-Setup dist_setup_x64/UniversalDownloader-Setup-macos-x64
           chmod +x dist_setup_x64/UniversalDownloader-Setup-macos-x64
@@ -326,6 +369,35 @@ jobs:
           (cd dist_setup_x64 && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "$ROOT_WS/$X64_SETUP_7Z" .)
           7z t "$X64_SETUP_7Z"
 
+          # Create signed drag-to-Applications .app inside macOS x64 .dmg
+          X64_DMG="UniversalDownloader-v${VER}-macos-x64.dmg"
+          DMG_X64_STAGE="$ROOT_WS/dmg_stage_x64"
+          APP_X64="$DMG_X64_STAGE/Universal Media Downloader.app"
+          mkdir -p "$APP_X64/Contents/MacOS" "$APP_X64/Contents/Resources"
+          cp -R dist_package/x64/* "$APP_X64/Contents/MacOS/"
+          [ -f "$APP_X64/Contents/MacOS/app-icon.icns" ] && mv "$APP_X64/Contents/MacOS/app-icon.icns" "$APP_X64/Contents/Resources/app-icon.icns" || true
+          cat > "$APP_X64/Contents/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key><string>Universal Media Downloader</string>
+	<key>CFBundleDisplayName</key><string>Universal Media Downloader</string>
+	<key>CFBundleIdentifier</key><string>com.antonygh.universaldownloader</string>
+	<key>CFBundleVersion</key><string>${VER}</string>
+	<key>CFBundleShortVersionString</key><string>${VER}</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleExecutable</key><string>UniversalDownloader</string>
+	<key>CFBundleIconFile</key><string>app-icon.icns</string>
+	<key>LSMinimumSystemVersion</key><string>12.0</string>
+	<key>NSHighResolutionCapable</key><true/>
+</dict>
+</plist>
+EOF
+          codesign --force --deep --sign - "$APP_X64" 2>/dev/null || true
+          ln -s /Applications "$DMG_X64_STAGE/Applications"
+          hdiutil create -volname "Universal Media Downloader" -srcfolder "$DMG_X64_STAGE" -ov -format UDZO "$ROOT_WS/$X64_DMG"
+
       - name: Upload macOS ARM64 Artifact
         uses: actions/upload-artifact@v5
         with:
@@ -333,6 +405,7 @@ jobs:
           path: |
             UniversalDownloader-v*-macos-arm64.7z
             UniversalDownloader-v*-macos-setup-arm64.7z
+            UniversalDownloader-v*-macos-arm64.dmg
 
       - name: Upload macOS x64 Artifact
         uses: actions/upload-artifact@v5
@@ -341,6 +414,7 @@ jobs:
           path: |
             UniversalDownloader-v*-macos-x64.7z
             UniversalDownloader-v*-macos-setup-x64.7z
+            UniversalDownloader-v*-macos-x64.dmg
 
   build-android:
     name: Build Android APK (ARM64 & Universal)
@@ -448,7 +522,7 @@ jobs:
           for f in *.deb; do
             dpkg-deb --info "$f"
           done
-          sha256sum *.7z *.deb > SHA256SUMS.txt
+          sha256sum *.7z *.deb *.dmg *.exe > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
           cat SHA256SUMS.txt
 
@@ -464,6 +538,8 @@ jobs:
           files: |
             release_assets/UniversalDownloader-v*.7z
             release_assets/UniversalDownloader-v*.deb
+            release_assets/UniversalDownloader-v*.dmg
+            release_assets/UniversalDownloader-v*.exe
             release_assets/SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
