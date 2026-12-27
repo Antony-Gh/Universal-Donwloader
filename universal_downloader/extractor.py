@@ -378,19 +378,19 @@ class YTDLPExtractor:
                 clients = (
                     ["web_creator", "mweb", "web"]
                     if has_auth
-                    else ["tv_simply", "android", "web_safari", "mweb", "web"]
+                    else ["mweb", "android", "web"]
                 )
             elif attempt == 3:
                 clients = (
                     ["web_safari", "ios", "web_creator", "web"]
                     if has_auth
-                    else ["ios", "tv_simply", "web_safari", "web"]
+                    else ["ios", "mweb", "web"]
                 )
             else:
                 clients = (
                     ["android", "mweb", "web"]
                     if has_auth
-                    else ["android", "ios", "tv_simply", "web_safari", "web"]
+                    else ["android", "ios", "web_safari", "web"]
                 )
 
             js_runtimes = discover_js_runtimes()

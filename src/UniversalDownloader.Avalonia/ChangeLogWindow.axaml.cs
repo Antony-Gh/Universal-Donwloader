@@ -11,7 +11,7 @@ public partial class ChangeLogWindow : Window
 {
     private readonly bool _isArabic;
 
-    public ChangeLogWindow() : this("6.1.1", false)
+    public ChangeLogWindow() : this("6.2.0", false)
     {
     }
 
@@ -36,20 +36,20 @@ public partial class ChangeLogWindow : Window
             WhatsNewSubtitleText.Text = "تم تحديث برنامج Universal Media Downloader بنجاح. إليك أبرز المزايا والإصلاحات الجديدة.";
             ReleaseStatusBadge.Text = "أحدث إصدار";
             HighlightsHeader.Text = "أبرز التحسينات والمزايا الجديدة";
-            ReleaseSummaryTitle.Text = "إصلاحات المثبّت: مسارات بدون مسافات واستجابة فورية";
-            ReleaseSummaryDesc.Text = "يُزيل الإصدار 6.1.1 المسافات من مجلدات التثبيت الافتراضية (Universal-Media-Downloader)، ويُصلح تحديث المسار عند التبديل لكافة المستخدمين، ويمنع تجمّد الواجهة أثناء فك الضغط مع المتابعة التلقائية بعد صلاحيات المسؤول.";
+            ReleaseSummaryTitle.Text = "إصلاح تنزيل يوتيوب ومثبّت ثنائي اللغة وحزم أخف";
+            ReleaseSummaryDesc.Text = "يدمج الإصدار 6.2.0 حزمة yt-dlp-ejs مع تهيئة Deno تلقائياً لحل أخطاء توقيع يوتيوب و403 والصيغ، ويضيف واجهة عربية/إنجليزية للمثبّت مع pkexec في لينكس وإضافة المتصفح وملفات dmg لماك ونسخة التثبيت عبر الإنترنت.";
 
-            Feature1Title.Text = "منع تجمّد المثبّت والمتابعة التلقائية بعد UAC";
-            Feature1Desc.Text = "تشغيل التثبيت وفك ضغط 7z في الخلفية بعيداً عن خيط الواجهة مع دعم --auto-install لبدء التثبيت فوراً بعد الموافقة على صلاحيات المسؤول.";
+            Feature1Title.Text = "حل أخطاء توقيع يوتيوب و403 والصيغ غير المتاحة";
+            Feature1Desc.Text = "تضمين ملفات حل التحدي yt-dlp-ejs ودعم التحديث التلقائي وتنزيل بيئة Deno عند الحاجة مع تدوير عملاء يوتيوب واستعادة الصيغ تلقائياً.";
 
-            Feature2Title.Text = "مسارات نظيفة بدون مسافات وتبديل تلقائي للنطاق";
-            Feature2Desc.Text = "تحديث مسار التثبيت تلقائياً عند التبديل بين المستخدم الحالي وكافة المستخدمين مع استخدام Universal-Media-Downloader بدون مسافات.";
+            Feature2Title.Text = "مثبّت ثنائي اللغة مع pkexec وإضافة المتصفح وdmg";
+            Feature2Desc.Text = "دعم كامل للعربية والإنجليزية مع RTL، وطلب صلاحيات pkexec في لينكس، وتسجيل مضيف إضافة المتصفح، وحزم dmg الموقعة لنظام macOS.";
 
-            Feature3Title.Text = "تحسينات التشغيل والانتظار وإزالة الروابط المكررة";
-            Feature3Desc.Text = "تطوير مزامنة مشغل المقاطع وإدارة قوائم الانتظار ودعم إضافة الروابط المتعددة بدون تكرار في أندرويد مع تحليل JSON أسرع.";
+            Feature3Title.Text = "تقليص حجم الحزم وإصدار Online Setup خفيف";
+            Feature3Desc.Text = "تقليص حجم المثبّت إلى ~22.6 MB وإزالة النسخ المكررة في لينكس وماك وإطلاق مثبّت Online Setup الخفيف.";
 
-            Feature4Title.Text = "تقارير أعطال أندرويد ولوحة إدارة السياسات والتحليلات";
-            Feature4Desc.Text = "إرسال تقارير الأعطال من أندرويد، ورصد إصدار yt-dlp من سطح المكتب، وإتاحة تعديل سياسات الإصدارات وعرض كافة الأجهزة والأعطال من الواجهة.";
+            Feature4Title.Text = "توقيع ويندوز وWinGet وHomebrew وفحص CI";
+            Feature4Desc.Text = "دعم توقيع ويندوز التلقائي، وتوليد حزم WinGet وHomebrew ولقطات F-Droid، وفحص المثبّت الصامت وحزم .deb تلقائياً في CI.";
 
             FullChangelogHeader.Text = "سجل التغييرات الكامل";
             ViewOnlineButton.Content = "عرض السجل كاملاً على GitHub";

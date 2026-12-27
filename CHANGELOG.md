@@ -2,6 +2,29 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [6.2.0] - 2026-12-27
+
+### YouTube EJS Solver & 403/Format Recovery, Bilingual EN/AR Setup, Slim Installers, Signing & CI Verification
+
+Universal Media Downloader v6.2.0 resolves YouTube `Signature solving failed` / `HTTP 403` / `Requested format is not available` failures, upgrades the custom Setup wizard with EN/AR + RTL localization, Linux `pkexec` elevation, Browser Native Messaging registration, macOS `.dmg` bundles, trimmed Slim Online Setup installers, Linux/macOS binary deduplication (~75 MB saved per archive), Windows Authenticode CI hooks, WinGet/Homebrew/F-Droid packaging, and automated Ubuntu Setup + `.deb` CI verification.
+
+### Fixed & Added
+
+- **YouTube EJS Solver & Format Recovery (`downloader.spec`, `ffmpeg_manager.py`, `extractor.py`, `engine.py`)**:
+  - Bundled `yt_dlp_ejs` (datas, binaries, hidden imports) in PyInstaller builds so standalone binaries ship YouTube EJS challenge solver JS scripts (`core.min.js`, `lib.min.js`).
+  - Enabled `remote_components=['ejs:github']`, added automatic on-demand Deno JS runtime bootstrapping (`ensure_js_runtime()`), added `js_runtimes` propagation across YouTube fallback `player_client` rotation, and added relaxed format-selector recovery with `>= 4` retry tiers on recoverable YouTube 403/EJS/format errors.
+- **Custom Setup UX & Cross-Platform Parity (`UniversalDownloader.Setup`, `.github/workflows/release.yml`)**:
+  - Added `SetupLocalization.cs` (EN/AR dictionaries, `CultureInfo.CurrentUICulture` auto-detection, `--lang`, header toggle, and RTL `FlowDirection` preserving LTR file paths/logs).
+  - Added Linux `pkexec` elevation (`UnixIntegration.RelaunchLinuxElevated`) preserving X11/Wayland session env vars when installing/uninstalling for All Users (`/opt/universal-downloader`).
+  - Added optional Browser Native Messaging host registration (`com.universaldownloader.coapp` for Chrome, Edge, and Firefox) with clean uninstall removal.
+  - Added ad-hoc signed drag-to-Applications `.app` bundles inside macOS `arm64`/`x64` `.dmg` disk images.
+- **Installer & Archive Size Reduction**:
+  - Removed duplicate loose `dist/downloader` binaries from Linux and macOS archives (`UniversalDownloader` already embeds and extracts `downloader` cleanly), enabled Linux PyInstaller ELF `strip=True`, enabled `PublishTrimmed=true` (`TrimMode=partial`) + single-file compression on `UniversalDownloader.Setup` (~22.6 MB standalone), and added Slim Online Setup releases.
+- **Signing, Packaging & Multi-OS CI Verification**:
+  - Integrated `scripts/sign_windows_binary.ps1` into `release.yml`, added `scripts/generate_package_manifests.py` (WinGet v1.9.0 YAML + Homebrew Cask from `SHA256SUMS.txt`), generated EN/AR F-Droid phone screenshots under `fastlane/metadata/android/`, and added automated Ubuntu Setup `--silent` + `desktop-file-validate` + `.deb` install/purge verification and a Windows CI test job in `ci.yml`.
+
+---
+
 ## [6.1.1] - 2026-12-27
 
 ### Hotfix: Setup Path Switching, Space-Free Install Paths & Responsive Async Extraction

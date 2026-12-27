@@ -546,7 +546,7 @@ def test_youtube_ejs_and_format_recovery(monkeypatch, tmp_path):
     yt_opts = engine.extractor.platform_extra_options(Platform.YOUTUBE, attempt=2)
     assert called_ensure == [True]
     clients = yt_opts["extractor_args"]["youtube"]["player_client"]
-    assert "tv_simply" in clients
+    assert "mweb" in clients
     assert "android" in clients
 
     target = DetectedTarget(

@@ -1,0 +1,5 @@
+Universal Media Downloader v6.2.0:
+- Fixed YouTube signature solving, HTTP 403, and format errors with bundled yt-dlp-ejs and auto Deno fallback.
+- Added EN/AR bilingual RTL Setup wizard, Linux pkexec All-Users elevation, browser Native Messaging registration, and macOS .dmg disk images.
+- Reduced Setup/archive sizes (~22.6 MB trimmed Setup, Slim Online Setup, no duplicate Linux/macOS backend binaries).
+- Added Windows CI signing support, WinGet/Homebrew/F-Droid packaging automation, and Ubuntu Setup/.deb CI checks.
