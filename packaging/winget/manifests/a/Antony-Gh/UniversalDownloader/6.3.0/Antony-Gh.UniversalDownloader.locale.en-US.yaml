@@ -1,5 +1,5 @@
 PackageIdentifier: Antony-Gh.UniversalDownloader
-PackageVersion: 6.2.0
+PackageVersion: 6.3.0
 PackageLocale: en-US
 Publisher: Antony-Gh
 PublisherUrl: https://github.com/Antony-Gh
@@ -21,6 +21,6 @@ Tags:
   - media
   - video
   - audio
-ReleaseNotesUrl: https://github.com/Antony-Gh/Universal-Donwloader/releases/tag/v6.2.0
+ReleaseNotesUrl: https://github.com/Antony-Gh/Universal-Donwloader/releases/tag/v6.3.0
 ManifestType: defaultLocale
 ManifestVersion: 1.9.0

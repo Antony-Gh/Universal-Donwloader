@@ -11,7 +11,7 @@ public partial class ChangeLogWindow : Window
 {
     private readonly bool _isArabic;
 
-    public ChangeLogWindow() : this("6.2.0", false)
+    public ChangeLogWindow() : this("6.3.0", false)
     {
     }
 
@@ -36,20 +36,20 @@ public partial class ChangeLogWindow : Window
             WhatsNewSubtitleText.Text = "تم تحديث برنامج Universal Media Downloader بنجاح. إليك أبرز المزايا والإصلاحات الجديدة.";
             ReleaseStatusBadge.Text = "أحدث إصدار";
             HighlightsHeader.Text = "أبرز التحسينات والمزايا الجديدة";
-            ReleaseSummaryTitle.Text = "إصلاح تنزيل يوتيوب ومثبّت ثنائي اللغة وحزم أخف";
-            ReleaseSummaryDesc.Text = "يدمج الإصدار 6.2.0 حزمة yt-dlp-ejs مع تهيئة Deno تلقائياً لحل أخطاء توقيع يوتيوب و403 والصيغ، ويضيف واجهة عربية/إنجليزية للمثبّت مع pkexec في لينكس وإضافة المتصفح وملفات dmg لماك ونسخة التثبيت عبر الإنترنت.";
+            ReleaseSummaryTitle.Text = "تمرير سلس، استعادة بكامل الشاشة، وتشغيل فوري بدون تجمّد";
+            ReleaseSummaryDesc.Text = "يحل الإصدار 6.3.0 مشكلة قفز التمرير للأسفل، ويعيد النافذة بكامل العرض والارتفاع عند الفتح أو النقر على أيقونة شريط النظام، ويزيل تجمّد الواجهة أثناء تحميل السجل، وينظّف تحذيرات المستخرج العام.";
 
-            Feature1Title.Text = "حل أخطاء توقيع يوتيوب و403 والصيغ غير المتاحة";
-            Feature1Desc.Text = "تضمين ملفات حل التحدي yt-dlp-ejs ودعم التحديث التلقائي وتنزيل بيئة Deno عند الحاجة مع تدوير عملاء يوتيوب واستعادة الصيغ تلقائياً.";
+            Feature1Title.Text = "منع سحب صفحة التحميل للأسفل أثناء التمرير";
+            Feature1Desc.Text = "استبدال ScrollIntoView بتمرير داخلي لقائمة السجلات فقط ومنع وصول أحداث التمرير إلى حاوية صفحة التحميل الرئيسية.";
 
-            Feature2Title.Text = "مثبّت ثنائي اللغة مع pkexec وإضافة المتصفح وdmg";
-            Feature2Desc.Text = "دعم كامل للعربية والإنجليزية مع RTL، وطلب صلاحيات pkexec في لينكس، وتسجيل مضيف إضافة المتصفح، وحزم dmg الموقعة لنظام macOS.";
+            Feature2Title.Text = "فتح النافذة بكامل حجمها من شريط النظام";
+            Feature2Desc.Text = "إصلاح استدعاء SW_RESTORE الذي كان يصغّر النافذة عند استعادتها، والحفاظ على حالة التكبير التلقائي عند الفتح والعودة من الشريط.";
 
-            Feature3Title.Text = "تقليص حجم الحزم وإصدار Online Setup خفيف";
-            Feature3Desc.Text = "تقليص حجم المثبّت إلى ~22.6 MB وإزالة النسخ المكررة في لينكس وماك وإطلاق مثبّت Online Setup الخفيف.";
+            Feature3Title.Text = "إزالة التجمّد عند بدء التشغيل وتحميل السجل";
+            Feature3Desc.Text = "نقل فحص الملفات المدمجة وتهيئة المسارات للخلفية مع جدولة قراءة السجل وفك تشفير صور السجل المصغرة خارج خيط الواجهة.";
 
-            Feature4Title.Text = "توقيع ويندوز وWinGet وHomebrew وفحص CI";
-            Feature4Desc.Text = "دعم توقيع ويندوز التلقائي، وتوليد حزم WinGet وHomebrew ولقطات F-Droid، وفحص المثبّت الصامت وحزم .deb تلقائياً في CI.";
+            Feature4Title.Text = "سجلات أنظف للمستخرج العام";
+            Feature4Desc.Text = "إخفاء التحذيرات غير المؤثرة للمستخرج العام في سجل الواجهة مع تقديم إرشادات واضحة فقط عند حدوث فشل فعلي.";
 
             FullChangelogHeader.Text = "سجل التغييرات الكامل";
             ViewOnlineButton.Content = "عرض السجل كاملاً على GitHub";

@@ -1,0 +1,5 @@
+Universal Media Downloader v6.3.0:
+- Fixed Download tab scroll jumping to bottom during background log updates.
+- Restored full-width/height maximized window on open and system tray restore.
+- Eliminated startup UI freeze by moving backend extraction, PATH checks, and history thumbnail decoding off the UI thread.
+- Silenced harmless generic-extractor warnings in live UI telemetry while keeping update guidance on actual failures.

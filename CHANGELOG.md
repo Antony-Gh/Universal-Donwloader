@@ -2,6 +2,26 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [6.3.0] - 2026-12-28
+
+### Smooth Desktop Scrolling, Fullscreen/Tray Window Restore, Instant Startup & Clean Generic Logging
+
+Universal Media Downloader v6.3.0 eliminates Download tab scroll hijacking, restores full-width/height maximized dimensions cleanly from the system tray and on reopen, removes the startup/history-load UI freeze, and silences harmless generic-extractor warnings.
+
+### Fixed & Improved
+
+- **Independent Log Auto-Scrolling (`MainWindow.axaml`, `MainWindow.axaml.cs`, `MainWindow.SearchAndLogs.cs`)**:
+  - Replaced `ListBox.ScrollIntoView(...)` on `QuickLogListBox` and `MainLogListBox` with `ScrollListBoxToEndLocally()` (`innerSv.ScrollToEnd()`) and handled `RequestBringIntoViewEvent` on `DownloadTabScrollViewer` so scrolling up on the Download tab never snaps back to the bottom when logs arrive.
+- **Full-Size Tray & Window Reopen Restore (`MainWindow.axaml.cs`, `App.axaml.cs`)**:
+  - Fixed `ForceForeground()` (`SW_RESTORE` on Win32 was un-maximizing maximized windows back to `940x740`), now using `SW_SHOWMAXIMIZED` when restoring a maximized window.
+  - Preserved `_savedWindowState` across minimize, tray hide (`Closing`), `Opened`, Drop Zone restore, `RestoreAndActivateWindow()`, and `App.ShowWindow()`.
+- **Instant Startup & Freeze-Free History Loading (`DownloaderClient.cs`, `HistoryThumbnailConverter.cs`, `MainWindow.History.cs`)**:
+  - Moved embedded backend SHA-256 verification/extraction and process launch PATH sanitization off the UI thread via `Task.Run`, staggered startup `LoadHistoryAsync()` / `LoadSubscriptionsAsync()` sequentially, and pre-decoded local history thumbnails off the UI thread via `HistoryThumbnailConverter.PrewarmThumbnails()` (with an 8 MB file guard).
+- **Generic Extractor Warning Cleanup (`extractor.py`, `engine.py`, `logging_utils.py`)**:
+  - Filtered noisy `[generic] Falling back on generic information extractor` and `Untested major version` messages to debug logs, suppressed the `! Unknown domain...` console warning in `--json-stream` GUI mode, and added update/cookie guidance only when generic extraction actually fails.
+
+---
+
 ## [6.2.0] - 2026-12-27
 
 ### YouTube EJS Solver & 403/Format Recovery, Bilingual EN/AR Setup, Slim Installers, Signing & CI Verification
