@@ -94,7 +94,7 @@ public partial class MainWindow
 
         if ((AutoScrollCheck.IsChecked ?? true) && _filteredMainLogs.Count > 0)
         {
-            MainLogListBox.ScrollIntoView(_filteredMainLogs[^1]);
+            ScrollListBoxToEndLocally(MainLogListBox);
         }
 
         UpdateMainLogCount(matching.Count);

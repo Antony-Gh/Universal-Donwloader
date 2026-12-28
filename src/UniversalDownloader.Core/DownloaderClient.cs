@@ -14,8 +14,9 @@ namespace UniversalDownloader.Core;
 /// </summary>
 public class DownloaderClient
 {
-    private readonly string _executableOrPython;
-    private readonly string? _scriptPath;
+    private volatile string _executableOrPython = string.Empty;
+    private volatile string? _scriptPath;
+    private readonly Task? _backendResolveTask;
     private Process? _currentProcess;
     private readonly object _lock = new();
 
@@ -66,34 +67,23 @@ public class DownloaderClient
             }
         }
 
-        // 2.5. Check embedded resource (for single-file all-in-one executable distribution)
+        // 2.5. Embedded resource fallback (single-file bundle): run SHA-256 verification and
+        // extraction off the UI thread so MainWindow renders instantaneously on startup.
         PlatformUtils.SuppressWindowsErrorDialogs();
         var localBinDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "UniversalDownloader", "bin");
-        var extractedPath = TryExtractEmbeddedBackend(binaryName);
-        if (extractedPath != null && File.Exists(extractedPath))
-        {
-            _executableOrPython = extractedPath;
-            _scriptPath = null;
-            // Asynchronously prepare supporting media binaries and DLLs without blocking startup
-            Task.Run(() =>
-            {
-                try
-                {
-                    TryExtractEmbeddedBackend(PlatformUtils.IsWindows ? "ffmpeg.exe" : "ffmpeg");
-                    TryExtractEmbeddedBackend(PlatformUtils.IsWindows ? "ffprobe.exe" : "ffprobe");
-                    TryExtractAllEmbeddedDlls(localBinDir);
-                    HealLocalBinDlls(localBinDir);
-                }
-                catch { }
-            });
-            return;
-        }
+        _executableOrPython = PlatformUtils.ResolvePythonExecutable();
+        _scriptPath = ResolveFallbackScriptPath(baseDir, customScriptPath);
 
-        // Asynchronously prepare binaries in background if running from source or script
-        Task.Run(() =>
+        _backendResolveTask = Task.Run(() =>
         {
             try
             {
+                var extractedPath = TryExtractEmbeddedBackend(binaryName);
+                if (extractedPath != null && File.Exists(extractedPath))
+                {
+                    _executableOrPython = extractedPath;
+                    _scriptPath = null;
+                }
                 HealLocalBinDlls(localBinDir);
                 TryExtractEmbeddedBackend(PlatformUtils.IsWindows ? "ffmpeg.exe" : "ffmpeg");
                 TryExtractEmbeddedBackend(PlatformUtils.IsWindows ? "ffprobe.exe" : "ffprobe");
@@ -101,33 +91,32 @@ public class DownloaderClient
             }
             catch { }
         });
+    }
 
-        // 3. Fallback to python/python3 + downloader.py
-        _executableOrPython = PlatformUtils.ResolvePythonExecutable();
+    private static string ResolveFallbackScriptPath(string baseDir, string? customScriptPath)
+    {
+        if (!string.IsNullOrWhiteSpace(customScriptPath))
+            return customScriptPath;
+
         var pythonCandidates = new List<string>
         {
             Path.Combine(baseDir, "downloader.py"),
             Path.Combine(Directory.GetCurrentDirectory(), "downloader.py")
         };
-        curDir = new DirectoryInfo(baseDir);
+        var curDir = new DirectoryInfo(baseDir);
         for (int i = 0; i < 8 && curDir != null; i++)
         {
             pythonCandidates.Add(Path.Combine(curDir.FullName, "downloader.py"));
             curDir = curDir.Parent;
         }
-        string? resolvedScript = customScriptPath;
-        if (string.IsNullOrWhiteSpace(resolvedScript))
+        foreach (var p in pythonCandidates)
         {
-            foreach (var p in pythonCandidates)
+            if (File.Exists(p))
             {
-                if (File.Exists(p))
-                {
-                    resolvedScript = Path.GetFullPath(p);
-                    break;
-                }
+                return Path.GetFullPath(p);
             }
         }
-        _scriptPath = resolvedScript ?? "downloader.py";
+        return "downloader.py";
     }
 
     /// <summary>
@@ -1844,127 +1833,137 @@ public class DownloaderClient
         Action<string> onOutputLine,
         CancellationToken cancellationToken)
     {
-        var processArguments = arguments.Where(arg => !string.IsNullOrEmpty(arg)).ToList();
+        if (_backendResolveTask != null)
+        {
+            await _backendResolveTask.ConfigureAwait(false);
+        }
+
+        var rawArguments = arguments.ToList();
+        var isEmbeddedMode = _scriptPath == null;
+        if (isEmbeddedMode && rawArguments.Count > 0 &&
+            rawArguments[0].EndsWith("downloader.py", StringComparison.OrdinalIgnoreCase))
+        {
+            rawArguments.RemoveAt(0);
+        }
+
+        var processArguments = rawArguments.Where(arg => !string.IsNullOrEmpty(arg)).ToList();
         var operationName = GetBackendOperationName(processArguments);
-        var localAppDataDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "UniversalDownloader"
-        );
-        try
-        {
-            Directory.CreateDirectory(localAppDataDir);
-        }
-        catch { }
 
-        string workingDir = localAppDataDir;
-        if (!string.IsNullOrWhiteSpace(_scriptPath) && File.Exists(_scriptPath))
+        var (process, startedOk, startFailureCode) = await Task.Run(() =>
         {
-            workingDir = Path.GetDirectoryName(_scriptPath) ?? localAppDataDir;
-        }
-        else if (File.Exists(_executableOrPython))
-        {
-            workingDir = Path.GetDirectoryName(_executableOrPython) ?? localAppDataDir;
-        }
+            var localAppDataDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "UniversalDownloader"
+            );
+            try { Directory.CreateDirectory(localAppDataDir); } catch { }
 
-        var psi = new ProcessStartInfo
-        {
-            FileName = _executableOrPython,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            WorkingDirectory = Directory.Exists(workingDir) ? workingDir : (Directory.Exists(localAppDataDir) ? localAppDataDir : Path.GetTempPath()),
-        };
-
-        psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
-        psi.EnvironmentVariables["PYTHONUTF8"] = "1";
-
-        // Pass each argument via ArgumentList so .NET handles trailing backslashes (e.g. "F:\Universal_Downloader\")
-        // and embedded spaces without Windows CommandLineToArgvW quote escaping bugs.
-        foreach (var rawArg in processArguments)
-        {
-            psi.ArgumentList.Add(UnwrapOuterQuotes(rawArg));
-        }
-
-        var logsDir = Path.Combine(localAppDataDir, "logs");
-        try { Directory.CreateDirectory(logsDir); } catch { }
-        psi.EnvironmentVariables["LOG_DIR"] = logsDir;
-
-        var localBin = Path.Combine(localAppDataDir, "bin");
-        HealLocalBinDlls(localBin);
-        var curPath = psi.EnvironmentVariables.ContainsKey("PATH") ? psi.EnvironmentVariables["PATH"] : Environment.GetEnvironmentVariable("PATH") ?? "";
-        var sanitizedPath = PlatformUtils.SanitizePathForMediaExecutables(curPath);
-        if (OperatingSystem.IsWindows())
-        {
-            var nodeDir = @"C:\Program Files\nodejs";
-            if (Directory.Exists(nodeDir) && !sanitizedPath.Contains(nodeDir, StringComparison.OrdinalIgnoreCase))
+            var script = _scriptPath;
+            var exe = _executableOrPython;
+            string workingDir = localAppDataDir;
+            if (!string.IsNullOrWhiteSpace(script) && File.Exists(script))
             {
-                sanitizedPath = $"{sanitizedPath}{Path.PathSeparator}{nodeDir}";
+                workingDir = Path.GetDirectoryName(script) ?? localAppDataDir;
             }
-        }
-        if (Directory.Exists(localBin))
-        {
-            psi.EnvironmentVariables["PATH"] = $"{localBin}{Path.PathSeparator}{sanitizedPath}";
-        }
-        else
-        {
-            psi.EnvironmentVariables["PATH"] = sanitizedPath;
-        }
+            else if (File.Exists(exe))
+            {
+                workingDir = Path.GetDirectoryName(exe) ?? localAppDataDir;
+            }
 
-        var certFile = Environment.GetEnvironmentVariable("SSL_CERT_FILE") ?? Environment.GetEnvironmentVariable("REQUESTS_CA_BUNDLE");
-        if (!string.IsNullOrWhiteSpace(certFile) && File.Exists(certFile))
-        {
-            psi.EnvironmentVariables["SSL_CERT_FILE"] = certFile;
-            psi.EnvironmentVariables["REQUESTS_CA_BUNDLE"] = certFile;
-            psi.EnvironmentVariables["CURL_CA_BUNDLE"] = certFile;
-        }
+            var psi = new ProcessStartInfo
+            {
+                FileName = exe,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WorkingDirectory = Directory.Exists(workingDir) ? workingDir : (Directory.Exists(localAppDataDir) ? localAppDataDir : Path.GetTempPath()),
+            };
 
-        using var process = new Process { StartInfo = psi, EnableRaisingEvents = true };
+            psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
+            psi.EnvironmentVariables["PYTHONUTF8"] = "1";
 
-        process.OutputDataReceived += (s, e) =>
-        {
-            if (e.Data != null) onOutputLine(e.Data);
-        };
+            foreach (var rawArg in processArguments)
+            {
+                psi.ArgumentList.Add(UnwrapOuterQuotes(rawArg));
+            }
 
-        process.ErrorDataReceived += (s, e) =>
-        {
-            if (e.Data != null) RawOutputReceived?.Invoke(this, e.Data);
-        };
+            var logsDir = Path.Combine(localAppDataDir, "logs");
+            try { Directory.CreateDirectory(logsDir); } catch { }
+            psi.EnvironmentVariables["LOG_DIR"] = logsDir;
 
-        RawOutputReceived?.Invoke(this, $"[Info] Backend operation started: {operationName}.");
-        try
-        {
-            process.Start();
+            var localBin = Path.Combine(localAppDataDir, "bin");
+            HealLocalBinDlls(localBin);
+            var curPath = psi.EnvironmentVariables.ContainsKey("PATH") ? psi.EnvironmentVariables["PATH"] : Environment.GetEnvironmentVariable("PATH") ?? "";
+            var sanitizedPath = PlatformUtils.SanitizePathForMediaExecutables(curPath);
+            if (OperatingSystem.IsWindows())
+            {
+                var nodeDir = @"C:\Program Files\nodejs";
+                if (Directory.Exists(nodeDir) && !sanitizedPath.Contains(nodeDir, StringComparison.OrdinalIgnoreCase))
+                {
+                    sanitizedPath = $"{sanitizedPath}{Path.PathSeparator}{nodeDir}";
+                }
+            }
+            psi.EnvironmentVariables["PATH"] = Directory.Exists(localBin)
+                ? $"{localBin}{Path.PathSeparator}{sanitizedPath}"
+                : sanitizedPath;
+
+            var certFile = Environment.GetEnvironmentVariable("SSL_CERT_FILE") ?? Environment.GetEnvironmentVariable("REQUESTS_CA_BUNDLE");
+            if (!string.IsNullOrWhiteSpace(certFile) && File.Exists(certFile))
+            {
+                psi.EnvironmentVariables["SSL_CERT_FILE"] = certFile;
+                psi.EnvironmentVariables["REQUESTS_CA_BUNDLE"] = certFile;
+                psi.EnvironmentVariables["CURL_CA_BUNDLE"] = certFile;
+            }
+
+            var proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
+            proc.OutputDataReceived += (s, e) =>
+            {
+                if (e.Data != null) onOutputLine(e.Data);
+            };
+            proc.ErrorDataReceived += (s, e) =>
+            {
+                if (e.Data != null) RawOutputReceived?.Invoke(this, e.Data);
+            };
+
+            RawOutputReceived?.Invoke(this, $"[Info] Backend operation started: {operationName}.");
+            proc.Start();
             lock (_lock)
             {
-                _currentProcess = process;
+                _currentProcess = proc;
             }
-            try { process.StandardInput.Close(); } catch { }
-            process.BeginOutputReadLine();
-            process.BeginErrorReadLine();
+            try { proc.StandardInput.Close(); } catch { }
+            proc.BeginOutputReadLine();
+            proc.BeginErrorReadLine();
+            return (proc, true, 0);
+        }, cancellationToken).ConfigureAwait(false);
 
-            await process.WaitForExitAsync(cancellationToken);
-            process.WaitForExit(); // Flush remaining output buffers
+        if (!startedOk) return startFailureCode;
+        using var processOwner = process;
+        try
+        {
+            await processOwner.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            processOwner.WaitForExit(); // Flush remaining output buffers
 
-            if (process.ExitCode == 0)
+            if (processOwner.ExitCode == 0)
             {
                 RawOutputReceived?.Invoke(this, $"[Success] Backend operation completed: {operationName}.");
             }
             else
             {
-                RawOutputReceived?.Invoke(this, $"[Error] Backend operation '{operationName}' exited with code {process.ExitCode}.");
+                RawOutputReceived?.Invoke(this, $"[Error] Backend operation '{operationName}' exited with code {processOwner.ExitCode}.");
             }
+            return processOwner.ExitCode;
         }
         catch (OperationCanceledException)
         {
             try
             {
-                if (!process.HasExited)
+                if (!processOwner.HasExited)
                 {
-                    process.Kill(entireProcessTree: true);
+                    processOwner.Kill(entireProcessTree: true);
                 }
             }
             catch { }
@@ -1980,14 +1979,12 @@ public class DownloaderClient
         {
             lock (_lock)
             {
-                if (ReferenceEquals(_currentProcess, process))
+                if (ReferenceEquals(_currentProcess, processOwner))
                 {
                     _currentProcess = null;
                 }
             }
         }
-
-        return process.ExitCode;
     }
 
     private static string GetBackendOperationName(IReadOnlyCollection<string> arguments)

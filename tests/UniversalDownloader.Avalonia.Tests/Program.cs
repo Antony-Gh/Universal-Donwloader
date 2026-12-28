@@ -154,6 +154,35 @@ internal static class Program
                 AssertTrue(win.HandlePlayerKeyShortcut(Key.Down, KeyModifiers.None, win.ClipPreviewViewport), "Down Arrow steps volume -5%");
                 AssertTrue(Math.Abs(win.ClipVolumeSlider.Value - 85.0) < 0.1, "Down Arrow updates ClipVolumeSlider back to 85");
 
+                // Tray / minimize restore keeps full Maximized size instead of resetting to Normal
+                win.WindowState = WindowState.Minimized;
+                win.RestoreAndActivateWindow();
+                Dispatcher.UIThread.RunJobs();
+                AssertEqual(WindowState.Maximized, win.WindowState);
+
+                // QuickLogListBox local scroll & BringIntoView guard keep DownloadTabScrollViewer at top (Offset.Y == 0)
+                win.DownloadTabScrollViewer.Offset = new Vector(0, 0);
+                for (int i = 0; i < 60; i++)
+                {
+                    win.OnRawOutputReceived(win, $"[Info] Background log line {i}");
+                }
+                win.FlushPendingLogs();
+                MainWindow.ScrollListBoxToEndLocally(win.QuickLogListBox);
+                win.QuickLogListBox.RaiseEvent(new RequestBringIntoViewEventArgs
+                {
+                    RoutedEvent = Control.RequestBringIntoViewEvent,
+                    TargetObject = win.QuickLogListBox,
+                });
+                Dispatcher.UIThread.RunJobs();
+                AssertTrue(Math.Abs(win.DownloadTabScrollViewer.Offset.Y) < 0.5, "QuickLogListBox updates must not scroll DownloadTabScrollViewer to the bottom");
+
+                // PrewarmThumbnails skips remote URLs and non-existent local files cleanly off UI thread
+                HistoryThumbnailConverter.PrewarmThumbnails(new[]
+                {
+                    new UniversalDownloader.Core.Models.HistoryRecordModel { PrimaryFilepath = "https://example.com/a.mp4", ThumbnailUrl = "https://example.com/thumb.jpg" },
+                    new UniversalDownloader.Core.Models.HistoryRecordModel { PrimaryFilepath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "missing_ud_file_12345.mp4") },
+                });
+
                 AssertTrue(win.HandlePlayerKeyShortcut(Key.R, KeyModifiers.None, win.ClipPreviewViewport), "R key toggles loop mode");
                 AssertEqual("Loop: ON", win.ClipLoopText.Text);
                 AssertTrue(win.ClipSpeedButton.IsEnabled && win.FullscreenSpeedButton.IsEnabled, "Playback speed buttons must exist on both inline and fullscreen bars");

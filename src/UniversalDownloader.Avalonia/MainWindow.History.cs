@@ -18,6 +18,8 @@ public partial class MainWindow
         {
             var effectiveDir = GetEffectiveOutputDirectory();
             var records = await _client.GetHistoryAsync(limit: 50, search: search, outputDirectory: effectiveDir);
+            // Pre-decode local thumbnails off the UI thread so binding HistoryListBox never stutters the UI.
+            await Task.Run(() => HistoryThumbnailConverter.PrewarmThumbnails(records, maxItems: 30));
             HistoryListBox.ItemsSource = records;
             GlobalStatusText.Text = "Ready";
         }

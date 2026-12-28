@@ -106,7 +106,10 @@ public partial class App : Application
             else
             {
                 desktop.MainWindow.Show();
-                desktop.MainWindow.WindowState = WindowState.Normal;
+                if (desktop.MainWindow.WindowState == WindowState.Minimized)
+                {
+                    desktop.MainWindow.WindowState = WindowState.Maximized;
+                }
                 desktop.MainWindow.Activate();
             }
         }

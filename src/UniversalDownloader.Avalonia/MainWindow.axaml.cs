@@ -6,6 +6,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -79,6 +80,7 @@ public partial class MainWindow : Window
     private int _streamsSavedVolume = 85;
     private string? _fullscreenSourceMode;
     private WindowState _savedWindowState = WindowState.Maximized;
+    private bool _hasOpened = false;
     private bool _isFullscreenSeeking = false;
     private string? _fullscreenMediaPath;
     private double _fullscreenDuration = 0.0;
@@ -148,6 +150,25 @@ public partial class MainWindow : Window
         QueueListBox.ItemsSource = _queueItems;
         PlaylistCardsItemsControl.ItemsSource = _playlistCards;
         SubscriptionListBox.ItemsSource = _subscriptions;
+
+        // Prevent QuickLogListBox bring-into-view events from yanking the outer Download tab ScrollViewer to the bottom
+        DownloadTabScrollViewer.AddHandler(RequestBringIntoViewEvent, (_, e) =>
+        {
+            if (e.TargetObject is Visual targetVisual &&
+                (ReferenceEquals(targetVisual, QuickLogListBox) || QuickLogListBox.IsVisualAncestorOf(targetVisual)))
+            {
+                e.Handled = true;
+            }
+        }, RoutingStrategies.Bubble, true);
+
+        PropertyChanged += (_, e) =>
+        {
+            if (_hasOpened && e.Property == WindowStateProperty && e.NewValue is WindowState ws &&
+                (ws == WindowState.Maximized || ws == WindowState.Normal))
+            {
+                _savedWindowState = ws;
+            }
+        };
 
         // Background batch timer prevents UI thread saturation and keeps window 100% responsive
         _logBatchTimer = new DispatcherTimer(
@@ -366,9 +387,20 @@ public partial class MainWindow : Window
 
             _ = PlatformUtils.SendTelemetryHeartbeatAsync(_settings);
 
-            // Lazy load history and subscriptions in background so UI thread never stutters
-            Dispatcher.UIThread.Post(() => _ = LoadHistoryAsync(), DispatcherPriority.Background);
-            Dispatcher.UIThread.Post(() => _ = LoadSubscriptionsAsync(), DispatcherPriority.Background);
+            // Ensure window opens at full saved width/height (Maximized by default)
+            _hasOpened = true;
+            if (!ClipFullscreenOverlay.IsVisible && WindowState != _savedWindowState &&
+                (_savedWindowState == WindowState.Maximized || WindowState == WindowState.Minimized))
+            {
+                WindowState = _savedWindowState;
+            }
+
+            // Stagger heavy startup background lookups sequentially so the UI stays responsive immediately on open
+            Dispatcher.UIThread.Post(async () =>
+            {
+                await LoadHistoryAsync();
+                await LoadSubscriptionsAsync();
+            }, DispatcherPriority.Background);
             Dispatcher.UIThread.Post(() => _ = CheckClipboardForMediaUrlAsync().ContinueWith(
                 t => { if (t.IsFaulted && t.Exception != null) _ = t.Exception; },
                 TaskScheduler.Default), DispatcherPriority.Background);
@@ -435,6 +467,10 @@ public partial class MainWindow : Window
             if (shouldMinimize && !_isExiting)
             {
                 e.Cancel = true;
+                if (WindowState == WindowState.Maximized || WindowState == WindowState.Normal)
+                {
+                    _savedWindowState = WindowState;
+                }
                 _settings.MinimizeToTray = true;
                 SaveUserSettings();
                 Hide();
@@ -675,11 +711,9 @@ public partial class MainWindow : Window
 
     public void RestoreAndActivateWindow()
     {
+        var targetState = _savedWindowState == WindowState.Normal ? WindowState.Normal : WindowState.Maximized;
         Show();
-        if (WindowState == WindowState.Minimized)
-        {
-            WindowState = WindowState.Maximized;
-        }
+        WindowState = targetState;
         Activate();
         if (OperatingSystem.IsWindows())
         {
@@ -688,7 +722,7 @@ public partial class MainWindow : Window
                 var handle = this.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
                 if (handle != IntPtr.Zero)
                 {
-                    ForceForeground(handle);
+                    ForceForeground(handle, maximize: targetState == WindowState.Maximized);
                 }
             }
             catch (Exception ex)
@@ -715,15 +749,27 @@ public partial class MainWindow : Window
     private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 
     [DllImport("user32.dll")]
+    private static extern bool IsIconic(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
     private static extern bool BringWindowToTop(IntPtr hWnd);
 
     [DllImport("user32.dll")]
     private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, int dwExtraInfo);
 
-    public static void ForceForeground(IntPtr hWnd)
+    public static void ForceForeground(IntPtr hWnd, bool maximize = true)
     {
+        const int SW_SHOWMAXIMIZED = 3;
+        const int SW_SHOW = 5;
         const int SW_RESTORE = 9;
-        ShowWindow(hWnd, SW_RESTORE);
+        if (maximize)
+        {
+            ShowWindow(hWnd, SW_SHOWMAXIMIZED);
+        }
+        else
+        {
+            ShowWindow(hWnd, IsIconic(hWnd) ? SW_RESTORE : SW_SHOW);
+        }
         BringWindowToTop(hWnd);
         keybd_event(0, 0, 0, 0);
         SetForegroundWindow(hWnd);
@@ -1143,11 +1189,7 @@ public partial class MainWindow : Window
         {
             _dropZoneWindow = new DropZoneWindow();
             _dropZoneWindow.UrlDropped += HandleDropZoneUrl;
-            _dropZoneWindow.OpenAppRequested += () =>
-            {
-                if (WindowState == WindowState.Minimized) WindowState = WindowState.Maximized;
-                Activate();
-            };
+            _dropZoneWindow.OpenAppRequested += () => RestoreAndActivateWindow();
         }
 
         if (_dropZoneWindow.IsVisible)
@@ -1171,8 +1213,7 @@ public partial class MainWindow : Window
     private void HandleDropZoneUrl(string url)
     {
         if (string.IsNullOrWhiteSpace(url)) return;
-        if (WindowState == WindowState.Minimized) WindowState = WindowState.Maximized;
-        Activate();
+        RestoreAndActivateWindow();
         MainTabControl.SelectedIndex = 0;
         UrlTextBox.Text = url;
         GlobalStatusText.Text = $"Link received from Drop Zone: {url}";
@@ -1490,7 +1531,7 @@ public partial class MainWindow : Window
         UpdateBanner.IsVisible = false;
     }
 
-    private void OnRawOutputReceived(object? sender, string line)
+    internal void OnRawOutputReceived(object? sender, string line)
     {
         if (string.IsNullOrWhiteSpace(line)) return;
 
@@ -1501,7 +1542,7 @@ public partial class MainWindow : Window
         _logWindow?.AppendLog(line);
     }
 
-    private void FlushPendingLogs()
+    internal void FlushPendingLogs()
     {
         if (_incomingLogs.IsEmpty) return;
 
@@ -1535,7 +1576,7 @@ public partial class MainWindow : Window
 
         if (_quickLogs.Count > 0)
         {
-            QuickLogListBox.ScrollIntoView(_quickLogs[^1]);
+            ScrollListBoxToEndLocally(QuickLogListBox);
         }
 
         // Update main log tab if matching filter
@@ -1557,11 +1598,22 @@ public partial class MainWindow : Window
 
             if ((AutoScrollCheck.IsChecked ?? true) && _filteredMainLogs.Count > 0)
             {
-                MainLogListBox.ScrollIntoView(_filteredMainLogs[^1]);
+                ScrollListBoxToEndLocally(MainLogListBox);
             }
         }
 
         UpdateMainLogCount();
+    }
+
+    internal static void ScrollListBoxToEndLocally(ListBox? listBox)
+    {
+        if (listBox == null) return;
+        try
+        {
+            var innerSv = listBox.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
+            innerSv?.ScrollToEnd();
+        }
+        catch { }
     }
 
     private void BeginGlobalActivity(string? statusText = null)

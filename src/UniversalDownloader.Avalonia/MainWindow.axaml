@@ -206,7 +206,7 @@
         <TabControl x:Name="MainTabControl" Grid.Row="2">
             <!-- DOWNLOAD TAB -->
             <TabItem x:Name="DownloadTab" Header="Download">
-                <ScrollViewer Margin="0,15,0,0">
+                <ScrollViewer x:Name="DownloadTabScrollViewer" Margin="0,15,0,0">
                     <StackPanel Spacing="16">
                         <!-- URL Input Card -->
                         <Border Background="#1E1E24" CornerRadius="8" Padding="16">

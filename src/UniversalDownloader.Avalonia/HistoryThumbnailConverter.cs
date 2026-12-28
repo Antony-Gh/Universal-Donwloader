@@ -17,17 +17,44 @@ public sealed class HistoryThumbnailConverter : IValueConverter
 
     private static readonly ConcurrentDictionary<string, Bitmap?> _cache = new(StringComparer.OrdinalIgnoreCase);
     private const int MaxCacheEntries = 200;
+    private const long MaxDecodeFileBytes = 8 * 1024 * 1024;
+
+    public static void PrewarmThumbnails(
+        System.Collections.Generic.IEnumerable<UniversalDownloader.Core.Models.HistoryRecordModel>? records,
+        int maxItems = 25)
+    {
+        if (records == null) return;
+        int count = 0;
+        foreach (var record in records)
+        {
+            if (count >= maxItems) break;
+            var path = record?.ThumbnailCandidatePath;
+            if (string.IsNullOrWhiteSpace(path)) continue;
+            if (path.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                path.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            DecodeOrGetCached(path);
+            count++;
+        }
+    }
 
     public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
         if (value is not string path || string.IsNullOrWhiteSpace(path))
             return null;
 
-        // Only decode local files synchronously; remote URLs are skipped to keep list scrolling instant
+        // Only decode local files; remote URLs are skipped to keep list scrolling instant
         if (path.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
             path.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
             return null;
 
+        return DecodeOrGetCached(path);
+    }
+
+    private static Bitmap? DecodeOrGetCached(string path)
+    {
         if (_cache.TryGetValue(path, out var cached))
             return cached;
 
@@ -37,7 +64,8 @@ public sealed class HistoryThumbnailConverter : IValueConverter
         Bitmap? decoded = null;
         try
         {
-            if (File.Exists(path))
+            var info = new FileInfo(path);
+            if (info.Exists && info.Length > 0 && info.Length <= MaxDecodeFileBytes)
             {
                 var bytes = File.ReadAllBytes(path);
                 using var ms = new MemoryStream(bytes);
