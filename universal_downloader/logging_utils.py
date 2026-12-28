@@ -144,6 +144,18 @@ def format_download_error(
             "  • Use a proxy: --proxy http://username:password@proxyserver:port"
         )
 
+    if (
+        platform == Platform.UNKNOWN
+        or "unsupported url" in lowered
+        or "player engine" in lowered
+    ):
+        return (
+            f"{message}\n\n"
+            "Generic extractor could not resolve playable media streams. Suggestions:\n"
+            "  • Check for a Universal Media Downloader update to get the latest bundled extractors\n"
+            "  • If the site requires login or anti-bot checks, pass cookies (--cookies-from-browser or --cookies)"
+        )
+
     return message
 
 

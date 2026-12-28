@@ -477,8 +477,11 @@ class DownloadEngine:
                 "No private chat or session circumvention is attempted."
             )
 
-        if target.platform == Platform.UNKNOWN and not self.config.json_output:
-            warning("Unknown domain; attempting generic extraction.", self.config)
+        if target.platform == Platform.UNKNOWN:
+            if not self.config.json_output and not self.config.json_stream:
+                warning("Unknown domain; attempting generic extraction.", self.config)
+            else:
+                LOGGER.debug("Unknown domain; attempting generic extraction.")
 
         if target.content_type == ContentType.PROFILE:
             if target.platform in {

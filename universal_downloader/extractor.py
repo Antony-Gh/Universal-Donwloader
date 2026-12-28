@@ -199,6 +199,8 @@ class YTDLPLogger:
         "webm doesn't support embedding a thumbnail",
         "n challenge solving failed",
         "gvs po token which was not provided",
+        "falling back on generic information extractor",
+        "untested major version (",
     )
 
     def __init__(self, config: AppConfig) -> None:

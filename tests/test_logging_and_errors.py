@@ -64,8 +64,10 @@ def test_ytdlp_logger_warning_filter(monkeypatch):
     logger.warning("Some web client https formats have been skipped as they are missing a url. The current session may have the SSAP (server-side ads) experiment")
     logger.warning("[youtube] PmZdQ4MiqwQ: Some ios client https formats have been skipped as they are missing a URL. YouTube may have enabled the SABR-only streaming experiment for the current session.")
     logger.warning("[youtube:tab] YouTube said: INFO - 1 unavailable video is hidden")
+    logger.warning("[generic] Falling back on generic information extractor")
+    logger.warning("[generic] Untested major version (15.13.5) in player engine - download may fail.")
     assert len(logged_warnings) == 0
-    assert len(logged_debugs) == 3
+    assert len(logged_debugs) == 5
 
     # Real warnings should be kept as warning
     logger.warning("Actual problem occurred during format selection")
@@ -89,3 +91,30 @@ def test_format_download_error_suggestions():
     formatted_dpapi = format_download_error(dpapi_err)
     assert "App-Bound Encryption" in formatted_dpapi
     assert "cookies.txt" in formatted_dpapi
+
+    # Generic / unknown-domain failure guidance
+    gen_err = Exception("Unsupported URL: https://example.com/video/123")
+    formatted_gen = format_download_error(gen_err, Platform.UNKNOWN)
+    assert "Universal Media Downloader update" in formatted_gen
+
+
+def test_unknown_domain_warning_suppressed_in_json_stream(monkeypatch, tmp_path):
+    from universal_downloader.engine import DownloadEngine
+    from universal_downloader.models import AppConfig, ContentType, DetectedTarget
+
+    warnings = []
+    monkeypatch.setattr("universal_downloader.engine.warning", lambda msg, cfg: warnings.append(msg))
+
+    cfg = AppConfig(output_dir=tmp_path, json_stream=True, json_output=False, dry_run=True)
+    engine = DownloadEngine(cfg)
+    monkeypatch.setattr(engine, "inspect", lambda *_a, **_kw: {"title": "Generic OK"})
+
+    target = DetectedTarget(
+        original_url="https://example.org/watch/1",
+        normalized_url="https://example.org/watch/1",
+        platform=Platform.UNKNOWN,
+        content_type=ContentType.VIDEO,
+    )
+    res = engine.download_once(target)
+    assert res.success is True
+    assert warnings == []
