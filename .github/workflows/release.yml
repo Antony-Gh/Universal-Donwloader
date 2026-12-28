@@ -341,6 +341,27 @@ jobs:
             fi
           fi
 
+          # Clean large PyInstaller build/dist intermediates now that binaries are embedded in build_out/
+          rm -rf build dist
+
+          create_dmg_with_headroom() {
+            STAGE_DIR="$1"
+            OUT_DMG="$2"
+            MNT_DIR="$3"
+            STAGE_MB=$(du -sm "$STAGE_DIR" | awk '{print $1}')
+            IMG_MB=$(( STAGE_MB + 128 ))
+            RW_DMG="${OUT_DMG%.dmg}.rw.dmg"
+            rm -rf "$RW_DMG" "$OUT_DMG" "$MNT_DIR"
+            mkdir -p "$MNT_DIR"
+            hdiutil create -size "${IMG_MB}m" -fs HFS+ -volname "Universal Media Downloader" -ov -type UDIF "$RW_DMG"
+            hdiutil attach "$RW_DMG" -mountpoint "$MNT_DIR" -readwrite -noverify -noautoopen -nobrowse
+            ditto "$STAGE_DIR" "$MNT_DIR"
+            sync
+            hdiutil detach "$MNT_DIR" -force || hdiutil detach "$MNT_DIR"
+            hdiutil convert "$RW_DMG" -format UDZO -imagekey zlib-level=9 -ov -o "$OUT_DMG"
+            rm -rf "$RW_DMG" "$MNT_DIR"
+          }
+
           # ARM64 package
           if [ -f build_out/macos-arm64/UniversalDownloader ]; then
             cp build_out/macos-arm64/UniversalDownloader dist_package/arm64/
@@ -348,6 +369,7 @@ jobs:
             cp build_out/macos-arm64/UniversalDownloader.Avalonia dist_package/arm64/UniversalDownloader
           fi
           cp build_out/macos-arm64/*.dylib dist_package/arm64/ 2>/dev/null || true
+          rm -rf build_out/macos-arm64
           # dist/downloader is already embedded in UniversalDownloader; avoid duplicating ~75 MB
           [ -f README.md ] && cp README.md dist_package/arm64/ || true
           [ -n "$ICNS_FILE" ] && [ -f "$ICNS_FILE" ] && cp "$ICNS_FILE" dist_package/arm64/app-icon.icns || true
@@ -361,13 +383,16 @@ jobs:
           rm -f "$PAYLOAD_ARM64_7Z"
           (cd dist_package/arm64 && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "$PAYLOAD_ARM64_7Z" .)
           dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r osx-arm64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:PublishTrimmed=true -p:TrimMode=partial "-p:SetupPayloadArchive=$PAYLOAD_ARM64_7Z" -o build_out/macos-arm64-setup
+          rm -f "$PAYLOAD_ARM64_7Z"
           mkdir -p dist_setup_arm64
           cp build_out/macos-arm64-setup/UniversalDownloader-Setup dist_setup_arm64/UniversalDownloader-Setup-macos-arm64
+          rm -rf build_out/macos-arm64-setup
           chmod +x dist_setup_arm64/UniversalDownloader-Setup-macos-arm64
           codesign --force --deep --sign - dist_setup_arm64/UniversalDownloader-Setup-macos-arm64 2>/dev/null || true
           ARM64_SETUP_7Z="UniversalDownloader-v${VER}-macos-setup-arm64.7z"
           (cd dist_setup_arm64 && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "$ROOT_WS/$ARM64_SETUP_7Z" .)
           7z t "$ARM64_SETUP_7Z"
+          rm -rf dist_setup_arm64
 
           # Create signed drag-to-Applications .app inside macOS ARM64 .dmg
           ARM64_DMG="UniversalDownloader-v${VER}-macos-arm64.dmg"
@@ -375,6 +400,7 @@ jobs:
           APP_ARM64="$DMG_ARM64_STAGE/Universal Media Downloader.app"
           mkdir -p "$APP_ARM64/Contents/MacOS" "$APP_ARM64/Contents/Resources"
           cp -R dist_package/arm64/* "$APP_ARM64/Contents/MacOS/"
+          rm -rf dist_package/arm64
           [ -f "$APP_ARM64/Contents/MacOS/app-icon.icns" ] && mv "$APP_ARM64/Contents/MacOS/app-icon.icns" "$APP_ARM64/Contents/Resources/app-icon.icns" || true
           cat > "$APP_ARM64/Contents/Info.plist" <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
@@ -396,7 +422,8 @@ jobs:
           EOF
           codesign --force --deep --sign - "$APP_ARM64" 2>/dev/null || true
           ln -s /Applications "$DMG_ARM64_STAGE/Applications"
-          hdiutil create -volname "Universal Media Downloader" -srcfolder "$DMG_ARM64_STAGE" -ov -format UDZO "$ROOT_WS/$ARM64_DMG"
+          create_dmg_with_headroom "$DMG_ARM64_STAGE" "$ROOT_WS/$ARM64_DMG" "/tmp/ud_dmg_mnt_arm64"
+          rm -rf "$DMG_ARM64_STAGE"
 
           # x64 package
           if [ -f build_out/macos-x64/UniversalDownloader ]; then
@@ -405,6 +432,7 @@ jobs:
             cp build_out/macos-x64/UniversalDownloader.Avalonia dist_package/x64/UniversalDownloader
           fi
           cp build_out/macos-x64/*.dylib dist_package/x64/ 2>/dev/null || true
+          rm -rf build_out/macos-x64
           # dist/downloader is already embedded in UniversalDownloader; avoid duplicating ~75 MB
           [ -f README.md ] && cp README.md dist_package/x64/ || true
           [ -n "$ICNS_FILE" ] && [ -f "$ICNS_FILE" ] && cp "$ICNS_FILE" dist_package/x64/app-icon.icns || true
@@ -418,13 +446,16 @@ jobs:
           rm -f "$PAYLOAD_X64_7Z"
           (cd dist_package/x64 && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "$PAYLOAD_X64_7Z" .)
           dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r osx-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:PublishTrimmed=true -p:TrimMode=partial "-p:SetupPayloadArchive=$PAYLOAD_X64_7Z" -o build_out/macos-x64-setup
+          rm -f "$PAYLOAD_X64_7Z"
           mkdir -p dist_setup_x64
           cp build_out/macos-x64-setup/UniversalDownloader-Setup dist_setup_x64/UniversalDownloader-Setup-macos-x64
+          rm -rf build_out/macos-x64-setup
           chmod +x dist_setup_x64/UniversalDownloader-Setup-macos-x64
           codesign --force --deep --sign - dist_setup_x64/UniversalDownloader-Setup-macos-x64 2>/dev/null || true
           X64_SETUP_7Z="UniversalDownloader-v${VER}-macos-setup-x64.7z"
           (cd dist_setup_x64 && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "$ROOT_WS/$X64_SETUP_7Z" .)
           7z t "$X64_SETUP_7Z"
+          rm -rf dist_setup_x64
 
           # Create signed drag-to-Applications .app inside macOS x64 .dmg
           X64_DMG="UniversalDownloader-v${VER}-macos-x64.dmg"
@@ -432,6 +463,7 @@ jobs:
           APP_X64="$DMG_X64_STAGE/Universal Media Downloader.app"
           mkdir -p "$APP_X64/Contents/MacOS" "$APP_X64/Contents/Resources"
           cp -R dist_package/x64/* "$APP_X64/Contents/MacOS/"
+          rm -rf dist_package/x64
           [ -f "$APP_X64/Contents/MacOS/app-icon.icns" ] && mv "$APP_X64/Contents/MacOS/app-icon.icns" "$APP_X64/Contents/Resources/app-icon.icns" || true
           cat > "$APP_X64/Contents/Info.plist" <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
@@ -453,7 +485,8 @@ jobs:
           EOF
           codesign --force --deep --sign - "$APP_X64" 2>/dev/null || true
           ln -s /Applications "$DMG_X64_STAGE/Applications"
-          hdiutil create -volname "Universal Media Downloader" -srcfolder "$DMG_X64_STAGE" -ov -format UDZO "$ROOT_WS/$X64_DMG"
+          create_dmg_with_headroom "$DMG_X64_STAGE" "$ROOT_WS/$X64_DMG" "/tmp/ud_dmg_mnt_x64"
+          rm -rf "$DMG_X64_STAGE"
 
       - name: Upload macOS ARM64 Artifact
         uses: actions/upload-artifact@v5
