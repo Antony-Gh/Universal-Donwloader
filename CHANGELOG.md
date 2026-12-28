@@ -2,6 +2,19 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [6.3.1] - 2026-12-29
+
+### macOS `.dmg` Packaging Fix & Full v6.3.0 Desktop Release Rollout
+
+Universal Media Downloader v6.3.1 fixes the macOS `hdiutil create` disk-allocation failure (`No space left on device`) in the release pipeline and publishes all v6.3.0 desktop responsiveness fixes (independent log scroll, full-width/height tray restore, non-blocking startup & history thumbnails, and clean generic-extractor logging).
+
+### Fixed
+
+- **macOS `.dmg` Disk Image Build (`release.yml`)**:
+  - Replaced `hdiutil create -srcfolder` auto-sizing with explicit writable HFS+ sizing (stage size + 128 MB headroom), dedicated `-mountpoint`, `ditto` staging, and `UDZO` conversion, while cleaning PyInstaller intermediates between architectures.
+
+---
+
 ## [6.3.0] - 2026-12-28
 
 ### Smooth Desktop Scrolling, Fullscreen/Tray Window Restore, Instant Startup & Clean Generic Logging
