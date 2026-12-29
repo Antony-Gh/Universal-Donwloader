@@ -648,3 +648,59 @@ jobs:
           else
             echo "NEON_DATABASE_URL secret not configured — VPS telemetry worker will auto-sync from GitHub Releases."
           fi
+
+  publish-homebrew-tap:
+    name: Sync Homebrew Tap Cask (if configured)
+    needs: publish-release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Push Updated Cask to Homebrew Tap
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          HOMEBREW_TAP_REPO: ${{ vars.HOMEBREW_TAP_REPO || 'Antony-Gh/homebrew-tap' }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -z "$HOMEBREW_TAP_TOKEN" ]; then
+            echo "Notice: HOMEBREW_TAP_TOKEN secret not configured — skipping Homebrew tap push."
+            exit 0
+          fi
+          RAW_TAG="${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag_name || github.ref_name }}"
+          VER="${RAW_TAG#v}"
+          gh release download "$RAW_TAG" -p "SHA256SUMS.txt" --clobber
+          python3 scripts/generate_package_manifests.py "$VER" --checksums SHA256SUMS.txt --out-dir generated_pkg
+          git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/${HOMEBREW_TAP_REPO}.git" tap_repo
+          mkdir -p tap_repo/Casks
+          cp generated_pkg/homebrew/Casks/universal-downloader.rb tap_repo/Casks/universal-downloader.rb
+          cd tap_repo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet; then
+            git add Casks/universal-downloader.rb
+            git commit -m "universal-downloader ${VER}"
+            git push
+          else
+            echo "Homebrew cask already up to date."
+          fi
+
+  publish-winget:
+    name: Submit WinGet PR (if configured)
+    needs: publish-release
+    runs-on: windows-latest
+    steps:
+      - name: Submit Update via WinGetCreate
+        shell: pwsh
+        env:
+          WINGET_GITHUB_TOKEN: ${{ secrets.WINGET_GITHUB_TOKEN }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WINGET_GITHUB_TOKEN)) {
+            Write-Host "Notice: WINGET_GITHUB_TOKEN secret not configured — skipping WinGet PR submission."
+            exit 0
+          }
+          $rawTag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ github.event.inputs.tag_name }}" } else { "${{ github.ref_name }}" }
+          $ver = $rawTag.TrimStart('v')
+          $onlineUrl = "https://github.com/Antony-Gh/Universal-Donwloader/releases/download/$rawTag/UniversalDownloader-v$ver-windows-online-setup-x64.exe"
+          Invoke-WebRequest -Uri "https://aka.ms/wingetcreate/latest" -OutFile "$env:RUNNER_TEMP\wingetcreate.exe"
+          & "$env:RUNNER_TEMP\wingetcreate.exe" update Antony-Gh.UniversalDownloader --version $ver --urls $onlineUrl --token $env:WINGET_GITHUB_TOKEN --submit

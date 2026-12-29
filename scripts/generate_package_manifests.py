@@ -10,6 +10,7 @@ import re
 REPO_OWNER = "Antony-Gh"
 REPO_NAME = "Universal-Donwloader"
 PACKAGE_ID = "Antony-Gh.UniversalDownloader"
+ANDROID_APP_ID = "com.universaldownloader.app"
 APP_NAME = "Universal Media Downloader"
 PUBLISHER = "Antony-Gh"
 HOMEPAGE = f"https://github.com/{REPO_OWNER}/{REPO_NAME}"
@@ -154,6 +155,43 @@ def render_homebrew_cask(version: str, sha256_arm64: str, sha256_x64: str) -> st
     )
 
 
+def render_fdroid_recipe(version: str, version_code: int | None = None) -> str:
+    clean_ver = version.lstrip("vV")
+    if version_code is None:
+        parts = [int(p) for p in re.findall(r"\d+", clean_ver)[:3]]
+        while len(parts) < 3:
+            parts.append(0)
+        version_code = parts[0] * 100 + parts[1] * 10 + parts[2]
+
+    return (
+        "Categories:\n"
+        "  - Multimedia\n"
+        "  - Internet\n"
+        "License: MIT\n"
+        f"AuthorName: {PUBLISHER}\n"
+        f"WebSite: {HOMEPAGE}\n"
+        f"SourceCode: {HOMEPAGE}\n"
+        f"IssueTracker: {HOMEPAGE}/issues\n"
+        f"Changelog: {HOMEPAGE}/releases\n\n"
+        f"AutoName: {APP_NAME}\n\n"
+        f"RepoType: git\n"
+        f"Repo: {HOMEPAGE}.git\n\n"
+        "Builds:\n"
+        f"  - versionName: {clean_ver}\n"
+        f"    versionCode: {version_code}\n"
+        f"    commit: v{clean_ver}\n"
+        "    subdir: android/app\n"
+        "    gradle:\n"
+        "      - yes\n"
+        "    prebuild:\n"
+        "      - rm -f ../release-keystore.jks\n\n"
+        "AutoUpdateMode: Version\n"
+        "UpdateCheckMode: Tags ^v[0-9]+\\.[0-9]+\\.[0-9]+$\n"
+        f"CurrentVersion: {clean_ver}\n"
+        f"CurrentVersionCode: {version_code}\n"
+    )
+
+
 def generate_manifests(
     version: str,
     checksums: dict[str, str],
@@ -175,8 +213,10 @@ def generate_manifests(
 
     winget_dir = out_dir / "winget" / "manifests" / "a" / "Antony-Gh" / "UniversalDownloader" / clean_ver
     homebrew_dir = out_dir / "homebrew" / "Casks"
+    fdroid_dir = out_dir / "fdroid"
     winget_dir.mkdir(parents=True, exist_ok=True)
     homebrew_dir.mkdir(parents=True, exist_ok=True)
+    fdroid_dir.mkdir(parents=True, exist_ok=True)
 
     outputs: list[tuple[Path, str]] = [
         (winget_dir / f"{PACKAGE_ID}.yaml", render_winget_version_yaml(clean_ver)),
@@ -187,6 +227,7 @@ def generate_manifests(
         (winget_dir / f"{PACKAGE_ID}.locale.en-US.yaml", render_winget_locale_en_yaml(clean_ver)),
         (winget_dir / f"{PACKAGE_ID}.locale.ar-SA.yaml", render_winget_locale_ar_yaml(clean_ver)),
         (homebrew_dir / "universal-downloader.rb", render_homebrew_cask(clean_ver, arm_sha, x64_sha)),
+        (fdroid_dir / f"{ANDROID_APP_ID}.yml", render_fdroid_recipe(clean_ver)),
     ]
 
     written: list[Path] = []

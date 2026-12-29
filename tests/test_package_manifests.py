@@ -21,7 +21,7 @@ def test_generate_package_manifests(tmp_path):
 
     checksums = parse_sha256sums(checksum_file.read_text(encoding="utf-8"))
     out_files = generate_manifests(ver, checksums, tmp_path / "packaging", release_date="2026-12-27")
-    assert len(out_files) == 5
+    assert len(out_files) == 6
 
     installer_yaml = (
         tmp_path / "packaging/winget/manifests/a/Antony-Gh/UniversalDownloader/6.2.0/Antony-Gh.UniversalDownloader.installer.yaml"
@@ -35,6 +35,11 @@ def test_generate_package_manifests(tmp_path):
     assert sha_arm in cask
     assert sha_x64 in cask
     assert 'app "Universal Media Downloader.app"' in cask
+
+    fdroid = (tmp_path / "packaging/fdroid/com.universaldownloader.app.yml").read_text(encoding="utf-8")
+    assert f"CurrentVersion: {ver}" in fdroid
+    assert "CurrentVersionCode: 620" in fdroid
+    assert "subdir: android/app" in fdroid
 
 
 def test_generate_fdroid_screenshots(tmp_path):
