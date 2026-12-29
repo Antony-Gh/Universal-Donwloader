@@ -2,6 +2,22 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [6.5.0] - 2026-12-29
+
+### Automated WinGet & Homebrew CI Sync, F-Droid Build Recipe & Store Documentation
+
+Universal Media Downloader v6.5.0 automates package manager publishing on every release (`publish-homebrew-tap` and `publish-winget` jobs), adds reproducible F-Droid / IzzyOnDroid build recipe metadata (`com.universaldownloader.app.yml`), and documents signing and store-publishing secrets.
+
+### Added
+
+- **F-Droid / IzzyOnDroid Recipe Generator (`scripts/generate_package_manifests.py`, `packaging/fdroid/com.universaldownloader.app.yml`)**:
+  - Extended `generate_package_manifests.py` to generate F-Droid metadata aligned with `android/app/build.gradle.kts` (`versionName`, `versionCode`, `subdir: android/app`, `Tags` autoupdate).
+- **Post-Release Package Manager Jobs (`.github/workflows/release.yml`, `packaging/README.md`)**:
+  - Added `publish-homebrew-tap` (updates `Casks/universal-downloader.rb` when `HOMEBREW_TAP_TOKEN` is configured) and `publish-winget` (runs `wingetcreate update --submit` when `WINGET_GITHUB_TOKEN` is configured), skipping cleanly when secrets are unset.
+  - Added `packaging/README.md` summarizing signing, keystore, WinGet, Homebrew, and F-Droid configuration.
+
+---
+
 ## [6.4.0] - 2026-12-29
 
 ### Unified Engine & Runtime Repair (`--repair-runtime` / FFmpeg + Deno + EJS Verification)

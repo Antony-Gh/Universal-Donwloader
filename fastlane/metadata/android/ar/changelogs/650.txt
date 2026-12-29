@@ -1,0 +1,4 @@
+إصدار Universal Media Downloader v6.5.0:
+- إضافة توليد وصفة بناء F-Droid وIzzyOnDroid المتوافقة مع بيانات Fastlane.
+- أتمتة تحديث حزمة Homebrew Tap وإرسال طلبات WinGet تلقائياً بعد كل إصدار في GitHub Actions.
+- توثيق إعداد مفاتيح التوقيع الرقمي وأسرار المتاجر في packaging/README.md.

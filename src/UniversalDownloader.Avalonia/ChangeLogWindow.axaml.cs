@@ -11,7 +11,7 @@ public partial class ChangeLogWindow : Window
 {
     private readonly bool _isArabic;
 
-    public ChangeLogWindow() : this("6.4.0", false)
+    public ChangeLogWindow() : this("6.5.0", false)
     {
     }
 
@@ -36,20 +36,20 @@ public partial class ChangeLogWindow : Window
             WhatsNewSubtitleText.Text = "تم تحديث برنامج Universal Media Downloader بنجاح. إليك أبرز المزايا والإصلاحات الجديدة.";
             ReleaseStatusBadge.Text = "أحدث إصدار";
             HighlightsHeader.Text = "أبرز التحسينات والمزايا الجديدة";
-            ReleaseSummaryTitle.Text = "تحديث وإصلاح بيئة التشغيل الموحّد (FFmpeg + Deno + EJS)";
-            ReleaseSummaryDesc.Text = "يضيف الإصدار 6.4.0 فحص وإصلاح بيئة التشغيل (--repair-runtime) ويربطه بزر تحديث المحرك للتحقق التلقائي من FFmpeg وDeno وyt-dlp وملفات yt-dlp-ejs بضغطة واحدة.";
+            ReleaseSummaryTitle.Text = "أتمتة متاجر الحزم ووصفة F-Droid وتوثيق التوقيع";
+            ReleaseSummaryDesc.Text = "يضيف الإصدار 6.5.0 توليد وصفة بناء F-Droid وIzzyOnDroid، ومهام نشر تلقائية لـ WinGet وHomebrew Tap بعد كل إصدار على GitHub، ودليل إعداد مفاتيح التوقيع.";
 
-            Feature1Title.Text = "تشخيص وإصلاح أدوات التشغيل تلقائياً";
-            Feature1Desc.Text = "إضافة خيار --repair-runtime / --update-tools لفحص وتهيئة FFmpeg وDeno وyt-dlp وEJS مع مخرجات JSON منظمة.";
+            Feature1Title.Text = "وصفة بناء F-Droid وIzzyOnDroid";
+            Feature1Desc.Text = "توليد ملف packaging/fdroid/com.universaldownloader.app.yml متوافقاً مع أرقام إصدار Gradle ولقطات Fastlane.";
 
-            Feature2Title.Text = "التحقق الموحد عبر زر تحديث المحرك";
-            Feature2Desc.Text = "ترقية زر تحديث المحرك ليشغّل DownloaderClient.RepairRuntimeAsync() تلقائياً ويعرض حالة كافة الأدوات بالعربية والإنجليزية.";
+            Feature2Title.Text = "تحديث WinGet وHomebrew Tap تلقائياً";
+            Feature2Desc.Text = "إضافة مهام publish-homebrew-tap وpublish-winget التي تنشر التحديثات تلقائياً عند توفر مفاتيح CI.";
 
-            Feature3Title.Text = "تمرير سلس، استعادة كاملة، وتشغيل بدون تجمّد";
-            Feature3Desc.Text = "يتضمن كافة إصلاحات v6.3.x لمنع قفز التمرير واستعادة النافذة كاملة من شريط النظام وتسريع فتح السجل.";
+            Feature3Title.Text = "إصلاح بيئة التشغيل وسلاسة سطح المكتب";
+            Feature3Desc.Text = "يتضمن فحص وإصلاح FFmpeg وDeno وEJS، وعزل تمرير السجلات، واستعادة النافذة كاملة من شريط النظام.";
 
-            Feature4Title.Text = "تحليل JSON متوافق مع القصّ وحزم macOS .dmg مستقرة";
-            Feature4Desc.Text = "اعتماد توليد JSON المصدري لنموذج RuntimeRepairResult مع إنشاء موثوق لملفات macOS .dmg.";
+            Feature4Title.Text = "توثيق أسرار التوقيع والمتاجر";
+            Feature4Desc.Text = "إضافة ملف packaging/README.md لشرح أسرار التوقيع الرقمي لنظامي ويندوز وأندرويد ومتاجر الحزم.";
 
             FullChangelogHeader.Text = "سجل التغييرات الكامل";
             ViewOnlineButton.Content = "عرض السجل كاملاً على GitHub";

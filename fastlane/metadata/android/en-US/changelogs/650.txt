@@ -1,0 +1,4 @@
+Universal Media Downloader v6.5.0:
+- Added F-Droid / IzzyOnDroid build recipe generation (com.universaldownloader.app.yml) aligned with Fastlane metadata.
+- Automated post-release Homebrew Tap Cask commits and WinGet manifest PR submission in GitHub Actions.
+- Documented code-signing, keystore, and store publishing secret setup in packaging/README.md.
