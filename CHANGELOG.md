@@ -2,6 +2,22 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [6.4.0] - 2026-12-29
+
+### Unified Engine & Runtime Repair (`--repair-runtime` / FFmpeg + Deno + EJS Verification)
+
+Universal Media Downloader v6.4.0 introduces an end-to-end backend runtime inspection and self-repair pipeline (`--repair-runtime` / `--update-tools`) wired directly into the Desktop **Update Engine** button so FFmpeg, Deno JS runtime, `yt-dlp`, and bundled `yt_dlp_ejs` challenge scripts stay healthy together.
+
+### Added & Improved
+
+- **CLI Runtime Self-Repair (`ffmpeg_manager.py`, `cli.py`)**:
+  - Added `repair_runtime_environment()` and `--repair-runtime` / `--update-tools` CLI flags to verify/bootstrap FFmpeg, FFprobe, Deno JS runtime, `yt-dlp`, and `yt_dlp_ejs` availability with structured `--json` telemetry.
+- **Trim-Safe IPC & UI Integration (`FormatInfoModel.cs`, `DownloaderJsonContext.cs`, `DownloaderClient.cs`, `MainWindow.axaml.cs`, `Localization.cs`)**:
+  - Added `RuntimeRepairResult` (source-generated via `DownloaderJsonContext`) and `DownloaderClient.RepairRuntimeAsync()`.
+  - Upgraded `MainWindow.UpdateEngineButton_Click` (with EN/AR localization keys) to automatically run `RepairRuntimeAsync()` after updating `yt-dlp` and log component status (`yt-dlp`, `EJS`, `FFmpeg`, `JSRuntime`) to the user.
+
+---
+
 ## [6.3.1] - 2026-12-29
 
 ### macOS `.dmg` Packaging Fix & Full v6.3.0 Desktop Release Rollout

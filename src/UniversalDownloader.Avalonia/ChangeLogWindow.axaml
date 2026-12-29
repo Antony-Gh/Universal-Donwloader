@@ -24,7 +24,7 @@
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <TextBlock x:Name="WhatsNewTitleText" Text="What's New" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF"/>
                         <Border Background="#4F46E5" CornerRadius="12" Padding="8,2" VerticalAlignment="Center">
-                            <TextBlock x:Name="VersionBadgeText" Text="v6.3.1" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF"/>
+                            <TextBlock x:Name="VersionBadgeText" Text="v6.4.0" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF"/>
                         </Border>
                     </StackPanel>
                     <TextBlock x:Name="WhatsNewSubtitleText" Text="Universal Media Downloader has been updated. Here are the latest improvements and features." FontSize="12" Foreground="#94A3B8" TextWrapping="Wrap"/>
@@ -46,10 +46,10 @@
                         <StackPanel Spacing="4">
                             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                             <PathIcon Data="M11,21H10L11,14H7.5C6.92,14 6.93,13.68 7.12,13.34C7.31,13 7.17,13.25 7.19,13.22C8.48,10.94 10.42,7.54 13,3H14L13,10H16.5C17,10 17.06,10.33 16.9,10.66L16.83,10.81C12.94,17.6 11,21 11,21Z" Width="15" Height="15" Foreground="#A5B4FC" VerticalAlignment="Center"/>
-                            <TextBlock x:Name="ReleaseSummaryTitle" Text="Smooth Scrolling, Full-Window Tray Restore &amp; Instant Startup" FontSize="14" FontWeight="Bold" Foreground="#A5B4FC" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="ReleaseSummaryTitle" Text="Unified Engine &amp; Runtime Self-Repair (FFmpeg + Deno + EJS)" FontSize="14" FontWeight="Bold" Foreground="#A5B4FC" TextWrapping="Wrap" VerticalAlignment="Center"/>
                         </StackPanel>
                             <TextBlock x:Name="ReleaseSummaryDesc" FontSize="12" Foreground="#CBD5E1" TextWrapping="Wrap"
-                                       Text="Version 6.3.1 stops Download tab scroll-to-bottom hijacking, restores full-width/height maximized dimensions on open and tray click, removes startup and history-load UI freezes, and filters harmless generic-extractor warnings."/>
+                                       Text="Version 6.4.0 adds --repair-runtime / --update-tools backend diagnostics and upgrades Desktop Update Engine to verify and auto-bootstrap FFmpeg, Deno JS runtime, yt-dlp, and YouTube EJS challenge scripts in one click."/>
                         </StackPanel>
                     </Border>
 
@@ -57,46 +57,46 @@
                     <StackPanel Spacing="10">
                         <TextBlock x:Name="HighlightsHeader" Text="Key Highlights &amp; Improvements" FontSize="13" FontWeight="SemiBold" Foreground="#E2E8F0"/>
 
-                        <!-- Highlight Item 1: Independent Scroll -->
+                        <!-- Highlight Item 1: Runtime Diagnostics and Python CLI -->
                         <Border Background="#161620" CornerRadius="6" Padding="12,10" BorderBrush="#262636" BorderThickness="1">
                             <Grid ColumnDefinitions="Auto,12,*">
                                 <PathIcon Grid.Column="0" Data="M11,21H10L11,14H7.5C6.92,14 6.93,13.68 7.12,13.34C7.31,13 7.17,13.25 7.19,13.22C8.48,10.94 10.42,7.54 13,3H14L13,10H16.5C17,10 17.06,10.33 16.9,10.66L16.83,10.81C12.94,17.6 11,21 11,21Z" Width="18" Height="18" Foreground="#FBBF24" VerticalAlignment="Top"/>
                                 <StackPanel Grid.Column="2" Spacing="2">
-                                    <TextBlock x:Name="Feature1Title" Text="Fixed Download Tab Auto-Scroll Hijacking" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
-                                    <TextBlock x:Name="Feature1Desc" Text="Replaced ListBox.ScrollIntoView bubbling with local ScrollViewer scrolling and blocked QuickLogListBox bring-into-view events from pulling DownloadTabScrollViewer down." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="Feature1Title" Text="Runtime Tool Diagnostics &amp; Auto-Bootstrap" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                    <TextBlock x:Name="Feature1Desc" Text="Added repair_runtime_environment() and --repair-runtime / --update-tools CLI flags returning structured JSON readiness for FFmpeg, Deno, yt-dlp, and yt_dlp_ejs." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
 
-                        <!-- Highlight Item 2: Full-Size Tray Restore -->
+                        <!-- Highlight Item 2: Unified Update Engine UI Flow -->
                         <Border Background="#161620" CornerRadius="6" Padding="12,10" BorderBrush="#262636" BorderThickness="1">
                             <Grid ColumnDefinitions="Auto,12,*">
                                 <PathIcon Grid.Column="0" Data="M19,9H2V11H19V9M19,5H2V7H19V5M2,15H15V13H2V15M17,13V19L22,16L17,13Z" Width="18" Height="18" Foreground="#38BDF8" VerticalAlignment="Top"/>
                                 <StackPanel Grid.Column="2" Spacing="2">
-                                    <TextBlock x:Name="Feature2Title" Text="Full-Width &amp; Height Restore from System Tray" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
-                                    <TextBlock x:Name="Feature2Desc" Text="Fixed Win32 SW_RESTORE un-maximizing windows to 940x740; reopening the app or clicking the tray icon now preserves full maximized dimensions cleanly." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="Feature2Title" Text="One-Click Desktop Engine + Runtime Verification" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                    <TextBlock x:Name="Feature2Desc" Text="Upgraded Desktop Update Engine to chain yt-dlp update with DownloaderClient.RepairRuntimeAsync() and log detailed EN/AR runtime telemetry." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
 
-                        <!-- Highlight Item 3: Freeze-Free Startup & History -->
+                        <!-- Highlight Item 3: Smooth Scroll & Tray Restore (from v6.3.x) -->
                         <Border Background="#161620" CornerRadius="6" Padding="12,10" BorderBrush="#262636" BorderThickness="1">
                             <Grid ColumnDefinitions="Auto,12,*">
                                 <PathIcon Grid.Column="0" Data="M19,3L13,9L15,11L22,4V3M12,12.5A0.5,0.5 0 0,1 11.5,12A0.5,0.5 0 0,1 12,11.5A0.5,0.5 0 0,1 12.5,12A0.5,0.5 0 0,1 12,12.5M6,20A2,2 0 0,1 4,18C4,16.89 4.9,16 6,16A2,2 0 0,1 8,18C8,19.1 7.1,20 6,20M6,8A2,2 0 0,1 4,6C4,4.89 4.9,4 6,4A2,2 0 0,1 8,6C8,7.1 7.1,8 6,8M9.64,7.64C9.87,7.14 10,6.59 10,6A4,4 0 0,0 6,2A4,4 0 0,0 2,6A4,4 0 0,0 6,10C6.59,10 7.14,9.87 7.64,9.64L10,12L7.64,14.36C7.14,14.13 6.59,14 6,14A4,4 0 0,0 2,18A4,4 0 0,0 6,22A4,4 0 0,0 10,18C10,17.41 9.87,16.86 9.64,16.36L12,14L19,21H22V20L9.64,7.64Z" Width="18" Height="18" Foreground="#F472B6" VerticalAlignment="Top"/>
                                 <StackPanel Grid.Column="2" Spacing="2">
-                                    <TextBlock x:Name="Feature3Title" Text="Freeze-Free Startup &amp; Async History Thumbnails" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
-                                    <TextBlock x:Name="Feature3Desc" Text="Moved embedded binary hashing/extraction and PATH checks off the UI thread, staggered initial History/Subscriptions queries, and pre-decoded History thumbnails in the background." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="Feature3Title" Text="Smooth Scrolling, Full-Window Restore &amp; Fast Startup" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                    <TextBlock x:Name="Feature3Desc" Text="Includes independent log scroll isolation, full-size system tray restore, and off-UI-thread startup &amp; history thumbnail prewarming." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
 
-                        <!-- Highlight Item 4: Clean Generic Extractor Logs -->
+                        <!-- Highlight Item 4: Trim-Safe Source Generation -->
                         <Border Background="#161620" CornerRadius="6" Padding="12,10" BorderBrush="#262636" BorderThickness="1">
                             <Grid ColumnDefinitions="Auto,12,*">
                                 <PathIcon Grid.Column="0" Data="M19.35,10.04C18.67,6.59 15.64,4 12,4C9.11,4 6.6,5.64 5.35,8.04C2.34,8.36 0,10.91 0,14A6,6 0 0,0 6,20H19A5,5 0 0,0 24,15C24,12.36 21.95,10.22 19.35,10.04M14,13V17H10V13H7L12,8L17,13H14Z" Width="18" Height="18" Foreground="#4ADE80" VerticalAlignment="Top"/>
                                 <StackPanel Grid.Column="2" Spacing="2">
-                                    <TextBlock x:Name="Feature4Title" Text="Cleaner Generic Extractor Telemetry" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
-                                    <TextBlock x:Name="Feature4Desc" Text="Silenced harmless generic fallback / untested player warnings in live UI logs while surfacing targeted update &amp; cookie advice if extraction fails." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="Feature4Title" Text="Trim-Safe JSON &amp; Signed macOS .dmg Releases" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                    <TextBlock x:Name="Feature4Desc" Text="RuntimeRepairResult uses source-generated JSON for trimmed Setup/Desktop binaries, backed by reliable macOS HFS+ .dmg packaging." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
