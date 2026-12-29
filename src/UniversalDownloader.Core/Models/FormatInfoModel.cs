@@ -212,3 +212,33 @@ public record HistoryRecordModel
         }
     }
 }
+
+public record RuntimeRepairResult
+{
+    [JsonPropertyName("success")]
+    public bool Success { get; init; }
+
+    [JsonPropertyName("yt_dlp_version")]
+    public string YtDlpVersion { get; init; } = string.Empty;
+
+    [JsonPropertyName("ejs_available")]
+    public bool EjsAvailable { get; init; }
+
+    [JsonPropertyName("ejs_version")]
+    public string EjsVersion { get; init; } = string.Empty;
+
+    [JsonPropertyName("ffmpeg_path")]
+    public string FfmpegPath { get; init; } = string.Empty;
+
+    [JsonPropertyName("ffprobe_path")]
+    public string FfprobePath { get; init; } = string.Empty;
+
+    [JsonPropertyName("js_runtime_path")]
+    public string JsRuntimePath { get; init; } = string.Empty;
+
+    [JsonPropertyName("js_runtimes")]
+    public List<string> JsRuntimes { get; init; } = new();
+
+    [JsonPropertyName("message")]
+    public string Message { get; init; } = string.Empty;
+}

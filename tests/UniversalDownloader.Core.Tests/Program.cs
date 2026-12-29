@@ -1937,5 +1937,31 @@ RunTest("UpdateChecker.IsSetupInstalled and PickPlatformAsset distinguish Setup 
 });
 
 
+RunTest("DownloaderClient.ParseRuntimeRepairResult deserializes --repair-runtime JSON via source-generated context", () =>
+{
+    var sample = """
+        [Info] Starting...
+        {
+          "success": true,
+          "yt_dlp_version": "2026.12.06",
+          "ejs_available": true,
+          "ejs_version": "0.1.0",
+          "ffmpeg_path": "C:\\bin\\ffmpeg.exe",
+          "ffprobe_path": "C:\\bin\\ffprobe.exe",
+          "js_runtime_path": "C:\\bin\\deno.exe",
+          "js_runtimes": ["deno", "node"],
+          "message": "Runtime check complete (yt-dlp=2026.12.06, EJS=ready)."
+        }
+        """;
+    var parsed = DownloaderClient.ParseRuntimeRepairResult(sample);
+    AssertTrue(parsed != null && parsed.Success, "Parsed RuntimeRepairResult.Success is true");
+    AssertEqual("2026.12.06", parsed!.YtDlpVersion);
+    AssertTrue(parsed.EjsAvailable, "EjsAvailable parsed");
+    AssertEqual(2, parsed.JsRuntimes.Count);
+    AssertTrue(parsed.Message.Contains("EJS=ready"), "Summary message preserved");
+    AssertTrue(DownloaderClient.ParseRuntimeRepairResult("not json") == null, "Invalid output returns null");
+});
+
+
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;

@@ -199,3 +199,41 @@ def test_find_ffmpeg_skips_broken_binary_and_prefers_local(tmp_path: Path):
         found = find_ffmpeg()
         assert found is not None
         assert found == local_ff
+
+
+def test_repair_runtime_environment_and_cli_flag(monkeypatch, capsys, tmp_path):
+    """Verify repair_runtime_environment() and `cli.main(['--repair-runtime', '--json'])`."""
+    import json
+    from universal_downloader.cli import main
+    from universal_downloader.ffmpeg_manager import repair_runtime_environment
+
+    fake_ff = tmp_path / "ffmpeg"
+    fake_ff.write_text("ok", encoding="utf-8")
+    fake_deno = tmp_path / "deno"
+    fake_deno.write_text("ok", encoding="utf-8")
+
+    monkeypatch.setattr("universal_downloader.ffmpeg_manager.ensure_ffmpeg", lambda auto_download=True: fake_ff)
+    monkeypatch.setattr("universal_downloader.ffmpeg_manager.find_ffprobe", lambda: fake_ff)
+    monkeypatch.setattr("universal_downloader.ffmpeg_manager.ensure_js_runtime", lambda auto_download=True: fake_deno)
+
+    rep = repair_runtime_environment(auto_download=False)
+    assert rep["success"] is True
+    assert rep["ffmpeg_path"] == str(fake_ff)
+    assert rep["js_runtime_path"] == str(fake_deno)
+    assert "deno" in rep["js_runtimes"]
+    assert isinstance(rep["ejs_available"], bool)
+
+    with monkeypatch.context() as mp:
+        import types
+        fake_ejs = types.ModuleType("yt_dlp_ejs")
+        fake_ejs.__version__ = "0.9.0"
+        mp.setitem(os.sys.modules, "yt_dlp_ejs", fake_ejs)
+        rep_with_ejs = repair_runtime_environment(auto_download=False)
+        assert rep_with_ejs["ejs_available"] is True
+        assert rep_with_ejs["ejs_version"] == "0.9.0"
+
+    rc = main(["--repair-runtime", "--json"])
+    assert rc == 0
+    captured = json.loads(capsys.readouterr().out)
+    assert captured["success"] is True
+    assert captured["ffmpeg_path"] == str(fake_ff)

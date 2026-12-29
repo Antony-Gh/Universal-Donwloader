@@ -1312,9 +1312,24 @@ public partial class MainWindow : Window
             var result = await UpdateChecker.CheckAndDownloadEngineUpdateAsync(progress, token);
             if (result.Success)
             {
-                UpdateEngineText.Text = Localization.Get(lang, "EngineUpdated");
-                GlobalStatusText.Text = result.Message;
                 OnRawOutputReceived(this, $"[Engine] {result.Message}");
+            }
+            else
+            {
+                OnRawOutputReceived(this, $"[Engine] Warning: {result.Message}");
+            }
+
+            GlobalStatusText.Text = Localization.Get(lang, "VerifyingRuntime");
+            var runtime = await _client.RepairRuntimeAsync(token);
+            if (runtime != null && !string.IsNullOrWhiteSpace(runtime.Message))
+            {
+                OnRawOutputReceived(this, $"[Runtime] {runtime.Message}");
+            }
+
+            if (result.Success || (runtime?.Success == true))
+            {
+                UpdateEngineText.Text = Localization.Get(lang, "EngineUpdated");
+                GlobalStatusText.Text = runtime?.Message ?? result.Message;
             }
             else
             {

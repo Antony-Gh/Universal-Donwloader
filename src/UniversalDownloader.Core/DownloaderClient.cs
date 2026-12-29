@@ -1104,6 +1104,37 @@ public class DownloaderClient
     }
 
     /// <summary>
+    /// Verify and repair backend runtime tools (FFmpeg, Deno JS runtime, yt-dlp, and EJS scripts).
+    /// </summary>
+    public async Task<RuntimeRepairResult?> RepairRuntimeAsync(CancellationToken cancellationToken = default)
+    {
+        var arguments = new List<string>();
+        if (_scriptPath != null) arguments.Add($"\"{_scriptPath}\"");
+        arguments.Add("--repair-runtime");
+        arguments.Add("--json");
+
+        var output = await RunProcessAndCaptureOutputAsync(arguments, cancellationToken).ConfigureAwait(false);
+        return ParseRuntimeRepairResult(output);
+    }
+
+    public static RuntimeRepairResult? ParseRuntimeRepairResult(string? output)
+    {
+        if (string.IsNullOrWhiteSpace(output)) return null;
+        var start = output.IndexOf('{');
+        var end = output.LastIndexOf('}');
+        if (start >= 0 && end > start)
+        {
+            var candidate = output.Substring(start, end - start + 1);
+            try
+            {
+                return JsonSerializer.Deserialize(candidate, DownloaderJsonContext.Default.RuntimeRepairResult);
+            }
+            catch (JsonException) { }
+        }
+        return null;
+    }
+
+    /// <summary>
     /// Retrieve all configured channel/playlist subscriptions.
     /// </summary>
     public async Task<List<SubscriptionModel>> GetSubscriptionsAsync(CancellationToken cancellationToken = default)
@@ -1994,7 +2025,7 @@ public class DownloaderClient
             "--json-stream", "--metadata", "--formats", "--search", "--suggest", "--sniff",
             "--profile", "--cover", "--profile-image-url", "--history", "--history-clear",
             "--list-subscriptions", "--subscribe", "--unsubscribe", "--sync-subscriptions",
-            "--convert", "--register-native-host", "--transcribe-file", "--stems-file",
+            "--convert", "--register-native-host", "--repair-runtime", "--transcribe-file", "--stems-file",
             "--shrink-file", "--trim-file",
         };
         var operation = operationOptions.FirstOrDefault(arguments.Contains);
@@ -2017,6 +2048,7 @@ public class DownloaderClient
             "--sync-subscriptions" => "subscription sync",
             "--convert" => "media conversion",
             "--register-native-host" => "browser integration setup",
+            "--repair-runtime" => "runtime repair",
             "--transcribe-file" => "audio transcription",
             "--stems-file" => "audio stem separation",
             "--shrink-file" => "media compression",

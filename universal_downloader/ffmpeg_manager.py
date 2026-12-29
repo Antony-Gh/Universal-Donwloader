@@ -640,3 +640,53 @@ def ensure_js_runtime(
         return download_and_install_deno(progress_callback=progress_callback)
 
     return None
+
+
+def repair_runtime_environment(auto_download: bool = True) -> dict[str, object]:
+    """Verify and repair FFmpeg, Deno/JS runtime, and bundled yt-dlp + yt_dlp_ejs components."""
+    yt_dlp_ver = ""
+    try:
+        import yt_dlp
+        yt_dlp_ver = str(getattr(yt_dlp.version, "__version__", "") or "")
+    except Exception:
+        pass
+
+    ejs_available = False
+    ejs_ver = ""
+    try:
+        import yt_dlp_ejs
+        ejs_available = True
+        ejs_ver = str(getattr(yt_dlp_ejs, "__version__", "") or "bundled")
+    except Exception:
+        pass
+
+    ff_path = ensure_ffmpeg(auto_download=auto_download)
+    probe_path = find_ffprobe()
+    js_path = ensure_js_runtime(auto_download=auto_download)
+
+    discovered_runtimes: list[str] = []
+    for candidate in ("deno", "node", "bun", "quickjs", "qjs"):
+        if candidate == "deno" and js_path and js_path.name.lower().startswith("deno"):
+            discovered_runtimes.append("deno")
+        elif shutil.which(candidate):
+            discovered_runtimes.append(candidate)
+
+    ok = bool(ff_path or js_path or yt_dlp_ver)
+    summary_parts = [
+        f"yt-dlp={yt_dlp_ver or 'unavailable'}",
+        f"EJS={'ready' if ejs_available else 'remote-only'}",
+        f"FFmpeg={'ready' if ff_path else 'missing'}",
+        f"JSRuntime={','.join(discovered_runtimes) if discovered_runtimes else 'missing'}",
+    ]
+
+    return {
+        "success": ok,
+        "yt_dlp_version": yt_dlp_ver,
+        "ejs_available": ejs_available,
+        "ejs_version": ejs_ver,
+        "ffmpeg_path": str(ff_path) if ff_path else "",
+        "ffprobe_path": str(probe_path) if probe_path else "",
+        "js_runtime_path": str(js_path) if js_path else "",
+        "js_runtimes": discovered_runtimes,
+        "message": "Runtime check complete (" + ", ".join(summary_parts) + ").",
+    }

@@ -965,6 +965,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Request complete remote erasure of this installation's telemetry from Neon database.",
     )
     dev_group.add_argument(
+        "--repair-runtime",
+        "--update-tools",
+        action="store_true",
+        dest="repair_runtime",
+        help="Verify and bootstrap FFmpeg, Deno JS runtime, and YouTube EJS challenge solver components.",
+    )
+    dev_group.add_argument(
         "--credits",
         "--about",
         action="store_true",
@@ -1403,6 +1410,20 @@ def main(argv: Optional[list[str]] = None) -> int:
             else:
                 failure(msg, build_config(args))
         return 0 if ok else 1
+
+    # Runtime tool repair (FFmpeg + Deno + yt-dlp EJS solver verification)
+    if getattr(args, "repair_runtime", False):
+        from universal_downloader.ffmpeg_manager import repair_runtime_environment
+
+        report = repair_runtime_environment(auto_download=True)
+        if args.json_output or getattr(args, "json_stream", False):
+            print(json.dumps(report, indent=2))
+        else:
+            if report.get("success"):
+                success(str(report.get("message", "Runtime verified.")), build_config(args))
+            else:
+                failure(str(report.get("message", "Runtime repair failed.")), build_config(args))
+        return 0 if report.get("success") else 1
 
     # Custom Windows Protocol Handlers (downloader://)
     if getattr(args, "register_protocol", False):
