@@ -128,12 +128,12 @@ public sealed class LanFileShareServer : IDisposable
                 }
                 else if (path == "/info")
                 {
-                    var infoJson = JsonSerializer.Serialize(new
+                    var infoJson = JsonSerializer.Serialize(new LanFileShareInfo
                     {
-                        filename = FileName,
-                        size = FileSize,
-                        mime = GuessMimeType(FileName),
-                    });
+                        Filename = FileName,
+                        Size = FileSize,
+                        Mime = GuessMimeType(FileName),
+                    }, DownloaderJsonContext.Default.LanFileShareInfo);
                     await WriteTextResponseAsync(netStream, "200 OK", "application/json; charset=utf-8", method == "HEAD" ? string.Empty : infoJson);
                 }
                 else if (path == "/download")

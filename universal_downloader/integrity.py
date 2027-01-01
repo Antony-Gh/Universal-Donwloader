@@ -59,6 +59,17 @@ def compute_file_hash(file_path: Path, algo: str = "sha256") -> str:
     return hasher.hexdigest()
 
 
+def compute_fast_fingerprint(file_path: Path, sample_bytes: int = 65536) -> str:
+    """
+    Compute a sub-millisecond O(sample_bytes) fingerprint (`<size>:<16-hex>`) using the C++17
+    `ud_native` library when available (falling back seamlessly to pure Python).
+    """
+    from universal_downloader.native_accel import fast_file_fingerprint
+
+    size, digest = fast_file_fingerprint(Path(file_path), sample_bytes=sample_bytes)
+    return f"{size}:{digest:016x}"
+
+
 def deduce_hash_algorithm(hash_str: str) -> Optional[str]:
     """Deduce algorithm name from clean hexadecimal hash length."""
     h = hash_str.strip().lower()

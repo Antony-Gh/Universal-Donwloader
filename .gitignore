@@ -53,3 +53,6 @@ android-signing-secrets.txt
 *.rej
 instructions.txt
 .universal_downloader/
+universal_downloader/_native/*.dll
+universal_downloader/_native/*.so
+universal_downloader/_native/*.dylib

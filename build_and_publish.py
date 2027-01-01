@@ -220,7 +220,12 @@ def _prepare_backend_output_path(dist_bin: Path) -> None:
 
 
 def build_python_backend() -> Optional[Path]:
-    """Build standalone Python executable via PyInstaller for the current host OS."""
+    """Build optional C++17 native accelerator and standalone Python executable via PyInstaller."""
+    build_native_script = ROOT_DIR / "scripts" / "build_native.py"
+    if build_native_script.exists():
+        print_step("Building C++17 Native Accelerator (ud_native)")
+        run_command([sys.executable, str(build_native_script)], check=False)
+
     print_step("Compiling Python Backend with PyInstaller")
     try:
         # Check if pyinstaller is installed
@@ -361,6 +366,8 @@ def publish_dotnet_target(project_path: Path, rid: str, output_dir: Path) -> boo
         "-p:PublishSingleFile=true",
         "-p:IncludeNativeLibrariesForSelfExtract=true",
         "-p:EnableCompressionInSingleFile=false",
+        "-p:PublishTrimmed=true",
+        "-p:TrimMode=partial",
         "-o", str(output_dir),
     ]
 

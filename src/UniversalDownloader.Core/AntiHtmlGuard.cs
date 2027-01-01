@@ -39,6 +39,22 @@ public static class AntiHtmlGuard
         "recaptcha"
     };
 
+    private static readonly (string Label, byte[] AsciiLowerBytes)[] ChallengeSignatureBytes = BuildChallengeSignatureBytes();
+
+    private static (string Label, byte[] AsciiLowerBytes)[] BuildChallengeSignatureBytes()
+    {
+        var list = new (string, byte[])[ChallengeSignatures.Length];
+        for (int i = 0; i < ChallengeSignatures.Length; i++)
+        {
+            list[i] = (ChallengeSignatures[i], Encoding.ASCII.GetBytes(ChallengeSignatures[i]));
+        }
+        return list;
+    }
+
+    private static readonly byte[] PrefixDoctypeHtml = Encoding.ASCII.GetBytes("<!doctype html");
+    private static readonly byte[] PrefixHtml = Encoding.ASCII.GetBytes("<html");
+    private static readonly byte[] PrefixXml = Encoding.ASCII.GetBytes("<?xml");
+
     /// <summary>
     /// Checks whether the given filename or path has a recognized binary extension.
     /// </summary>
@@ -84,25 +100,41 @@ public static class AntiHtmlGuard
         if (bodySample != null && bodySample.Length > 0)
         {
             var len = Math.Min(bodySample.Length, 8192);
-            var text = Encoding.UTF8.GetString(bodySample, 0, len).Trim().ToLowerInvariant();
+            var sampleSpan = bodySample.AsSpan(0, len);
+            int start = 0;
+            while (start < sampleSpan.Length && sampleSpan[start] <= 0x20)
+                start++;
+            var trimmed = sampleSpan.Slice(start);
 
-            if (text.StartsWith("<!doctype html", StringComparison.Ordinal) ||
-                text.StartsWith("<html", StringComparison.Ordinal) ||
-                text.StartsWith("<?xml", StringComparison.Ordinal))
+            if (StartsWithAsciiIgnoreCase(trimmed, PrefixDoctypeHtml) ||
+                StartsWithAsciiIgnoreCase(trimmed, PrefixHtml) ||
+                StartsWithAsciiIgnoreCase(trimmed, PrefixXml))
             {
                 return (true, "Response content begins with HTML/XML markup");
             }
 
-            foreach (var sig in ChallengeSignatures)
+            foreach (var (label, needle) in ChallengeSignatureBytes)
             {
-                if (text.Contains(sig, StringComparison.Ordinal))
+                if (NativeAccelerator.ContainsAsciiIgnoreCase(sampleSpan, needle))
                 {
-                    return (true, $"Anti-bot or authentication barrier detected ('{sig}')");
+                    return (true, $"Anti-bot or authentication barrier detected ('{label}')");
                 }
             }
         }
 
         return (false, string.Empty);
+    }
+
+    private static bool StartsWithAsciiIgnoreCase(ReadOnlySpan<byte> source, ReadOnlySpan<byte> lowerPrefix)
+    {
+        if (source.Length < lowerPrefix.Length) return false;
+        for (int i = 0; i < lowerPrefix.Length; i++)
+        {
+            byte b = source[i];
+            if (b >= (byte)'A' && b <= (byte)'Z') b = (byte)(b + 32);
+            if (b != lowerPrefix[i]) return false;
+        }
+        return true;
     }
 
     /// <summary>

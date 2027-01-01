@@ -744,7 +744,7 @@ public static class PlatformUtils
 
         public MEMORYSTATUSEX()
         {
-            dwLength = (uint)Marshal.SizeOf(typeof(MEMORYSTATUSEX));
+            dwLength = (uint)Marshal.SizeOf<MEMORYSTATUSEX>();
         }
     }
 
@@ -957,7 +957,9 @@ public static class PlatformUtils
             connectionString = cleanToken;
         }
 
-        var jsonPayload = System.Text.Json.JsonSerializer.Serialize(new { query = sqlQuery });
+        var jsonPayload = System.Text.Json.JsonSerializer.Serialize(
+            new NeonSqlQueryRequest { Query = sqlQuery },
+            DownloaderJsonContext.Default.NeonSqlQueryRequest);
         var req = new HttpRequestMessage(HttpMethod.Post, targetUrl)
         {
             Content = new StringContent(jsonPayload, System.Text.Encoding.UTF8, "application/json")

@@ -140,7 +140,7 @@ public static class HuggingFaceClient
             {
                 foreach (var item in treeDoc.RootElement.EnumerateArray())
                 {
-                    var file = JsonSerializer.Deserialize<HuggingFaceModelFile>(item.GetRawText());
+                    var file = JsonSerializer.Deserialize(item.GetRawText(), DownloaderJsonContext.Default.HuggingFaceModelFile);
                     if (file != null && file.Type == "file")
                     {
                         info.Files.Add(file);

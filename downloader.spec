@@ -5,6 +5,7 @@ Compiles downloader.py and the universal_downloader package into a
 standalone, single-file Windows executable (downloader.exe).
 """
 
+import os
 import sys
 from PyInstaller.utils.hooks import collect_all, collect_submodules, collect_data_files
 
@@ -14,6 +15,11 @@ block_cipher = None
 extra_binaries = []
 extra_datas = []
 extra_hidden = []
+_native_dir = os.path.join("universal_downloader", "_native")
+if os.path.isdir(_native_dir):
+    for _fname in os.listdir(_native_dir):
+        if _fname.endswith((".dll", ".so", ".dylib")):
+            extra_binaries.append((os.path.join(_native_dir, _fname), os.path.join("universal_downloader", "_native")))
 for _pkg in ("curl_cffi", "yt_dlp_ejs", "yt_dlp_plugins"):
     try:
         _c_datas, _c_bins, _c_hidden = collect_all(_pkg)

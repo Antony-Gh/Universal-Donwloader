@@ -1963,5 +1963,91 @@ RunTest("DownloaderClient.ParseRuntimeRepairResult deserializes --repair-runtime
 });
 
 
+RunTest("DownloaderJsonContext source-generated serialization handles Core & UI payloads with reflection disabled", () =>
+{
+    var shareInfo = new LanFileShareInfo { Filename = "clip.mp4", Size = 1024, Mime = "video/mp4" };
+    var shareJson = JsonSerializer.Serialize(shareInfo, DownloaderJsonContext.Default.LanFileShareInfo);
+    var shareBack = JsonSerializer.Deserialize(shareJson, DownloaderJsonContext.Default.LanFileShareInfo);
+    AssertEqual("clip.mp4", shareBack?.Filename);
+    AssertEqual(1024L, shareBack?.Size ?? 0L);
+
+    var sqlReq = new NeonSqlQueryRequest { Query = "SELECT 1" };
+    var sqlJson = JsonSerializer.Serialize(sqlReq, DownloaderJsonContext.Default.NeonSqlQueryRequest);
+    AssertTrue(sqlJson.Contains("SELECT 1"), "NeonSqlQueryRequest serialized");
+
+    var telPayload = new TelemetrySamplePayload
+    {
+        InstallId = "abc",
+        AppVersion = "6.5.0",
+        DeviceType = "Desktop PC",
+        OsName = "Windows",
+        CpuCores = 8,
+        CpuArch = "X64",
+        FriendTag = "None"
+    };
+    var telJson = JsonSerializer.Serialize(telPayload, DownloaderJsonContext.Default.TelemetrySamplePayload);
+    AssertTrue(telJson.Contains("\"cpu_cores\": 8"), "TelemetrySamplePayload serialized via source-gen");
+
+    var rules = RulesStore.GetDefaultRules();
+    var rulesJson = JsonSerializer.Serialize(rules, DownloaderJsonContext.Default.ListRoutingRuleModel);
+    var rulesBack = JsonSerializer.Deserialize(rulesJson, DownloaderJsonContext.Default.ListRoutingRuleModel);
+    AssertEqual(rules.Count, rulesBack?.Count ?? 0);
+
+    var hfJson = """{"path":"Qwen2.5.Q4_K_M.gguf","size":4200000000,"oid":"deadbeef","type":"file"}""";
+    var hf = JsonSerializer.Deserialize(hfJson, DownloaderJsonContext.Default.HuggingFaceModelFile);
+    AssertEqual("Qwen2.5.Q4_K_M.gguf", hf?.Path);
+
+    var sbJson = """{"category":"sponsor","actionType":"skip","segment":[10.5,25.0]}""";
+    var sb = JsonSerializer.Deserialize(sbJson, DownloaderJsonContext.Default.SponsorBlockSegment);
+    AssertTrue(sb != null && Math.Abs(sb.Duration - 14.5) < 0.001, "SponsorBlockSegment parsed");
+});
+
+
+RunTest("NativeAccelerator C++17 library (ud_native) matches managed fallbacks bit-for-bit", () =>
+{
+    AssertTrue(NativeAccelerator.IsNativeLoaded, $"Expected ud_native to load cleanly (LoadedLibraryPath={NativeAccelerator.LoadedLibraryPath})");
+    AssertEqual(1U, NativeAccelerator.AbiVersion);
+
+    byte[] vec = System.Text.Encoding.ASCII.GetBytes("123456789");
+    AssertEqual(0xCBF43926U, NativeAccelerator.ComputeCrc32(vec));
+    AssertEqual(NativeAccelerator.ComputeCrc32Managed(vec), NativeAccelerator.ComputeCrc32(vec));
+
+    byte[] jpegStream = { 0x00, 0xFF, 0xD8, 0x41, 0x42, 0xFF, 0xD9, 0xFF, 0xD8, 0x99 };
+    int rc1 = NativeAccelerator.FindJpegBounds(jpegStream, 0, out int soi1, out int eoi1);
+    int rc1m = NativeAccelerator.FindJpegBoundsManaged(jpegStream, 0, out int soi1m, out int eoi1m);
+    AssertEqual(1, rc1);
+    AssertEqual(rc1m, rc1);
+    AssertEqual(soi1m, soi1);
+    AssertEqual(eoi1m, eoi1);
+
+    int rc2 = NativeAccelerator.FindJpegBounds(jpegStream, eoi1, out int soi2, out int eoi2);
+    AssertEqual(0, rc2);
+    AssertEqual(7, soi2);
+    AssertEqual(0, eoi2);
+
+    byte[] htmlBytes = System.Text.Encoding.UTF8.GetBytes("<!DOCTYPE html><html><title>Just a Moment...</title></html>");
+    AssertTrue(NativeAccelerator.ContainsAsciiIgnoreCase(htmlBytes, System.Text.Encoding.ASCII.GetBytes("just a moment...")), "Case-insensitive native ASCII match");
+    AssertTrue(!NativeAccelerator.ContainsAsciiIgnoreCase(htmlBytes, System.Text.Encoding.ASCII.GetBytes("cf-turnstile")), "Non-matching ASCII needle returns false");
+
+    var tempFile = Path.Combine(Path.GetTempPath(), $"ud_native_فيديو_{Guid.NewGuid():N}.mp4");
+    try
+    {
+        var payload = new byte[200_000];
+        new Random(42).NextBytes(payload);
+        File.WriteAllBytes(tempFile, payload);
+
+        AssertTrue(NativeAccelerator.TryComputeFastFileFingerprint(tempFile, out long nSize, out ulong nDigest, 16384), "Native fast fingerprint succeeded");
+        AssertTrue(NativeAccelerator.TryComputeFastFileFingerprintManaged(tempFile, 16384, out long mSize, out ulong mDigest), "Managed fast fingerprint succeeded");
+        AssertEqual((long)payload.Length, nSize);
+        AssertEqual(mSize, nSize);
+        AssertEqual(mDigest, nDigest);
+    }
+    finally
+    {
+        try { File.Delete(tempFile); } catch { }
+    }
+});
+
+
 Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;

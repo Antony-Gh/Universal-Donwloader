@@ -884,17 +884,19 @@ public partial class MainWindow : Window
 
         if (showInfo)
         {
-            var samplePayload = new
+            var samplePayload = new TelemetrySamplePayload
             {
-                install_id = "00000000-0000-0000-0000-000000000000",
-                app_version = "4.0.0",
-                device_type = "Desktop PC",
-                os_name = Environment.OSVersion.ToString(),
-                cpu_cores = Environment.ProcessorCount,
-                cpu_arch = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString(),
-                friend_tag = _settings.FriendTag ?? "None (Standard User)"
+                InstallId = "00000000-0000-0000-0000-000000000000",
+                AppVersion = "4.0.0",
+                DeviceType = "Desktop PC",
+                OsName = Environment.OSVersion.ToString(),
+                CpuCores = Environment.ProcessorCount,
+                CpuArch = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString(),
+                FriendTag = _settings.FriendTag ?? "None (Standard User)"
             };
-            TelemetryPayloadTextBox.Text = System.Text.Json.JsonSerializer.Serialize(samplePayload, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+            TelemetryPayloadTextBox.Text = System.Text.Json.JsonSerializer.Serialize(
+                samplePayload,
+                DownloaderJsonContext.Default.TelemetrySamplePayload);
         }
     }
 

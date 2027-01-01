@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -266,57 +267,39 @@ public sealed class EmbeddedClipPlayer : IDisposable
     /// <summary>
     /// Extracts complete JPEG frames (SOI 0xFF 0xD8 .. EOI 0xFF 0xD9) from an accumulated byte buffer,
     /// leaving any trailing partial frame bytes untouched in <paramref name="buffer"/>.
+    /// Uses native SIMD-accelerated scanning when available.
     /// </summary>
     public static List<byte[]> ExtractCompleteJpegFrames(List<byte> buffer)
     {
         var frames = new List<byte[]>();
         if (buffer.Count < 4) return frames;
 
+        var span = CollectionsMarshal.AsSpan(buffer);
         int searchFrom = 0;
-        while (searchFrom < buffer.Count - 1)
+        int partialSoi = -1;
+
+        while (searchFrom < span.Length - 1)
         {
-            int soi = -1;
-            for (int i = searchFrom; i < buffer.Count - 1; i++)
-            {
-                if (buffer[i] == 0xFF && buffer[i + 1] == 0xD8)
-                {
-                    soi = i;
-                    break;
-                }
-            }
-            if (soi < 0)
+            int status = NativeAccelerator.FindJpegBounds(span, searchFrom, out int soi, out int eoi);
+            if (status < 0)
             {
                 buffer.Clear();
                 return frames;
             }
-
-            int eoi = -1;
-            for (int j = soi + 2; j < buffer.Count - 1; j++)
+            if (status == 0)
             {
-                if (buffer[j] == 0xFF && buffer[j + 1] == 0xD9)
-                {
-                    eoi = j + 2;
-                    break;
-                }
-            }
-            if (eoi < 0)
-            {
-                if (soi > 0)
-                {
-                    buffer.RemoveRange(0, soi);
-                }
-                return frames;
+                partialSoi = soi;
+                break;
             }
 
-            var frame = new byte[eoi - soi];
-            buffer.CopyTo(soi, frame, 0, frame.Length);
-            frames.Add(frame);
+            frames.Add(span.Slice(soi, eoi - soi).ToArray());
             searchFrom = eoi;
         }
 
-        if (searchFrom > 0)
+        int trimCount = partialSoi >= 0 ? partialSoi : searchFrom;
+        if (trimCount > 0)
         {
-            buffer.RemoveRange(0, searchFrom);
+            buffer.RemoveRange(0, trimCount);
         }
         return frames;
     }

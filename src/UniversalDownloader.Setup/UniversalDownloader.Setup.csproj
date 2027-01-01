@@ -5,7 +5,10 @@
     <TargetFramework>net9.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
     <ApplicationTitle>Universal Media Downloader Setup</ApplicationTitle>
     <AssemblyName>UniversalDownloader-Setup</AssemblyName>
     <ApplicationIcon>..\UniversalDownloader.Avalonia\Assets\app-icon.ico</ApplicationIcon>

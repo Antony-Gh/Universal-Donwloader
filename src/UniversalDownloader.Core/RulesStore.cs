@@ -109,12 +109,6 @@ public static class RulesStore
     public static string DefaultRulesPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".universal_downloader", "rules.json");
 
-    private static readonly JsonSerializerOptions JsonOpts = new()
-    {
-        WriteIndented = true,
-        PropertyNameCaseInsensitive = true,
-    };
-
     public static List<RoutingRuleModel> GetDefaultRules() => new()
     {
         new RoutingRuleModel
@@ -164,7 +158,7 @@ public static class RulesStore
             if (File.Exists(target))
             {
                 var json = File.ReadAllText(target);
-                var parsed = JsonSerializer.Deserialize<List<RoutingRuleModel>>(json, JsonOpts);
+                var parsed = JsonSerializer.Deserialize(json, DownloaderJsonContext.Default.ListRoutingRuleModel);
                 if (parsed != null) return parsed;
             }
         }
@@ -180,7 +174,7 @@ public static class RulesStore
         if (!string.IsNullOrWhiteSpace(dir))
             Directory.CreateDirectory(dir);
 
-        var json = JsonSerializer.Serialize(rules.ToList(), JsonOpts);
+        var json = JsonSerializer.Serialize(rules.ToList(), DownloaderJsonContext.Default.ListRoutingRuleModel);
         File.WriteAllText(target, json);
     }
 }

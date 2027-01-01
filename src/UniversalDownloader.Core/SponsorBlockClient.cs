@@ -46,6 +46,8 @@ public static class SponsorBlockClient
         Timeout = TimeSpan.FromSeconds(5)
     };
 
+    private static readonly string[] SkipMuteActions = { "skip", "mute" };
+
     public static string GetHashPrefix(string videoId)
     {
         if (string.IsNullOrWhiteSpace(videoId)) return string.Empty;
@@ -68,8 +70,8 @@ public static class SponsorBlockClient
         {
             var prefix = GetHashPrefix(videoId);
             var cats = categories ?? new[] { "sponsor", "intro", "outro", "selfpromo", "interaction" };
-            var catsJson = Uri.EscapeDataString(JsonSerializer.Serialize(cats));
-            var actionsJson = Uri.EscapeDataString(JsonSerializer.Serialize(new[] { "skip", "mute" }));
+            var catsJson = Uri.EscapeDataString(JsonSerializer.Serialize(cats, DownloaderJsonContext.Default.StringArray));
+            var actionsJson = Uri.EscapeDataString(JsonSerializer.Serialize(SkipMuteActions, DownloaderJsonContext.Default.StringArray));
             var url = $"{apiUrl.TrimEnd('/')}/api/skipSegments/{prefix}?categories={catsJson}&actionTypes={actionsJson}";
 
             using var req = new HttpRequestMessage(HttpMethod.Get, url);
@@ -91,7 +93,7 @@ public static class SponsorBlockClient
                     {
                         foreach (var segEl in segsProp.EnumerateArray())
                         {
-                            var seg = JsonSerializer.Deserialize<SponsorBlockSegment>(segEl.GetRawText());
+                            var seg = JsonSerializer.Deserialize(segEl.GetRawText(), DownloaderJsonContext.Default.SponsorBlockSegment);
                             if (seg != null && seg.End > seg.Start)
                             {
                                 results.Add(seg);
