@@ -1,0 +1,4 @@
+Universal Media Downloader v6.6.0
+- Full .NET 9 trimming and NativeAOT analyzer readiness with zero-reflection JSON and compiled XAML bindings.
+- Optional C++17 ud_native acceleration library for JPEG preview scanning, CRC-32, and fast media fingerprinting while preserving Python yt-dlp compatibility.
+- Synced desktop, Android, Homebrew, WinGet, and F-Droid release metadata for v6.6.0.

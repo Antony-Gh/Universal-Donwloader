@@ -2,6 +2,24 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [6.6.0] - 2027-01-01
+
+### .NET Trimming & NativeAOT Readiness + C++17 `ud_native` Accelerator
+
+Universal Media Downloader v6.6.0 eliminates all remaining reflection-based serialization and XAML binding paths across the .NET 9 desktop core, UI, and installer while adding an optional C++17 native acceleration shared library (`ud_native`) shared by both C# and Python.
+
+### Added & Improved
+
+- **Full `.NET 9` Trimming & NativeAOT Readiness (`UniversalDownloader.Core`, `Avalonia`, `Setup`)**:
+  - Converted all remaining reflection `JsonSerializer` calls (`LanFileShareServer`, `HuggingFaceClient`, `PlatformUtils`, `RulesStore`, `SponsorBlockClient`, and `MainWindow`) to source-generated `DownloaderJsonContext`, and replaced `Marshal.SizeOf(typeof(...))` with generic `Marshal.SizeOf<T>()`.
+  - Enabled `<IsAotCompatible>true</IsAotCompatible>`, `<JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>`, `<AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>`, `<EnableTrimAnalyzer>true</EnableTrimAnalyzer>`, and `<EnableAotAnalyzer>true</EnableAotAnalyzer>` with zero analyzer warnings.
+  - Enabled `<PublishTrimmed>true</PublishTrimmed>` (`TrimMode=partial`) for `UniversalDownloader.Avalonia` releases across Windows, Linux, and macOS.
+- **C++17 Native Acceleration Library (`native/ud_native.cpp`, `NativeAccelerator.cs`, `native_accel.py`)**:
+  - Added a cross-platform C++17 shared library (`ud_native.dll` / `libud_native.so` / `libud_native.dylib`) built via `scripts/build_native.py` and bundled into CI and release packages.
+  - Implemented `std::memchr`-accelerated JPEG SOI/EOI scanning (`EmbeddedClipPlayer.ExtractCompleteJpegFrames`), Slice-by-8 IEEE 802.3 CRC-32, zero-allocation ASCII challenge detection (`AntiHtmlGuard`), and >4 GB-safe fast media fingerprinting (`integrity.compute_fast_fingerprint`), with bit-identical C# and Python fallbacks when absent.
+
+---
+
 ## [6.5.0] - 2026-12-29
 
 ### Automated WinGet & Homebrew CI Sync, F-Droid Build Recipe & Store Documentation

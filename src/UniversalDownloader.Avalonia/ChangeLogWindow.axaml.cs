@@ -11,7 +11,7 @@ public partial class ChangeLogWindow : Window
 {
     private readonly bool _isArabic;
 
-    public ChangeLogWindow() : this("6.5.0", false)
+    public ChangeLogWindow() : this("6.6.0", false)
     {
     }
 
@@ -36,20 +36,20 @@ public partial class ChangeLogWindow : Window
             WhatsNewSubtitleText.Text = "تم تحديث برنامج Universal Media Downloader بنجاح. إليك أبرز المزايا والإصلاحات الجديدة.";
             ReleaseStatusBadge.Text = "أحدث إصدار";
             HighlightsHeader.Text = "أبرز التحسينات والمزايا الجديدة";
-            ReleaseSummaryTitle.Text = "أتمتة متاجر الحزم ووصفة F-Droid وتوثيق التوقيع";
-            ReleaseSummaryDesc.Text = "يضيف الإصدار 6.5.0 توليد وصفة بناء F-Droid وIzzyOnDroid، ومهام نشر تلقائية لـ WinGet وHomebrew Tap بعد كل إصدار على GitHub، ودليل إعداد مفاتيح التوقيع.";
+            ReleaseSummaryTitle.Text = "جاهزية NativeAOT والتقليص + مكتبة C++17 للسرعة الفائقة";
+            ReleaseSummaryDesc.Text = "يفرض الإصدار 6.6.0 توليد كود JSON في وقت الترجمة وربط XAML المترجم وبناءات مقلّصة عبر ويندوز ولينكس وماك، مع مكتبة C++17 الأصلية (ud_native) لتسريع مسح إطارات المعاينة وبصمة الملفات.";
 
-            Feature1Title.Text = "وصفة بناء F-Droid وIzzyOnDroid";
-            Feature1Desc.Text = "توليد ملف packaging/fdroid/com.universaldownloader.app.yml متوافقاً مع أرقام إصدار Gradle ولقطات Fastlane.";
+            Feature1Title.Text = "جاهزية كاملة للتقليص وNativeAOT";
+            Feature1Desc.Text = "تحويل جميع استدعاءات JSON وربط XAML إلى DownloaderJsonContext والربط المترجم دون أي تحذيرات IL2026 أو IL3050.";
 
-            Feature2Title.Text = "تحديث WinGet وHomebrew Tap تلقائياً";
-            Feature2Desc.Text = "إضافة مهام publish-homebrew-tap وpublish-winget التي تنشر التحديثات تلقائياً عند توفر مفاتيح CI.";
+            Feature2Title.Text = "مكتبة C++17 الأصلية (ud_native) للغتي C# وبايثون";
+            Feature2Desc.Text = "تسريع فحص إطارات JPEG، وحساب CRC-32 وFNV-1a64، وكشف صفحات التحدي، وبصمة الوسائط الكبيرة مع بدائل متطابقة تماماً عند غياب المكتبة.";
 
-            Feature3Title.Text = "إصلاح بيئة التشغيل وسلاسة سطح المكتب";
-            Feature3Desc.Text = "يتضمن فحص وإصلاح FFmpeg وDeno وEJS، وعزل تمرير السجلات، واستعادة النافذة كاملة من شريط النظام.";
+            Feature3Title.Text = "حزم سطح مكتب أصغر وأسرع إقلاعاً";
+            Feature3Desc.Text = "تفعيل PublishTrimmed لحزم UniversalDownloader عبر ويندوز ولينكس وماك مع المثبتات الخفيفة والمجمّعة.";
 
-            Feature4Title.Text = "توثيق أسرار التوقيع والمتاجر";
-            Feature4Desc.Text = "إضافة ملف packaging/README.md لشرح أسرار التوقيع الرقمي لنظامي ويندوز وأندرويد ومتاجر الحزم.";
+            Feature4Title.Text = "حفظ توافق محرك yt-dlp بالكامل";
+            Feature4Desc.Text = "إبقاء محرك universal_downloader بلغة بايثون لدعم التحديثات السريعة ومحلل تحديات EJS على جميع المنصات.";
 
             FullChangelogHeader.Text = "سجل التغييرات الكامل";
             ViewOnlineButton.Content = "عرض السجل كاملاً على GitHub";
