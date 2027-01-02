@@ -520,6 +520,46 @@ internal static class Program
                 $"Dispatcher.UIThread must not use NullDispatcherImpl (got {impl?.GetType().FullName ?? "null"})");
         });
 
+        Run("Program single-instance protocol normalization and NamedPipe IPC handoff work end-to-end", () =>
+        {
+            AssertEqual(
+                "https://www.youtube.com/watch?v=dQw4w9WgXcQ#mp3",
+                global::UniversalDownloader.Avalonia.Program.NormalizeArgumentUrl("downloader://https://www.youtube.com/watch?v=dQw4w9WgXcQ#mp3"));
+            AssertEqual(
+                "https://www.tiktok.com/@u/video/123",
+                global::UniversalDownloader.Avalonia.Program.NormalizeArgumentUrl("udloader://download?url=https%3A%2F%2Fwww.tiktok.com%2F%40u%2Fvideo%2F123"));
+
+            AssertEqual("HUD", global::UniversalDownloader.Avalonia.Program.BuildIpcPayloadFromArgs(new[] { "--minimized", "--hud" }));
+            AssertEqual("URL https://youtu.be/abc", global::UniversalDownloader.Avalonia.Program.BuildIpcPayloadFromArgs(new[] { "--lang", "udloader://https://youtu.be/abc" }));
+            AssertEqual("OPEN", global::UniversalDownloader.Avalonia.Program.BuildIpcPayloadFromArgs(Array.Empty<string>()));
+
+            var testPipe = $"UD_TestPipe_{Guid.NewGuid():N}";
+            string? receivedLine = null;
+            using var ready = new System.Threading.ManualResetEventSlim(false);
+            var serverTask = System.Threading.Tasks.Task.Run(() =>
+            {
+                using var server = new System.IO.Pipes.NamedPipeServerStream(
+                    testPipe,
+                    System.IO.Pipes.PipeDirection.In,
+                    1,
+                    System.IO.Pipes.PipeTransmissionMode.Byte,
+                    System.IO.Pipes.PipeOptions.Asynchronous);
+                ready.Set();
+                server.WaitForConnection();
+                using var reader = new System.IO.StreamReader(server, System.Text.Encoding.UTF8);
+                receivedLine = reader.ReadLine();
+            });
+
+            AssertTrue(ready.Wait(3000), "Named pipe test server started");
+            bool sent = global::UniversalDownloader.Avalonia.Program.TryForwardToExistingInstance(
+                new[] { "udloader://download?url=https%3A%2F%2Fexample.com%2Fmedia.mp4" },
+                pipeName: testPipe,
+                timeoutMs: 2000);
+            AssertTrue(sent, "TryForwardToExistingInstance connected and wrote payload");
+            AssertTrue(serverTask.Wait(3000), "Named pipe server received message");
+            AssertEqual("URL https://example.com/media.mp4", receivedLine);
+        });
+
         Run("UniversalDownloader.Setup: CLI parsing, headless SetupMainWindow navigation, and SetupEngine install/uninstall", () =>
         {
             // Verify default install directories never contain spaces

@@ -67,10 +67,53 @@ def write_native_message(payload: dict[str, Any], stream: Optional[BinaryIO] = N
     dst.flush()
 
 
-def forward_to_desktop_ipc(payload: str) -> bool:
-    """Send command to active Universal Downloader desktop app via named pipe."""
-    if sys.platform != "win32":
+def _posix_ipc_socket_candidates(pipe_name: str = "UniversalDownloader_IPC") -> list[Path]:
+    """Return candidate Unix domain socket paths used by .NET NamedPipeServerStream on POSIX."""
+    import tempfile
+
+    sock_name = f"CoreFxPipe_{pipe_name}"
+    candidates = [
+        Path(tempfile.gettempdir()) / sock_name,
+        Path("/tmp") / sock_name,
+    ]
+    seen: list[Path] = []
+    for p in candidates:
+        if p not in seen:
+            seen.append(p)
+    return seen
+
+
+def _forward_via_unix_socket(payload: str, socket_paths: list[Path], timeout_sec: float = 0.5) -> bool:
+    import socket
+
+    if not hasattr(socket, "AF_UNIX"):
         return False
+
+    data = (payload.strip() + "\n").encode("utf-8")
+    for sock_path in socket_paths:
+        if not sock_path.exists():
+            continue
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+                client.settimeout(timeout_sec)
+                client.connect(str(sock_path))
+                client.sendall(data)
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def forward_to_desktop_ipc(
+    payload: str,
+    pipe_name: str = "UniversalDownloader_IPC",
+    posix_socket_paths: Optional[list[Path]] = None,
+) -> bool:
+    """Send command to active Universal Downloader desktop app via named pipe (Windows) or Unix socket (Linux/macOS)."""
+    if sys.platform != "win32" or posix_socket_paths is not None:
+        candidates = posix_socket_paths if posix_socket_paths is not None else _posix_ipc_socket_candidates(pipe_name)
+        return _forward_via_unix_socket(payload, candidates)
+
     try:
         import ctypes
         from ctypes import wintypes
@@ -102,7 +145,7 @@ def forward_to_desktop_ipc(payload: str) -> bool:
         INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
 
         handle = kernel32.CreateFileW(
-            r"\\.\pipe\UniversalDownloader_IPC",
+            rf"\\.\pipe\{pipe_name}",
             GENERIC_WRITE,
             0,
             None,

@@ -99,59 +99,74 @@ sealed class Program
     {
         if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
         var trimmed = raw.Trim();
-        if (trimmed.StartsWith("udloader://", StringComparison.OrdinalIgnoreCase))
+        string? stripped = null;
+        foreach (var prefix in new[] { "udloader://", "udloader:", "downloader://", "downloader:" })
         {
-            trimmed = trimmed.Substring(11).TrimStart('/');
-            try { trimmed = Uri.UnescapeDataString(trimmed); } catch { }
+            if (trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                stripped = trimmed.Substring(prefix.Length).TrimStart('/');
+                break;
+            }
         }
-        else if (trimmed.StartsWith("udloader:", StringComparison.OrdinalIgnoreCase))
+
+        if (stripped != null)
         {
-            trimmed = trimmed.Substring(9).TrimStart('/');
-            try { trimmed = Uri.UnescapeDataString(trimmed); } catch { }
-        }
-        else if (trimmed.StartsWith("downloader://", StringComparison.OrdinalIgnoreCase))
-        {
-            trimmed = trimmed.Substring(13).TrimStart('/');
-            try { trimmed = Uri.UnescapeDataString(trimmed); } catch { }
-        }
-        else if (trimmed.StartsWith("downloader:", StringComparison.OrdinalIgnoreCase))
-        {
-            trimmed = trimmed.Substring(11).TrimStart('/');
-            try { trimmed = Uri.UnescapeDataString(trimmed); } catch { }
+            // Support action-style deep links such as udloader://download?url=https%3A%2F%2F...
+            var qIdx = stripped.IndexOf('?');
+            if (qIdx >= 0 && qIdx + 1 < stripped.Length)
+            {
+                var route = stripped.Substring(0, qIdx).Trim('/').ToLowerInvariant();
+                if (route is "" or "download" or "open" or "inspect")
+                {
+                    foreach (var pair in stripped.Substring(qIdx + 1).Split('&', StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        if (pair.StartsWith("url=", StringComparison.OrdinalIgnoreCase))
+                        {
+                            var encoded = pair.Substring(4);
+                            try { return Uri.UnescapeDataString(encoded); } catch { return encoded; }
+                        }
+                    }
+                }
+            }
+
+            try { return Uri.UnescapeDataString(stripped); } catch { return stripped; }
         }
         return trimmed;
     }
 
-    private static bool TryForwardToExistingInstance(string[] args)
+    internal static string BuildIpcPayloadFromArgs(string[]? args)
+    {
+        if (args == null || args.Length == 0)
+            return "OPEN";
+
+        foreach (var rawArg in args)
+        {
+            var arg = (rawArg ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(arg)) continue;
+
+            if (arg.Equals("--hud", StringComparison.OrdinalIgnoreCase) || arg.Equals("/hud", StringComparison.OrdinalIgnoreCase))
+                return "HUD";
+
+            if (arg.StartsWith("--", StringComparison.Ordinal) || (arg.StartsWith("/", StringComparison.Ordinal) && !arg.StartsWith("//", StringComparison.Ordinal)))
+                continue;
+
+            var normalized = NormalizeArgumentUrl(arg);
+            if (!string.IsNullOrWhiteSpace(normalized) && !normalized.Equals("OPEN", StringComparison.OrdinalIgnoreCase))
+                return $"URL {normalized}";
+        }
+
+        return "OPEN";
+    }
+
+    internal static bool TryForwardToExistingInstance(string[]? args, string pipeName = "UniversalDownloader_IPC", int timeoutMs = 250)
     {
         try
         {
-            using var client = new NamedPipeClientStream(".", "UniversalDownloader_IPC", PipeDirection.Out);
-            client.Connect(250);
+            using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.Out);
+            client.Connect(timeoutMs);
             using var writer = new StreamWriter(client, System.Text.Encoding.UTF8);
 
-            string payload;
-            if (args != null && args.Length > 0)
-            {
-                var combined = string.Join(" ", args).Trim();
-                if (combined.Equals("--hud", StringComparison.OrdinalIgnoreCase) || combined.Equals("/hud", StringComparison.OrdinalIgnoreCase))
-                {
-                    payload = "HUD";
-                }
-                else
-                {
-                    var normalized = NormalizeArgumentUrl(combined);
-                    payload = string.IsNullOrWhiteSpace(normalized) || normalized.Equals("OPEN", StringComparison.OrdinalIgnoreCase)
-                        ? "OPEN"
-                        : $"URL {normalized}";
-                }
-            }
-            else
-            {
-                payload = "OPEN";
-            }
-
-            writer.WriteLine(payload);
+            writer.WriteLine(BuildIpcPayloadFromArgs(args));
             writer.Flush();
             return true;
         }

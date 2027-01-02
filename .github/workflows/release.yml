@@ -612,6 +612,7 @@ jobs:
           VER="${{ steps.tag_info.outputs.ver }}"
           if [ -d browser/extension ]; then
             (cd browser/extension && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "$ROOT_WS/release_assets/UniversalDownloader-v${VER}-browser-extension.7z" .)
+            python3 "$ROOT_WS/scripts/package_extension.py" "$VER" --ext-dir "$ROOT_WS/browser/extension" --out-dir "$ROOT_WS/release_assets"
           fi
           python3 scripts/generate_release_notes.py "$VER" --tag "${{ steps.tag_info.outputs.tag }}" --out release_assets/RELEASE_NOTES.md
           cd release_assets
@@ -623,7 +624,7 @@ jobs:
           for f in *.deb; do
             dpkg-deb --info "$f"
           done
-          sha256sum *.7z *.deb *.dmg *.exe > SHA256SUMS.txt
+          sha256sum *.7z *.zip *.xpi *.deb *.dmg *.exe > SHA256SUMS.txt
           python3 "$ROOT_WS/scripts/generate_package_manifests.py" "$VER" --checksums SHA256SUMS.txt --out-dir "$ROOT_WS/generated_packaging" --release-date "$(date -u +%Y-%m-%d)"
           (cd "$ROOT_WS/generated_packaging" && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "$ROOT_WS/release_assets/UniversalDownloader-v${VER}-package-manifests.7z" .)
           sha256sum "UniversalDownloader-v${VER}-package-manifests.7z" >> SHA256SUMS.txt
@@ -641,6 +642,8 @@ jobs:
           body_path: release_assets/RELEASE_NOTES.md
           files: |
             release_assets/UniversalDownloader-v*.7z
+            release_assets/UniversalDownloader-v*.zip
+            release_assets/UniversalDownloader-v*.xpi
             release_assets/UniversalDownloader-v*.deb
             release_assets/UniversalDownloader-v*.dmg
             release_assets/UniversalDownloader-v*.exe

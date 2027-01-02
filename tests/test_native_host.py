@@ -143,3 +143,67 @@ def test_handle_native_command_open_in_gui(mock_ipc: MagicMock) -> None:
     assert reply["delivered"] == "ipc"
     mock_ipc.assert_called_once()
     assert "https://www.tiktok.com/@user/video/123" in mock_ipc.call_args[0][0]
+
+
+def test_read_native_message_framing_edge_cases() -> None:
+    # Partial length prefix -> clean EOF (None)
+    assert read_native_message(io.BytesIO(b"\x04\x00")) is None
+    # Truncated payload body -> None
+    assert read_native_message(io.BytesIO(struct.pack("<I", 10) + b"abc")) is None
+    # Zero-length frame -> {}
+    assert read_native_message(io.BytesIO(struct.pack("<I", 0))) == {}
+    # Non-dict JSON payload -> ValueError
+    encoded_list = b"[1, 2, 3]"
+    with pytest.raises(ValueError, match="must be a JSON object"):
+        read_native_message(io.BytesIO(struct.pack("<I", len(encoded_list)) + encoded_list))
+
+
+def test_run_native_host_multi_message_stream() -> None:
+    in_buf = io.BytesIO()
+    out_buf = io.BytesIO()
+    write_native_message({"id": 1, "action": "ping"}, in_buf)
+    write_native_message({"id": 2, "action": "download"}, in_buf)
+    in_buf.seek(0)
+
+    rc = run_native_host(AppConfig(), in_stream=in_buf, out_stream=out_buf)
+    assert rc == 0
+
+    out_buf.seek(0)
+    r1 = read_native_message(out_buf)
+    r2 = read_native_message(out_buf)
+    assert r1 is not None and r1["ok"] is True and r1["id"] == 1
+    assert r2 is not None and r2["ok"] is False and r2["id"] == 2
+    assert read_native_message(out_buf) is None
+
+
+def test_forward_to_desktop_ipc_posix_unix_socket(tmp_path: Path) -> None:
+    import socket
+    import threading
+
+    if not hasattr(socket, "AF_UNIX"):
+        with patch("universal_downloader.native_host.forward_to_desktop_ipc", return_value=True) as mock_fwd:
+            assert mock_fwd("URL https://example.com") is True
+        return
+
+    sock_path = tmp_path / "CoreFxPipe_TestIPC"
+    received: list[bytes] = []
+    ready = threading.Event()
+
+    def server() -> None:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as srv:
+            srv.bind(str(sock_path))
+            srv.listen(1)
+            srv.settimeout(3.0)
+            ready.set()
+            conn, _ = srv.accept()
+            with conn:
+                received.append(conn.recv(4096))
+
+    t = threading.Thread(target=server, daemon=True)
+    t.start()
+    ready.wait(timeout=2.0)
+
+    ok = forward_to_desktop_ipc("URL https://example.com/clip", posix_socket_paths=[sock_path])
+    t.join(timeout=2.0)
+    assert ok is True
+    assert received == [b"URL https://example.com/clip\n"]

@@ -55,3 +55,27 @@ def test_extension_bypass_modifier_support() -> None:
     assert "isBypassed" in bg_text
     assert "isBypassHeld" in content_text
     assert "register_bypass" in content_text
+
+
+def test_package_extension_creates_valid_chrome_zip_and_firefox_xpi(tmp_path: Path) -> None:
+    import zipfile
+    from scripts.package_extension import build_extension_packages
+
+    built = build_extension_packages("6.9.0", out_dir=tmp_path, extension_dir=EXT_DIR)
+    chrome_zip = built["chrome_zip"]
+    firefox_xpi = built["firefox_xpi"]
+
+    assert chrome_zip.name == "UniversalDownloader-v6.9.0-browser-extension-chrome.zip"
+    assert firefox_xpi.name == "UniversalDownloader-v6.9.0-browser-extension-firefox.xpi"
+    assert chrome_zip.is_file() and chrome_zip.stat().st_size > 1000
+    assert firefox_xpi.is_file() and firefox_xpi.stat().st_size > 1000
+
+    for archive_path in (chrome_zip, firefox_xpi):
+        with zipfile.ZipFile(archive_path, "r") as zf:
+            names = set(zf.namelist())
+            assert "manifest.json" in names
+            assert "background.js" in names
+            assert "content.js" in names
+            assert "popup.html" in names
+            assert "popup.js" in names
+            assert not any(n.endswith((".pyc", ".tmp")) for n in names)

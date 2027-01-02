@@ -877,6 +877,11 @@ def package_browser_extension(version: str) -> Optional[Path]:
     RELEASES_DIR.mkdir(parents=True, exist_ok=True)
     archive_7z = RELEASES_DIR / f"UniversalDownloader-v{version}-browser-extension.7z"
     compress_to_7z(ext_dir, archive_7z, preserve_root_dir=False)
+
+    pkg_script = ROOT_DIR / "scripts" / "package_extension.py"
+    if pkg_script.exists():
+        run_command([sys.executable, str(pkg_script), version, "--ext-dir", str(ext_dir), "--out-dir", str(RELEASES_DIR)], check=False)
+
     return archive_7z
 
 
@@ -1358,6 +1363,10 @@ def main() -> None:
             ext_pkg = package_browser_extension(version)
             if ext_pkg:
                 archives.append(ext_pkg)
+            for suffix in ("browser-extension-chrome.zip", "browser-extension-firefox.xpi"):
+                candidate = RELEASES_DIR / f"UniversalDownloader-v{version}-{suffix}"
+                if candidate.is_file() and candidate not in archives:
+                    archives.append(candidate)
 
     # 4. Generate & verify SHA256 Checksums + archive integrity
     checksum_file = generate_checksums(archives)
