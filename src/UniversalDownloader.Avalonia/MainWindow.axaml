@@ -998,7 +998,7 @@
                         </Border>
 
                         <!-- Action Bar -->
-                        <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto">
+                        <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto">
                             <Button x:Name="DownloadButton" Grid.Column="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Background="#6366F1" Foreground="White" Padding="14" FontWeight="Bold" Click="DownloadButton_Click" ToolTip.Tip="Download the active URL now using your selected Quality, Codec, Metadata, Cookies, and Clip settings.">
                                 <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
                                     <PathIcon Data="{StaticResource DownloadArrowIcon}" Width="16" Height="16" Foreground="White"/>
@@ -1022,9 +1022,16 @@
                                 </StackPanel>
                             </Button>
                             <Button x:Name="AddToQueueButton" Grid.Column="3" Margin="10,0,0,0" Background="#374151" Foreground="White" Padding="14" FontWeight="SemiBold" Content="+ Add to Queue" Click="AddToQueueButton_Click" ToolTip.Tip="Add this URL with your current options to the batch Download Queue"/>
-                            <Button x:Name="CancelButton" Grid.Column="4" Content="Cancel" Margin="10,0,0,0" Background="#EF4444" Foreground="White" Padding="14" IsEnabled="False" Click="CancelButton_Click" ToolTip.Tip="Abort the currently running download or engine task immediately."/>
-                            <PathIcon Grid.Column="5" Classes="info-icon" Margin="8,0,0,0" Data="{StaticResource InfoCircleIcon}" VerticalAlignment="Center"
-                                      ToolTip.Tip="Download Actions:&#x0a;• Start Download: Begins downloading immediately with your active options.&#x0a;• Profile Pic / Cover Image (shown on social profile URLs): Saves native HD profile avatars or banner photos.&#x0a;• + Add to Queue: Queues this URL into the Queue tab for batch/scheduled downloading.&#x0a;• Cancel: Stops the active transfer."/>
+                            <Button x:Name="PauseResumeButton" Grid.Column="4" Margin="10,0,0,0" Background="#D97706" Foreground="White" Padding="14" FontWeight="SemiBold" IsVisible="False" IsEnabled="False" Click="PauseResumeButton_Click" ToolTip.Tip="Pause the active download while keeping downloaded fragments, or Resume a paused download.">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <PathIcon x:Name="PauseDownloadIcon" Data="{StaticResource PauseIcon}" Width="13" Height="13" Foreground="White"/>
+                                    <PathIcon x:Name="ResumeDownloadIcon" Data="{StaticResource PlayIcon}" Width="13" Height="13" Foreground="White" IsVisible="False"/>
+                                    <TextBlock x:Name="PauseResumeButtonText" Text="Pause" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="CancelButton" Grid.Column="5" Content="Cancel" Margin="10,0,0,0" Background="#EF4444" Foreground="White" Padding="14" IsEnabled="False" Click="CancelButton_Click" ToolTip.Tip="Abort the currently running download or discard a paused download."/>
+                            <PathIcon Grid.Column="6" Classes="info-icon" Margin="8,0,0,0" Data="{StaticResource InfoCircleIcon}" VerticalAlignment="Center"
+                                      ToolTip.Tip="Download Actions:&#x0a;• Start Download: Begins downloading immediately with your active options.&#x0a;• Profile Pic / Cover Image (shown on social profile URLs): Saves native HD profile avatars or banner photos.&#x0a;• + Add to Queue: Queues this URL into the Queue tab for batch/scheduled downloading.&#x0a;• Pause / Resume: Pauses the active transfer without cancelling so you can resume later.&#x0a;• Cancel: Stops and clears the active transfer."/>
                         </Grid>
 
                         <!-- Real-time Progress Card -->

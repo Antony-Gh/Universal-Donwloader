@@ -201,6 +201,7 @@ class YTDLPLogger:
         "gvs po token which was not provided",
         "falling back on generic information extractor",
         "untested major version (",
+        "live hls streams are not supported by the native downloader",
     )
 
     def __init__(self, config: AppConfig) -> None:

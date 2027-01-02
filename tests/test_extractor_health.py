@@ -179,3 +179,16 @@ def test_run_health_check_ci_youtube_403_unavailable_with_oembed(monkeypatch):
     assert res.auth_gated is True
     report = generate_markdown_report([res])
     assert "ALL OPERATIONAL" in report
+
+
+def test_ydlp_logger_suppresses_spurious_live_hls_native_warning():
+    logger = YTDLPLogger(AppConfig())
+    with patch("universal_downloader.extractor.LOGGER") as mock_logger:
+        logger.warning(
+            '2027-01-02 14:11:23,740 | WARNING | universal_downloader | Live HLS streams are not supported by the native downloader. If this is a livestream, please add "--downloader ffmpeg --hls-use-mpegts" to your command'
+        )
+        mock_logger.warning.assert_not_called()
+        mock_logger.debug.assert_called_once()
+
+        logger.warning("Real warning message that should still surface")
+        mock_logger.warning.assert_called_once_with("Real warning message that should still surface")

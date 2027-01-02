@@ -94,7 +94,14 @@ public partial class MainWindow : Window
     private long _downloadStartedMs = 0;
     private long _downloadLastSpeedSampleMs = 0;
     private long _downloadLastBytes = 0;
+    private long? _downloadTotalBytes = null;
+    private double _lastProgressPercent = 0.0;
     private double _downloadSmoothedSpeed = 0.0;
+    private bool _isDownloading = false;
+    private bool _isDownloadPaused = false;
+    private bool _pauseRequested = false;
+    private string? _pausedDownloadUrl;
+    private DownloadOptions? _pausedDownloadOptions;
     private LogWindow? _logWindow;
     private DropZoneWindow? _dropZoneWindow;
     private CancellationTokenSource? _cts;
@@ -1035,6 +1042,7 @@ public partial class MainWindow : Window
         CloudBackupButton.Content = T("CloudBackupSync");
         AddToQueueButton.Content = T("AddToQueue");
         CancelButton.Content = T("Cancel");
+        UpdatePauseResumeButtonVisuals();
         LiveTerminalHeader.Text = T("LiveTerminal");
         QuickCopyText.Text = T("CopyOutput");
         VerifiedBadgeText.Text = T("VerifiedBadge");
@@ -1729,16 +1737,23 @@ public partial class MainWindow : Window
             _downloadLastBytes = e.DownloadedBytes;
             _downloadLastSpeedSampleMs = now;
         }
+        if (e.TotalBytes is > 0)
+        {
+            _downloadTotalBytes = e.TotalBytes;
+        }
 
-        if (e.Percent >= 100 || now - _lastProgressUpdateMs >= 60)
+        double safePct = double.IsFinite(e.Percent) ? Math.Clamp(e.Percent, 0.0, 100.0) : 0.0;
+        _lastProgressPercent = safePct;
+
+        if (safePct >= 100 || now - _lastProgressUpdateMs >= 60)
         {
             _lastProgressUpdateMs = now;
             string speedText = effectiveSpeed is > 0
                 ? $"{PlatformUtils.FormatBytes((long)effectiveSpeed.Value)}/s"
-                : (e.Percent >= 100.0 ? "Done" : "Starting...");
+                : (safePct >= 100.0 ? "Done" : "Starting...");
 
             string etaText;
-            if (e.Percent >= 100.0)
+            if (safePct >= 100.0)
             {
                 etaText = "00:00";
             }
@@ -1759,7 +1774,6 @@ public partial class MainWindow : Window
                 etaText = "--:--";
             }
 
-            double safePct = double.IsFinite(e.Percent) ? Math.Clamp(e.Percent, 0.0, 100.0) : 0.0;
             Dispatcher.UIThread.Post(() =>
             {
                 DownloadProgressBar.IsIndeterminate = false;
@@ -1800,6 +1814,10 @@ public partial class MainWindow : Window
         _ = PlatformUtils.ReportDownloadOutcomeAsync(e.Url, succeeded: true, settings: _settings);
         Dispatcher.UIThread.Post(async () =>
         {
+            _isDownloadPaused = false;
+            _pauseRequested = false;
+            _pausedDownloadUrl = null;
+            _pausedDownloadOptions = null;
             DownloadProgressBar.IsIndeterminate = false;
             DownloadProgressBar.Value = 100;
             PercentLabel.Text = "100%";
@@ -1828,6 +1846,8 @@ public partial class MainWindow : Window
         _ = PlatformUtils.ReportDownloadOutcomeAsync(e.Url, succeeded: false, settings: _settings);
         Dispatcher.UIThread.Post(() =>
         {
+            _isDownloadPaused = false;
+            _pauseRequested = false;
             DownloadProgressBar.IsIndeterminate = false;
             StatusLabel.Text = "Download failed";
             GlobalStatusText.Text = $"Failed: {e.Error}";
@@ -2263,22 +2283,46 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task StartDownloadWithUrl(string url, DownloadOptions options)
+    private async Task StartDownloadWithUrl(string url, DownloadOptions options, bool isResume = false)
     {
+        _lastProgressUpdateMs = 0;
         _downloadStartedMs = Environment.TickCount64;
         _downloadLastSpeedSampleMs = _downloadStartedMs;
-        _downloadLastBytes = 0;
         _downloadSmoothedSpeed = 0.0;
+        _pauseRequested = false;
+        _isDownloadPaused = false;
+        _pausedDownloadUrl = url;
+        _pausedDownloadOptions = options;
+        if (!isResume)
+        {
+            _downloadLastBytes = 0;
+            _downloadTotalBytes = null;
+            _lastProgressPercent = 0.0;
+            DownloadProgressBar.Value = 0;
+            PercentLabel.Text = "0.0%";
+            DetailsLabel.Text = "Connecting & resolving stream...";
+            EtaLabel.Text = "ETA: --:--";
+            StatusLabel.Text = "Starting download...";
+        }
+        else
+        {
+            DownloadProgressBar.Value = _lastProgressPercent;
+            PercentLabel.Text = $"{_lastProgressPercent:F1}%";
+            StatusLabel.Text = Localization.Get(_settings.Language, "ResumingDownload");
+            DetailsLabel.Text = _downloadLastBytes > 0
+                ? $"{PlatformUtils.FormatBytes(_downloadLastBytes)} / {(_downloadTotalBytes.HasValue ? PlatformUtils.FormatBytes(_downloadTotalBytes.Value) : "Unknown")} • Resuming..."
+                : Localization.Get(_settings.Language, "ResumingDownload");
+            EtaLabel.Text = "ETA: --:--";
+            OnRawOutputReceived(this, $"[Info] Resuming download ({_lastProgressPercent:F1}% saved)...");
+        }
+
         SetDownloading(true);
         ProgressCard.IsVisible = true;
         LiveBandwidthGraph.Reset();
         DownloadProgressBar.IsIndeterminate = true;
-        DownloadProgressBar.Value = 0;
-        PercentLabel.Text = "0.0%";
-        DetailsLabel.Text = "Connecting & resolving stream...";
-        EtaLabel.Text = "ETA: --:--";
-        StatusLabel.Text = "Starting download...";
-        BeginGlobalActivity("Resolving media streams & starting download...");
+        BeginGlobalActivity(isResume
+            ? Localization.Get(_settings.Language, "ResumingDownload")
+            : "Resolving media streams & starting download...");
 
         _cts = new CancellationTokenSource();
         try
@@ -2287,25 +2331,93 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException)
         {
-            StatusLabel.Text = "Download canceled.";
-            GlobalStatusText.Text = "Download canceled.";
-            SetDownloading(false);
+            if (_pauseRequested)
+            {
+                ApplyPausedUiState();
+            }
+            else
+            {
+                _isDownloadPaused = false;
+                _pausedDownloadUrl = null;
+                _pausedDownloadOptions = null;
+                StatusLabel.Text = Localization.Get(_settings.Language, "DownloadCanceled");
+                GlobalStatusText.Text = Localization.Get(_settings.Language, "DownloadCanceled");
+                SetDownloading(false);
+            }
         }
         catch (Exception ex)
         {
+            _isDownloadPaused = false;
+            _pauseRequested = false;
             StatusLabel.Text = $"Error: {ex.Message}";
             GlobalStatusText.Text = $"Error: {ex.Message}";
             SetDownloading(false);
         }
         finally
         {
-            DownloadProgressBar.IsIndeterminate = false;
+            if (!_isDownloadPaused)
+            {
+                DownloadProgressBar.IsIndeterminate = false;
+            }
             EndGlobalActivity();
         }
     }
 
-    private void CancelButton_Click(object? sender, RoutedEventArgs e)
+    internal async void PauseResumeButton_Click(object? sender, RoutedEventArgs e)
     {
+        if (_isDownloading)
+        {
+            PauseActiveDownload();
+            return;
+        }
+        if (_isDownloadPaused && !string.IsNullOrWhiteSpace(_pausedDownloadUrl) && _pausedDownloadOptions != null)
+        {
+            await StartDownloadWithUrl(_pausedDownloadUrl, _pausedDownloadOptions, isResume: true);
+        }
+    }
+
+    internal void PauseActiveDownload()
+    {
+        if (!_isDownloading) return;
+        _pauseRequested = true;
+        PauseResumeButton.IsEnabled = false;
+        _client.Pause();
+        _cts?.Cancel();
+    }
+
+    internal void ApplyPausedUiState()
+    {
+        _pauseRequested = false;
+        _isDownloadPaused = true;
+        DownloadProgressBar.IsIndeterminate = false;
+        DownloadProgressBar.Value = _lastProgressPercent;
+        PercentLabel.Text = $"{_lastProgressPercent:F1}%";
+        StatusLabel.Text = Localization.Get(_settings.Language, "DownloadPaused");
+        var totalLabel = _downloadTotalBytes.HasValue ? PlatformUtils.FormatBytes(_downloadTotalBytes.Value) : "Unknown";
+        DetailsLabel.Text = _downloadLastBytes > 0
+            ? $"{PlatformUtils.FormatBytes(_downloadLastBytes)} / {totalLabel} • {Localization.Get(_settings.Language, "Paused")}"
+            : Localization.Get(_settings.Language, "Paused");
+        EtaLabel.Text = Localization.Get(_settings.Language, "Paused");
+        GlobalStatusText.Text = Localization.Get(_settings.Language, "DownloadPaused");
+        SetDownloading(false);
+    }
+
+    internal void CancelButton_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_isDownloadPaused && !_isDownloading)
+        {
+            _isDownloadPaused = false;
+            _pauseRequested = false;
+            _pausedDownloadUrl = null;
+            _pausedDownloadOptions = null;
+            StatusLabel.Text = Localization.Get(_settings.Language, "DownloadCanceled");
+            GlobalStatusText.Text = Localization.Get(_settings.Language, "DownloadCanceled");
+            SetDownloading(false);
+            return;
+        }
+
+        _pauseRequested = false;
+        _isDownloadPaused = false;
         _cts?.Cancel();
         _client.Cancel();
         CancelButton.IsEnabled = false;
@@ -3850,11 +3962,25 @@ public partial class MainWindow : Window
 
     // History, subscription, and file-open handlers live in MainWindow.History.cs.
 
-    private void SetDownloading(bool active)
+    private void UpdatePauseResumeButtonVisuals()
     {
+        if (PauseResumeButton == null) return;
+        bool pausedReady = !_isDownloading && _isDownloadPaused;
+        PauseResumeButton.IsVisible = _isDownloading || pausedReady;
+        PauseResumeButton.IsEnabled = _isDownloading || pausedReady;
+        PauseDownloadIcon.IsVisible = !pausedReady;
+        ResumeDownloadIcon.IsVisible = pausedReady;
+        PauseResumeButtonText.Text = Localization.Get(_settings.Language, pausedReady ? "Resume" : "Pause");
+        PauseResumeButton.Background = global::Avalonia.Media.Brush.Parse(pausedReady ? "#059669" : "#D97706");
+    }
+
+    internal void SetDownloading(bool active)
+    {
+        _isDownloading = active;
         DownloadButton.IsEnabled = !active && !_versionBlocked;
         InspectButton.IsEnabled = !active;
-        CancelButton.IsEnabled = active;
+        CancelButton.IsEnabled = active || _isDownloadPaused;
+        UpdatePauseResumeButtonVisuals();
     }
 
     // Console logs, Search & Sniff handlers live in MainWindow.SearchAndLogs.cs;

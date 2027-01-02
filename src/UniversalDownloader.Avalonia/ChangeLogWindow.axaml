@@ -73,8 +73,8 @@
                             <Grid ColumnDefinitions="Auto,12,*">
                                 <PathIcon Grid.Column="0" Data="M10.59,13.41C11,13.8 11,14.44 10.59,14.83C10.2,15.22 9.56,15.22 9.17,14.83C7.22,12.88 7.22,9.71 9.17,7.76L12.71,4.22C14.66,2.27 17.83,2.27 19.78,4.22C21.73,6.17 21.73,9.34 19.78,11.29L18.29,12.78C18.3,11.96 18.17,11.14 17.89,10.36L18.36,9.89C19.54,8.71 19.54,6.81 18.36,5.64C17.19,4.46 15.29,4.46 14.11,5.64L10.59,9.17C9.41,10.34 9.41,12.24 10.59,13.41Z" Width="18" Height="18" Foreground="#4ADE80" VerticalAlignment="Top"/>
                                 <StackPanel Grid.Column="2" Spacing="2">
-                                    <TextBlock x:Name="Feature2Title" Text="Recursive Embed, JS Unpacker &amp; HLS Progress Fix" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
-                                    <TextBlock x:Name="Feature2Desc" Text="Follows multi-hop iframe embeds, unpacks JWPlayer scripts, cleans HLS filenames, and fixes float byte-estimate progress bars." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="Feature2Title" Text="Pause/Resume Downloads, JS Unpacker, &amp; HLS Progress Fix" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                    <TextBlock x:Name="Feature2Desc" Text="Pause and resume active downloads without losing fragments, unpack JWPlayer scripts, follow nested iframes, suppress spurious HLS warnings, and fix float byte-estimate progress bars." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Grid>
                         </Border>

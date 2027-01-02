@@ -582,6 +582,12 @@ class DownloadEngine:
     ) -> dict[str, Any]:
         from universal_downloader.sniffer import resolve_embedded_media_recursive
 
+        if self.config.json_stream:
+            emit_json_event(
+                "stage",
+                {"stage": "extracting", "message": "Scanning embedded player for direct media stream..."},
+            )
+
         resolved = resolve_embedded_media_recursive(
             target.normalized_url,
             max_depth=3,

@@ -288,6 +288,14 @@ RunTest("DownloaderJsonContext deserializes playlist MediaMetadataModel with ent
     AssertEqual(3, meta.Entries[0].Qualities.Count);
 });
 
+RunTest("DownloaderClient Pause and Cancel safely handle idle state without throwing", () =>
+{
+    var client = new DownloaderClient();
+    client.Pause();
+    client.Cancel();
+    AssertTrue(true, "Pause and Cancel succeed safely when no process is active");
+});
+
 RunTest("FormatInfoModel.ExtractSupportedQualities sorts descending and appends Audio", () =>
 {
     var formats = new List<FormatInfoModel>

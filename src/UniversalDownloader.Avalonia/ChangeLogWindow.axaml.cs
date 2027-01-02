@@ -42,8 +42,8 @@ public partial class ChangeLogWindow : Window
             Feature1Title.Text = "إعادة محاولة تلقائية ببصمة Chrome TLS";
             Feature1Desc.Text = "استخدام مكتبة curl_cffi تلقائياً عند رفض الاتصال بـ 403 مع احترام صفحات التحقق وعدم تجاوز CAPTCHA.";
 
-            Feature2Title.Text = "فك التضمينات وإصلاح شريط التقدم لـ HLS";
-            Feature2Desc.Text = "متابعة إطارات المشغلات وفك حزم p,a,c,k,e,d وإصلاح قراءة الأحجام العشرية في شريط التقدم ومنع تسرب JSON للسجل.";
+            Feature2Title.Text = "إيقاف مؤقت/استئناف وفك التضمينات وشريط HLS";
+            Feature2Desc.Text = "إيقاف التحميل مؤقتاً واستئنافه دون فقدان الأجزاء، متابعة إطارات المشغلات وفك p,a,c,k,e,d، إخفاء تحذيرات HLS المضللة وإصلاح شريط التقدم العشري.";
 
             Feature3Title.Text = "روابط downloader:// ومنع تكرار العمليات";
             Feature3Desc.Text = "فتح الروابط مباشرة في نافذة واحدة عبر Mutex موحد وتشغيل بدون تعارض صلاحيات UAC.";

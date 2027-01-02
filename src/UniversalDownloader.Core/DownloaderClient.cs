@@ -18,6 +18,7 @@ public class DownloaderClient
     private volatile string? _scriptPath;
     private readonly Task? _backendResolveTask;
     private Process? _currentProcess;
+    private volatile bool _pauseRequested;
     private readonly object _lock = new();
 
     public event EventHandler<DownloadProgressEvent>? ProgressChanged;
@@ -1884,23 +1885,41 @@ public class DownloaderClient
     }
 
     /// <summary>
+    /// Pause the active download process without discarding partial downloads/fragments.
+    /// </summary>
+    public void Pause()
+    {
+        lock (_lock)
+        {
+            _pauseRequested = true;
+            TerminateActiveProcessLocked();
+        }
+    }
+
+    /// <summary>
     /// Cancel the active download process.
     /// </summary>
     public void Cancel()
     {
         lock (_lock)
         {
-            if (_currentProcess != null)
+            _pauseRequested = false;
+            TerminateActiveProcessLocked();
+        }
+    }
+
+    private void TerminateActiveProcessLocked()
+    {
+        if (_currentProcess != null)
+        {
+            try
             {
-                try
+                if (!_currentProcess.HasExited)
                 {
-                    if (!_currentProcess.HasExited)
-                    {
-                        _currentProcess.Kill(entireProcessTree: true);
-                    }
+                    _currentProcess.Kill(entireProcessTree: true);
                 }
-                catch { }
             }
+            catch { }
         }
     }
 
@@ -1924,6 +1943,10 @@ public class DownloaderClient
 
         var processArguments = rawArguments.Where(arg => !string.IsNullOrEmpty(arg)).ToList();
         var operationName = GetBackendOperationName(processArguments);
+        lock (_lock)
+        {
+            _pauseRequested = false;
+        }
 
         var (process, startedOk, startFailureCode) = await Task.Run(() =>
         {
@@ -2021,6 +2044,10 @@ public class DownloaderClient
         try
         {
             await processOwner.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            if (_pauseRequested || cancellationToken.IsCancellationRequested)
+            {
+                throw new OperationCanceledException(cancellationToken);
+            }
             processOwner.WaitForExit(); // Flush remaining output buffers
 
             if (processOwner.ExitCode == 0)
@@ -2043,7 +2070,15 @@ public class DownloaderClient
                 }
             }
             catch { }
-            RawOutputReceived?.Invoke(this, $"[Warning] Backend operation canceled: {operationName}.");
+
+            if (_pauseRequested)
+            {
+                RawOutputReceived?.Invoke(this, $"[Info] Backend operation paused: {operationName}.");
+            }
+            else
+            {
+                RawOutputReceived?.Invoke(this, $"[Warning] Backend operation canceled: {operationName}.");
+            }
             throw;
         }
         catch (Exception ex)

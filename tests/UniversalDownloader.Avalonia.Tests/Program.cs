@@ -504,6 +504,37 @@ internal static class Program
                 win.AddToQueueButton_Click(win, new global::Avalonia.Interactivity.RoutedEventArgs());
                 Dispatcher.UIThread.RunJobs();
                 AssertEqual(initialCount + 1, win.QueueListBox.ItemCount);
+
+                // Verify Pause / Resume / Cancel transitions keep partial progress intact on Pause and reset on Cancel
+                win.SetDownloading(true);
+                win.OnProgressChanged(win, new UniversalDownloader.Core.Models.DownloadProgressEvent
+                {
+                    DownloadedBytes = 25 * 1024 * 1024,
+                    TotalBytes = 100 * 1024 * 1024,
+                    Percent = 25.0,
+                    Speed = 2_000_000,
+                    Eta = 38,
+                });
+                Dispatcher.UIThread.RunJobs();
+                AssertTrue(win.PauseResumeButton.IsVisible, "Pause button visible during active download");
+                AssertTrue(win.CancelButton.IsEnabled, "Cancel button enabled during active download");
+                AssertEqual("Pause", win.PauseResumeButtonText.Text);
+
+                win.PauseActiveDownload();
+                win.ApplyPausedUiState();
+                Dispatcher.UIThread.RunJobs();
+                AssertTrue(win.PauseResumeButton.IsVisible, "Resume button stays visible while paused");
+                AssertTrue(win.CancelButton.IsEnabled, "Cancel button stays enabled while paused");
+                AssertEqual("Resume", win.PauseResumeButtonText.Text);
+                AssertEqual(25.0, win.DownloadProgressBar.Value);
+                AssertEqual(global::UniversalDownloader.Avalonia.Localization.Get("en", "DownloadPaused"), win.StatusLabel.Text);
+
+                // Canceling while paused clears paused state and hides Pause/Resume
+                win.CancelButton_Click(win, new global::Avalonia.Interactivity.RoutedEventArgs());
+                Dispatcher.UIThread.RunJobs();
+                AssertTrue(!win.PauseResumeButton.IsVisible, "Pause/Resume hidden after canceling paused download");
+                AssertTrue(!win.CancelButton.IsEnabled, "Cancel disabled after canceling paused download");
+                AssertEqual(global::UniversalDownloader.Avalonia.Localization.Get("en", "DownloadCanceled"), win.StatusLabel.Text);
             }
             finally
             {

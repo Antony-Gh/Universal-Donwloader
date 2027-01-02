@@ -16,8 +16,9 @@ Universal Media Downloader v7.1.0 resolves `HTTP Error 403: Forbidden` and `Unsu
 - **Dean Edwards Packed JS Unpacker & Recursive `<iframe>` Stream Discovery (`sniffer.py`, `engine.py`)**:
   - Added `unpack_packed_js()`, `extract_embed_urls_from_html()`, and `resolve_embedded_media_recursive()` (bounded depth, tracker-filtered, priority-sorted HLS/DASH/MP4 selection with accurate `Referer` / `Origin` tracking).
   - Wired `_fallback_generic_inspect()` and `_fallback_generic_download()` into `DownloadEngine` for `Platform.UNKNOWN`, enabling `--metadata`, `--formats`, and downloads to extract real video titles, streams, thumbnails, and clean output filenames while clarifying OpenGraph fallback status in [MainWindow.axaml.cs](file:///e:/Projects/Universal_Downloader/src/UniversalDownloader.Avalonia/MainWindow.axaml.cs).
-- **HLS Progress Bar Parsing & Clean Console Logs (`DownloadProgressEvent.cs`, `DownloaderClient.cs`, `progress.py`)**:
+- **HLS Progress Bar Parsing, Pause/Resume Controls, & Clean Console Logs (`DownloadProgressEvent.cs`, `DownloaderClient.cs`, `MainWindow.axaml(.cs)`, `progress.py`, `extractor.py`)**:
   - Added AOT-safe flexible integer JSON converters on `DownloadProgressEvent` and integer normalization in `ProgressRenderer` so fractional HLS `total_bytes_estimate` values (`165117056.0`, `1109600409.6`) drive the UI Progress Bar smoothly instead of leaking raw JSON lines into Console Logs.
+  - Added dedicated **Pause / Resume** controls alongside **Cancel** so active downloads can be paused cleanly (retaining `.part`/HLS segment progress and resuming with `--continue`) without aborting or discarding progress, while suppressing spurious `Live HLS streams are not supported by the native downloader` warnings on VOD HLS streams.
 
 ---
 
