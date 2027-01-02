@@ -2,6 +2,24 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [6.9.0] - 2027-01-02
+
+### Browser Extension Store Packaging (`.zip`/`.xpi`), Cross-Platform Desktop IPC, & Framing Tests
+
+Universal Media Downloader v6.9.0 adds store-ready Chrome Web Store `.zip` and Firefox AMO `.xpi` extension packages to every release, enables cross-platform single-instance IPC handoff on Linux and macOS over Unix domain sockets alongside deep-link query parsing, and expands Native Messaging framing tests.
+
+### Added & Improved
+
+- **Chrome `.zip` & Firefox `.xpi` Packaging (`scripts/package_extension.py`, `release.yml`, `build_and_publish.py`)**:
+  - Added `scripts/package_extension.py` to validate Manifest V3 and Firefox `gecko.id` metadata and package `UniversalDownloader-v<ver>-browser-extension-chrome.zip` and `UniversalDownloader-v<ver>-browser-extension-firefox.xpi` alongside `.7z` and `SHA256SUMS.txt`.
+- **Cross-Platform Desktop IPC & Action Deep Links (`Program.cs`, `native_host.py`)**:
+  - Extended `Program.NormalizeArgumentUrl()` to unwrap action query deep links (`udloader://download?url=...`) and hardened `BuildIpcPayloadFromArgs()` against extra CLI flags (`--minimized`, `--lang`), verified via live `NamedPipeServerStream` tests.
+  - Added POSIX `socket.AF_UNIX` forwarding (`CoreFxPipe_UniversalDownloader_IPC`) in `native_host.forward_to_desktop_ipc()` so browser extensions hand off URLs and cookies cleanly to active desktop GUIs on Linux and macOS as well as Windows.
+- **Native Messaging & Extension Test Coverage (`test_native_host.py`, `test_browser_extension.py`, `UniversalDownloader.Avalonia.Tests`)**:
+  - Added tests for truncated headers/bodies, zero-length frames, non-object JSON rejection, multi-message host streams, POSIX `AF_UNIX` IPC delivery, `.zip`/`.xpi` packaging, and Avalonia named-pipe roundtrip delivery.
+
+---
+
 ## [6.8.0] - 2027-01-02
 
 ### C++17 Fingerprint Deduplication, Native Unit Tests, & Extractor Health Hardening

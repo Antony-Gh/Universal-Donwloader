@@ -1,0 +1,4 @@
+Universal Media Downloader v6.9.0
+- Added store-ready Chrome (.zip) and Firefox (.xpi) browser companion packages to releases.
+- Added POSIX AF_UNIX IPC handoff from browser extension to desktop GUI on Linux/macOS and query deep-link normalization.
+- Expanded Native Messaging framing and named-pipe E2E test suites.

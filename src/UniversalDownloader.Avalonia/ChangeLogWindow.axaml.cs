@@ -11,7 +11,7 @@ public partial class ChangeLogWindow : Window
 {
     private readonly bool _isArabic;
 
-    public ChangeLogWindow() : this("6.8.0", false)
+    public ChangeLogWindow() : this("6.9.0", false)
     {
     }
 
@@ -36,20 +36,20 @@ public partial class ChangeLogWindow : Window
             WhatsNewSubtitleText.Text = "تم تحديث برنامج Universal Media Downloader بنجاح. إليك أبرز المزايا والإصلاحات الجديدة.";
             ReleaseStatusBadge.Text = "أحدث إصدار";
             HighlightsHeader.Text = "أبرز التحسينات والمزايا الجديدة";
-            ReleaseSummaryTitle.Text = "كشف التكرار ببصمة C++17 واختبارات المكتبة الأصلية";
-            ReleaseSummaryDesc.Text = "يربط الإصدار 6.8.0 بصمة الملفات السريعة في C++17 بسجل التنزيلات وكشف التكرار للملفات المنقولة أو المعاد تسميتها، ويضيف اختبارات ud_native_tests وبناء ماك الموحد.";
+            ReleaseSummaryTitle.Text = "حزم إضافة المتصفح (.zip/.xpi) والربط المباشر عبر المنصات";
+            ReleaseSummaryDesc.Text = "يصدر الإصدار 6.9.0 حزم إضافة المتصفح الجاهزة لمتاجر كروم وفايرفوكس، ويدعم تسليم الروابط لسطح المكتب عبر مقابس Unix على لينكس وماك مع معالجة الروابط العميقة.";
 
-            Feature1Title.Text = "كشف الملفات المكررة حتى بعد تغيير الاسم";
-            Feature1Desc.Text = "حفظ بصمة file_fingerprint السريعة في قاعدة SQLite (مع ترقية القواعد القديمة تلقائياً) لاكتشاف الوسائط المكررة بدقة.";
+            Feature1Title.Text = "حزم إضافة المتصفح Chrome .zip وFirefox .xpi";
+            Feature1Desc.Text = "التحقق التلقائي وتوليد أرشيفات .zip و.xpi للإضافة ضمن إصدارات GitHub Releases وملف SHA256SUMS.txt.";
 
-            Feature2Title.Text = "اختبارات C++17 الأصلية وبناء ماك الموحد";
-            Feature2Desc.Text = "إضافة ud_native_tests مع CTest وbuild_native.py --test، وبناء libud_native.dylib موحداً لمعالجات arm64 وx86_64.";
+            Feature2Title.Text = "تمرير IPC من المتصفح إلى سطح المكتب على لينكس وماك";
+            Feature2Desc.Text = "دعم مقابس AF_UNIX في native_host.py لتوجيه الروابط وملفات الكوكيز إلى النافذة النشطة بسلاسة.";
 
-            Feature3Title.Text = "تحسين فحص المستخرجات واستقرار اختبارات ويندوز";
-            Feature3Desc.Text = "تحديث فحص يوتيوب اليومي في CI لتمييز حظر 403 عبر oEmbed واستقرار اختبارات تثبيت ويندوز الصامتة.";
+            Feature3Title.Text = "روابط البروتوكول الذكية واختبارات التأطير";
+            Feature3Desc.Text = "دعم روابط udloader://download?url=... وتصفية أعلام التشغيل مع اختبارات صارمة لتأطير Native Messaging.";
 
-            Feature4Title.Text = "مثبت NativeAOT فائق السرعة";
-            Feature4Desc.Text = "يشمل ترجمة NativeAOT لمثبتي ويندوز ولينكس واختصارات COM المولدة وقت الترجمة.";
+            Feature4Title.Text = "كشف التكرار ببصمة C++17 ومثبت NativeAOT";
+            Feature4Desc.Text = "يتضمن كشف الملفات المعاد تسميتها ومثبتي NativeAOT لويندوز ولينكس واختبارات مكتبة C++17.";
 
             FullChangelogHeader.Text = "سجل التغييرات الكامل";
             ViewOnlineButton.Content = "عرض السجل كاملاً على GitHub";
