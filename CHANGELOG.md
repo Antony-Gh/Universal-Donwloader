@@ -2,6 +2,27 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [9.1.0] - 2027-01-02
+
+### Dynamic 6-State Download Dock, Profiles CRUD, Race-Safe Media Preview & Deduplicated Notifications
+
+Universal Media Downloader v9.1.0 refines the Fluent Midnight desktop experience by turning every control on the Download workspace into a live, engine-integrated workflow.
+
+### Fixed & Added
+
+- **6-State Dynamic Download Status Panel (`MainWindow.axaml`, `MainWindow.Shell.cs`, `MainWindow.axaml.cs`)**:
+  - Bottom `DownloadSummaryCard` adapts in real time across **Idle**, **Preparing**, **Downloading** (live progress bar, percentage, speed, ETA), **Paused**, **Completed** (final file size, **Open File**, **Open Folder**, **New Download**), and **Failed** (human-readable error diagnosis, **Retry**, **View Logs**) driven exclusively by engine progress and completion events.
+- **Dynamic Media Preview Hardening (`cli.py`, `MediaMetadataModel.cs`, `MainWindow.axaml.cs`)**:
+  - Guarded asynchronous metadata and thumbnail requests with a monotonic sequence counter (`_metadataRequestSeq`) so rapid URL edits never let stale results overwrite newer entries, clearing failed URLs for retry.
+  - Added vector thumbnail fallback graphics, optional `channel_avatar` rendering, engine-backed `Audio Track` availability indicator, interactive active quality-pill highlighting, and an actionable error/retry banner on failed lookups.
+- **URL Validation, Drag-and-Drop, Batch Detection & Recent URLs (`UserSettings.cs`, `MainWindow.Shell.cs`)**:
+  - Added `Enter`-key instant fetch/search, direct drag-and-drop URL/file handling on the Download view, malformed URL warnings, multi-URL batch detection (**Send to Queue**), and persistent **Recent Processed URLs** picker (`UserSettings.RecentUrls`).
+- **Complete Download Profiles Lifecycle & Event Notifications (`MainWindow.Shell.cs`, `MainWindow.Queue.cs`)**:
+  - Added inline profile creation naming, updating, renaming, two-click deletion confirmation, and startup default profile pinning (`DefaultProfileName`), alongside disabled-state video controls when Audio Only is enabled.
+  - Wired deduplicated unread badge notifications across download start, pause, resume, completion, failure, cancellation, queue batch completion, and update checks, plus centered collapsed sidebar icons (`nav-collapsed`) and localized EN/AR hover tooltips.
+
+---
+
 ## [9.0.0] - 2027-01-02
 
 ### Complete Fluent Midnight UI/UX Modernization, Collapsible Sidebar Shell, & Download Profiles

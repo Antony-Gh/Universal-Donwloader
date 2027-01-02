@@ -45,6 +45,9 @@ public record PlaylistEntryModel
     [JsonPropertyName("thumbnail")]
     public string? Thumbnail { get; init; }
 
+    [JsonPropertyName("channel_avatar")]
+    public string? ChannelAvatar { get; init; }
+
     [JsonPropertyName("view_count")]
     public long? ViewCount { get; init; }
 
@@ -100,6 +103,9 @@ public record MediaMetadataModel
 
     [JsonPropertyName("thumbnail")]
     public string? Thumbnail { get; init; }
+
+    [JsonPropertyName("channel_avatar")]
+    public string? ChannelAvatar { get; init; }
 
     [JsonPropertyName("view_count")]
     public long? ViewCount { get; init; }
@@ -179,6 +185,10 @@ public record MediaMetadataModel
         init => _profileInfo = value ?? new();
     }
     private List<ProfileInfoItemModel>? _profileInfo;
+
+    public bool HasAudioAvailable =>
+        (Formats?.Count > 0 && Formats.Exists(f => f.HasAudio))
+        || (Qualities?.Exists(q => !string.IsNullOrWhiteSpace(q) && q.Contains("Audio", StringComparison.OrdinalIgnoreCase)) == true);
 
     public string DurationFormatted
     {

@@ -106,6 +106,7 @@ public partial class MainWindow : Window
     private DropZoneWindow? _dropZoneWindow;
     private CancellationTokenSource? _cts;
     private CancellationTokenSource? _metadataCts;
+    private long _metadataRequestSeq = 0;
     private CancellationTokenSource? _appUpdateCts;
     private CancellationTokenSource? _engineUpdateCts;
     private string? _lastInspectedMetadataUrl;
@@ -151,6 +152,8 @@ public partial class MainWindow : Window
         CodecComboBox.SelectionChanged += (s, e) => UpdateEstimatedDownloadSize();
 
         AppVersionBadge.Text = $"v{UpdateChecker.GetCurrentVersion()}";
+        SidebarEngineVersionText.Text = AppVersionBadge.Text;
+        AboutVersionBadge.Text = AppVersionBadge.Text;
         LoadUserSettings();
         InitializeModernShell();
         QuickLogListBox.ItemsSource = _quickLogs;
@@ -1802,13 +1805,16 @@ public partial class MainWindow : Window
 
             Dispatcher.UIThread.Post(() =>
             {
-                DownloadProgressBar.IsIndeterminate = false;
+                if (_isDownloadPaused || _pauseRequested || (_cts != null && _cts.IsCancellationRequested)) return;
+                bool unknownTotal = !(e.TotalBytes is > 0) && safePct <= 0.0;
+                DownloadProgressBar.IsIndeterminate = unknownTotal;
                 DownloadProgressBar.Value = safePct;
                 PercentLabel.Text = $"{safePct:F1}%";
                 StatusLabel.Text = safePct >= 100.0
                     ? "Processing downloaded file..."
                     : $"Downloading media ({safePct:F1}%)...";
-                DetailsLabel.Text = $"{e.DownloadedFormatted} / {e.TotalFormatted} • {speedText}";
+                var stats = $"{e.DownloadedFormatted} / {e.TotalFormatted} • {speedText}";
+                DetailsLabel.Text = stats;
                 EtaLabel.Text = $"ETA: {etaText}";
                 GlobalStatusText.Text = safePct >= 100.0
                     ? "Finalizing downloaded file..."
@@ -1817,6 +1823,7 @@ public partial class MainWindow : Window
                 {
                     LiveBandwidthGraph.AddSample(effectiveSpeed.Value);
                 }
+                UpdateSummaryLiveProgress(safePct, unknownTotal, stats, etaText, _currentMetadata?.Title);
             }, DispatcherPriority.Normal);
         }
     }
@@ -1831,6 +1838,12 @@ public partial class MainWindow : Window
                 status.Contains("Merging", StringComparison.OrdinalIgnoreCase))
             {
                 DownloadProgressBar.IsIndeterminate = true;
+            }
+            if (_isDownloading && _downloadVisualState == DownloadVisualState.Preparing)
+            {
+                SummaryStateTitle.Text = Localization.Get(_settings.Language, "PreparingDownload");
+                SummaryStateSubtitle.Text = status;
+                SummaryLiveStatsText.Text = status;
             }
         });
     }
@@ -1849,9 +1862,17 @@ public partial class MainWindow : Window
             PercentLabel.Text = "100%";
             StatusLabel.Text = "Download finished!";
             EtaLabel.Text = "ETA: 00:00";
-            if (_downloadLastBytes > 0)
+
+            var primaryFile = e.PrimaryFile;
+            long diskSize = _downloadLastBytes;
+            if (!string.IsNullOrWhiteSpace(primaryFile) && File.Exists(primaryFile))
             {
-                var finalSize = PlatformUtils.FormatBytes(_downloadLastBytes);
+                try { diskSize = new FileInfo(primaryFile).Length; } catch { }
+            }
+
+            if (diskSize > 0)
+            {
+                var finalSize = PlatformUtils.FormatBytes(diskSize);
                 DetailsLabel.Text = _downloadSmoothedSpeed > 0
                     ? $"{finalSize} / {finalSize} • Peak {PlatformUtils.FormatBytes((long)LiveBandwidthGraph.PeakSpeed)}/s"
                     : $"{finalSize} / {finalSize} • Complete";
@@ -1861,7 +1882,13 @@ public partial class MainWindow : Window
             {
                 DetailsLabel.Text = "Download finished!";
             }
+
             GlobalStatusText.Text = $"Successfully downloaded: {e.Title ?? e.Url}";
+            SetDownloadVisualState(
+                DownloadVisualState.Completed,
+                primaryText: e.Title ?? e.Url,
+                filePath: primaryFile,
+                fileSizeBytes: diskSize);
             RecordAppNotification("Download Complete", e.Title ?? e.Url ?? "Media saved", "#34D399");
             SetDownloading(false);
             await LoadHistoryAsync();
@@ -1878,6 +1905,7 @@ public partial class MainWindow : Window
             DownloadProgressBar.IsIndeterminate = false;
             StatusLabel.Text = "Download failed";
             GlobalStatusText.Text = $"Failed: {e.Error}";
+            SetDownloadVisualState(DownloadVisualState.Failed, subtitleText: e.Error);
             RecordAppNotification("Download Failed", e.Error ?? "Unknown error", "#EF4444");
             SetDownloading(false);
         });
@@ -2322,6 +2350,7 @@ public partial class MainWindow : Window
 
     private async Task StartDownloadWithUrl(string url, DownloadOptions options, bool isResume = false)
     {
+        TrackRecentUrl(url);
         _lastProgressUpdateMs = 0;
         _downloadStartedMs = Environment.TickCount64;
         _downloadLastSpeedSampleMs = _downloadStartedMs;
@@ -2340,6 +2369,10 @@ public partial class MainWindow : Window
             DetailsLabel.Text = "Connecting & resolving stream...";
             EtaLabel.Text = "ETA: --:--";
             StatusLabel.Text = "Starting download...";
+            RecordAppNotification(
+                Localization.Get(_settings.Language, "DownloadStartedNotif"),
+                _currentMetadata?.Title ?? url,
+                "#38BDF8");
         }
         else
         {
@@ -2351,8 +2384,16 @@ public partial class MainWindow : Window
                 : Localization.Get(_settings.Language, "ResumingDownload");
             EtaLabel.Text = "ETA: --:--";
             OnRawOutputReceived(this, $"[Info] Resuming download ({_lastProgressPercent:F1}% saved)...");
+            RecordAppNotification(
+                Localization.Get(_settings.Language, "DownloadResumedNotif"),
+                _currentMetadata?.Title ?? url,
+                "#34D399");
         }
 
+        SetDownloadVisualState(
+            DownloadVisualState.Preparing,
+            primaryText: isResume ? Localization.Get(_settings.Language, "ResumingDownload") : Localization.Get(_settings.Language, "PreparingDownload"),
+            subtitleText: _currentMetadata?.Title ?? url);
         SetDownloading(true);
         ProgressCard.IsVisible = true;
         LiveBandwidthGraph.Reset();
@@ -2379,6 +2420,8 @@ public partial class MainWindow : Window
                 _pausedDownloadOptions = null;
                 StatusLabel.Text = Localization.Get(_settings.Language, "DownloadCanceled");
                 GlobalStatusText.Text = Localization.Get(_settings.Language, "DownloadCanceled");
+                SetDownloadVisualState(DownloadVisualState.Idle);
+                RecordAppNotification(Localization.Get(_settings.Language, "DownloadCanceledNotif"), _currentMetadata?.Title ?? url, "#94A3B8");
                 SetDownloading(false);
             }
         }
@@ -2388,6 +2431,8 @@ public partial class MainWindow : Window
             _pauseRequested = false;
             StatusLabel.Text = $"Error: {ex.Message}";
             GlobalStatusText.Text = $"Error: {ex.Message}";
+            SetDownloadVisualState(DownloadVisualState.Failed, subtitleText: ex.Message);
+            RecordAppNotification(Localization.Get(_settings.Language, "DownloadFailedTitle"), ex.Message, "#EF4444");
             SetDownloading(false);
         }
         finally
@@ -2436,6 +2481,8 @@ public partial class MainWindow : Window
             : Localization.Get(_settings.Language, "Paused");
         EtaLabel.Text = Localization.Get(_settings.Language, "Paused");
         GlobalStatusText.Text = Localization.Get(_settings.Language, "DownloadPaused");
+        SetDownloadVisualState(DownloadVisualState.Paused, subtitleText: DetailsLabel.Text);
+        RecordAppNotification(Localization.Get(_settings.Language, "DownloadPausedNotif"), _currentMetadata?.Title ?? _pausedDownloadUrl ?? "Paused", "#FBBF24");
         SetDownloading(false);
     }
 
@@ -2445,10 +2492,13 @@ public partial class MainWindow : Window
         {
             _isDownloadPaused = false;
             _pauseRequested = false;
+            var canceledUrl = _pausedDownloadUrl;
             _pausedDownloadUrl = null;
             _pausedDownloadOptions = null;
             StatusLabel.Text = Localization.Get(_settings.Language, "DownloadCanceled");
             GlobalStatusText.Text = Localization.Get(_settings.Language, "DownloadCanceled");
+            SetDownloadVisualState(DownloadVisualState.Idle);
+            RecordAppNotification(Localization.Get(_settings.Language, "DownloadCanceledNotif"), _currentMetadata?.Title ?? canceledUrl ?? "Canceled", "#94A3B8");
             SetDownloading(false);
             return;
         }
@@ -2571,8 +2621,7 @@ public partial class MainWindow : Window
                     : FormatInfoModel.ExtractSupportedQualities(formats);
                 if (syncedQualities.Count > 0)
                 {
-                    SingleVideoQualitiesItems.ItemsSource = syncedQualities;
-                    SingleVideoQualitiesPanel.IsVisible = true;
+                    UpdateSingleVideoQualityPills(syncedQualities);
                 }
 
                 if (_currentMetadata == null && !string.IsNullOrWhiteSpace(inspection.Title))
@@ -2829,6 +2878,12 @@ public partial class MainWindow : Window
         var rawUrl = UrlTextBox.Text?.Trim()?.Trim('"', '\'');
         UpdateProfileActionButtonsVisibility(rawUrl);
         ClearUrlButton.IsVisible = !string.IsNullOrWhiteSpace(rawUrl);
+        UpdateUrlValidationFeedback(UrlTextBox.Text?.Trim());
+        if (!_isDownloading && !_isDownloadPaused &&
+            (_downloadVisualState == DownloadVisualState.Completed || _downloadVisualState == DownloadVisualState.Failed))
+        {
+            SetDownloadVisualState(DownloadVisualState.Idle);
+        }
         UpdateDownloadSummary();
         if (string.IsNullOrWhiteSpace(rawUrl))
         {
@@ -2952,9 +3007,26 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void RetryMetadataButton_Click(object? sender, RoutedEventArgs e)
+    {
+        var rawUrl = UrlTextBox.Text?.Trim()?.Trim('"', '\'');
+        if (string.IsNullOrWhiteSpace(rawUrl)) return;
+        if (!Uri.TryCreate(rawUrl, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            return;
+
+        _metadataCts?.Cancel();
+        _metadataCts?.Dispose();
+        _metadataCts = new CancellationTokenSource();
+        _lastInspectedMetadataUrl = null;
+        await FetchAndDisplayMetadataAsync(rawUrl, uri, _metadataCts.Token);
+    }
+
     private async Task FetchAndDisplayMetadataAsync(string rawUrl, Uri uri, CancellationToken token)
     {
+        long reqSeq = Interlocked.Increment(ref _metadataRequestSeq);
         _lastInspectedMetadataUrl = rawUrl;
+        TrackRecentUrl(rawUrl);
 
         // Immediately show the card in loading state with host-based platform badge
         var host = uri.Host.ToLowerInvariant().Replace("www.", "").Replace("m.", "");
@@ -2974,6 +3046,7 @@ public partial class MainWindow : Window
             _ => "MEDIA"
         };
 
+        _currentMetadata = null;
         _currentFormats = null;
         RefreshClipPreviewQualityOptions();
         _resolvedClipVideoUrl = null;
@@ -2984,6 +3057,11 @@ public partial class MainWindow : Window
         ClearPlaylistCards();
         SingleVideoQualitiesPanel.IsVisible = false;
         SingleVideoQualitiesItems.ItemsSource = null;
+        AudioAvailabilityBadge.IsVisible = false;
+        ChannelAvatarBorder.IsVisible = false;
+        ChannelAvatarImage.Source = null;
+        MetadataErrorBanner.IsVisible = false;
+        ThumbnailFallbackPanel.IsVisible = false;
         ApplyProfileMetadataToCard(TryExtractFacebookIdFromUri(uri), null, false, false, platformDisplay, null);
         PlatformBadge.Text = platformDisplay;
         VideoTitleLabel.Text = "Fetching media details...";
@@ -3010,22 +3088,22 @@ public partial class MainWindow : Window
             var cookiesFile = GetSelectedCookiesFile();
             var cookiesBrowser = string.IsNullOrWhiteSpace(cookiesFile) ? GetSelectedCookiesBrowser() : null;
             var meta = await _client.GetMetadataAsync(rawUrl, token, cookiesFromBrowser: cookiesBrowser, cookiesFile: cookiesFile);
-            if (token.IsCancellationRequested) return;
+            if (token.IsCancellationRequested || reqSeq != Volatile.Read(ref _metadataRequestSeq)) return;
 
             if (meta == null && (uri.Host.Contains("tiktok.com", StringComparison.OrdinalIgnoreCase) || rawUrl.Contains("tiktok.com", StringComparison.OrdinalIgnoreCase)))
             {
                 meta = await DownloaderClient.FetchTikTokMetadataDirectAsync(DownloaderClient.CleanMediaUrl(rawUrl), token);
-                if (token.IsCancellationRequested) return;
+                if (token.IsCancellationRequested || reqSeq != Volatile.Read(ref _metadataRequestSeq)) return;
             }
             if (meta == null && (uri.Host.Contains("facebook.com", StringComparison.OrdinalIgnoreCase) || rawUrl.Contains("facebook.com", StringComparison.OrdinalIgnoreCase) || uri.Host.Contains("fb.watch", StringComparison.OrdinalIgnoreCase)))
             {
                 meta = await DownloaderClient.FetchFacebookMetadataDirectAsync(DownloaderClient.CleanMediaUrl(rawUrl), token);
-                if (token.IsCancellationRequested) return;
+                if (token.IsCancellationRequested || reqSeq != Volatile.Read(ref _metadataRequestSeq)) return;
             }
             if (meta == null)
             {
                 meta = await DownloaderClient.FetchOpenGraphMetadataDirectAsync(DownloaderClient.CleanMediaUrl(rawUrl), token);
-                if (token.IsCancellationRequested) return;
+                if (token.IsCancellationRequested || reqSeq != Volatile.Read(ref _metadataRequestSeq)) return;
             }
 
             var entries = meta?.Entries ?? new List<PlaylistEntryModel>();
@@ -3062,8 +3140,10 @@ public partial class MainWindow : Window
 
                 MetadataLoadingText.IsVisible = false;
                 MetadataHeaderSpinner.IsVisible = false;
+                MetadataErrorBanner.IsVisible = false;
                 VideoTitleLabel.Text = meta.Title;
                 UploaderLabel.Text = !string.IsNullOrWhiteSpace(meta.Uploader) ? meta.Uploader : uri.Host;
+                AudioAvailabilityBadge.IsVisible = meta.HasAudioAvailable;
 
                 if (!string.IsNullOrWhiteSpace(meta.Platform))
                 {
@@ -3100,17 +3180,22 @@ public partial class MainWindow : Window
 
                 if (qualities.Count > 0)
                 {
-                    SingleVideoQualitiesItems.ItemsSource = qualities;
-                    SingleVideoQualitiesPanel.IsVisible = true;
+                    UpdateSingleVideoQualityPills(qualities);
+                }
+
+                if (!string.IsNullOrWhiteSpace(meta.ChannelAvatar))
+                {
+                    _ = LoadChannelAvatarAsync(meta.ChannelAvatar, reqSeq, token);
                 }
 
                 if (!string.IsNullOrWhiteSpace(meta.Thumbnail))
                 {
-                    _ = LoadThumbnailAsync(meta.Thumbnail, token);
+                    _ = LoadThumbnailAsync(meta.Thumbnail, token, reqSeq);
                 }
                 else
                 {
                     ThumbnailSpinner.IsVisible = false;
+                    ThumbnailFallbackPanel.IsVisible = ThumbnailImage.Source == null;
                 }
 
                 var logStatus = (meta.Platform == "media" && qualities.Count <= 2 && meta.Formats.Count == 0)
@@ -3121,15 +3206,19 @@ public partial class MainWindow : Window
             }
             else
             {
+                _lastInspectedMetadataUrl = null;
                 _currentMetadata = null;
                 _currentFormats = null;
-        RefreshClipPreviewQualityOptions();
+                RefreshClipPreviewQualityOptions();
                 UpdateEstimatedDownloadSize();
                 MetadataLoadingText.IsVisible = false;
                 MetadataHeaderSpinner.IsVisible = false;
                 ThumbnailSpinner.IsVisible = false;
+                ThumbnailFallbackPanel.IsVisible = ThumbnailImage.Source == null;
                 ViewsLabel.Text = "";
                 ViewsContainer.IsVisible = false;
+                MetadataErrorText.Text = "Could not extract media metadata for this URL. You can Retry or still attempt Download Now.";
+                MetadataErrorBanner.IsVisible = true;
                 if (uri.Host.Contains("tiktok.com", StringComparison.OrdinalIgnoreCase))
                 {
                     var authorSegment = uri.Segments.FirstOrDefault(s => s.StartsWith("@"))?.Trim('/', '@');
@@ -3144,19 +3233,23 @@ public partial class MainWindow : Window
                     UploaderLabel.Text = uri.Host;
                 }
                 DownloadOptionsCard.IsVisible = true;
-                GlobalStatusText.Text = "Ready to download";
-                OnRawOutputReceived(this, "[Warning] Metadata was unavailable; ready to attempt download without a preview.");
+                GlobalStatusText.Text = "Metadata unavailable — retry or attempt download directly.";
+                OnRawOutputReceived(this, "[Warning] Metadata was unavailable; ready to attempt download or retry.");
             }
         }
         catch (OperationCanceledException)
         {
-            // Normal cancellation
+            _lastInspectedMetadataUrl = null;
         }
         catch (Exception ex)
         {
-            if (!token.IsCancellationRequested)
+            if (!token.IsCancellationRequested && reqSeq == Volatile.Read(ref _metadataRequestSeq))
             {
+                _lastInspectedMetadataUrl = null;
                 OnRawOutputReceived(this, $"[Error] Metadata lookup failed: {ex}");
+                MetadataErrorText.Text = FormatFriendlyErrorMessage(ex.Message);
+                MetadataErrorBanner.IsVisible = true;
+                ThumbnailFallbackPanel.IsVisible = ThumbnailImage.Source == null;
                 // Never overwrite already-displayed media title/uploader with fallback
                 if (VideoTitleLabel.Text == "Fetching media details...")
                 {
@@ -3179,13 +3272,13 @@ public partial class MainWindow : Window
                         UploaderLabel.Text = uri.Host;
                     }
                     DownloadOptionsCard.IsVisible = true;
-                    GlobalStatusText.Text = "Ready to download";
+                    GlobalStatusText.Text = "Metadata lookup failed — check error banner or click Download Now.";
                 }
             }
         }
         finally
         {
-            if (!token.IsCancellationRequested)
+            if (!token.IsCancellationRequested && reqSeq == Volatile.Read(ref _metadataRequestSeq))
             {
                 ThumbnailSpinner.IsVisible = false;
                 MetadataHeaderSpinner.IsVisible = false;
@@ -3340,11 +3433,40 @@ public partial class MainWindow : Window
     private static long GetEstimatedBitrateBytesPerSecond(string quality)
         => MediaMetadataModel.GetEstimatedBitrateBytesPerSecond(quality);
 
-    private async Task LoadThumbnailAsync(string thumbnailUrl, CancellationToken token)
+    private async Task LoadChannelAvatarAsync(string avatarUrl, long reqSeq, CancellationToken token)
     {
+        try
+        {
+            using var resp = await _httpClient.GetAsync(avatarUrl, token);
+            if (!resp.IsSuccessStatusCode || token.IsCancellationRequested || reqSeq != Volatile.Read(ref _metadataRequestSeq)) return;
+            var bytes = await resp.Content.ReadAsByteArrayAsync(token);
+            if (bytes == null || bytes.Length == 0 || token.IsCancellationRequested || reqSeq != Volatile.Read(ref _metadataRequestSeq)) return;
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (reqSeq != Volatile.Read(ref _metadataRequestSeq)) return;
+                using var ms = new MemoryStream(bytes);
+                ChannelAvatarImage.Source = new Bitmap(ms);
+                ChannelAvatarBorder.IsVisible = true;
+                UploaderFallbackIcon.IsVisible = false;
+            });
+        }
+        catch { }
+    }
+
+    private async Task LoadThumbnailAsync(string thumbnailUrl, CancellationToken token, long reqSeq = 0)
+    {
+        bool IsStale() => token.IsCancellationRequested || (reqSeq != 0 && reqSeq != Volatile.Read(ref _metadataRequestSeq));
+
         if (string.IsNullOrWhiteSpace(thumbnailUrl) || DownloaderClient.IsUnrenderableThumbnailUrl(thumbnailUrl))
         {
-            await Dispatcher.UIThread.InvokeAsync(() => { ThumbnailSpinner.IsVisible = false; });
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (!IsStale())
+                {
+                    ThumbnailSpinner.IsVisible = false;
+                    ThumbnailFallbackPanel.IsVisible = ThumbnailImage.Source == null;
+                }
+            });
             return;
         }
 
@@ -3368,16 +3490,18 @@ public partial class MainWindow : Window
             if (response.IsSuccessStatusCode && !mediaType.StartsWith("text/html", StringComparison.OrdinalIgnoreCase))
             {
                 var bytes = await response.Content.ReadAsByteArrayAsync(token);
-                if (!token.IsCancellationRequested && bytes != null && bytes.Length > 0)
+                if (!IsStale() && bytes != null && bytes.Length > 0)
                 {
                     bool loaded = false;
                     await Dispatcher.UIThread.InvokeAsync(() =>
                     {
+                        if (IsStale()) return;
                         try
                         {
                             using var ms = new MemoryStream(bytes);
                             var bmp = new Bitmap(ms);
                             ThumbnailImage.Source = bmp;
+                            ThumbnailFallbackPanel.IsVisible = false;
                             if (ClipPreviewFrameImage.Source == null || (!_isClipPlayerSession && !_embeddedClipPlayer.IsStreaming))
                             {
                                 ClearClipPreviewBitmap();
@@ -3397,7 +3521,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            if (!token.IsCancellationRequested)
+            if (!IsStale())
             {
                 OnRawOutputReceived(this, $"[Warning] Direct thumbnail fetch failed: {ex.Message}");
             }
@@ -3412,16 +3536,18 @@ public partial class MainWindow : Window
             if (fallbackResp.IsSuccessStatusCode)
             {
                 var fallbackBytes = await fallbackResp.Content.ReadAsByteArrayAsync(token);
-                if (!token.IsCancellationRequested && fallbackBytes != null && fallbackBytes.Length > 0)
+                if (!IsStale() && fallbackBytes != null && fallbackBytes.Length > 0)
                 {
                     bool loaded = false;
                     await Dispatcher.UIThread.InvokeAsync(() =>
                     {
+                        if (IsStale()) return;
                         try
                         {
                             using var ms = new MemoryStream(fallbackBytes);
                             var bmp = new Bitmap(ms);
                             ThumbnailImage.Source = bmp;
+                            ThumbnailFallbackPanel.IsVisible = false;
                             if (ClipPreviewFrameImage.Source == null || (!_isClipPlayerSession && !_embeddedClipPlayer.IsStreaming))
                             {
                                 ClearClipPreviewBitmap();
@@ -3432,7 +3558,7 @@ public partial class MainWindow : Window
                         }
                         catch (Exception ex)
                         {
-                            if (!token.IsCancellationRequested)
+                            if (!IsStale())
                             {
                                 OnRawOutputReceived(this, $"[Warning] Could not decode the fallback media thumbnail: {ex.Message}");
                             }
@@ -3444,7 +3570,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            if (!token.IsCancellationRequested)
+            if (!IsStale())
             {
                 OnRawOutputReceived(this, $"[Warning] Thumbnail fallback fetch failed: {ex.Message}");
             }
@@ -3453,7 +3579,11 @@ public partial class MainWindow : Window
         // 3. Keep placeholder cleanly without throwing
         await Dispatcher.UIThread.InvokeAsync(() =>
         {
-            ThumbnailSpinner.IsVisible = false;
+            if (!IsStale())
+            {
+                ThumbnailSpinner.IsVisible = false;
+                ThumbnailFallbackPanel.IsVisible = ThumbnailImage.Source == null;
+            }
         });
     }
 
@@ -4035,6 +4165,7 @@ public partial class MainWindow : Window
         _isDownloading = active;
         DownloadButton.IsEnabled = !active && !_versionBlocked;
         InspectButton.IsEnabled = !active;
+        CancelButton.IsVisible = active || _isDownloadPaused;
         CancelButton.IsEnabled = active || _isDownloadPaused;
         UpdatePauseResumeButtonVisuals();
     }

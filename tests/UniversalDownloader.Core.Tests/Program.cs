@@ -344,8 +344,19 @@ RunTest("DownloaderClient builds subtitle translation arguments and parses sourc
 
 RunTest("MediaMetadataModel formats upload_date and UserSettings persists DownloadProfiles cleanly", () =>
 {
-    var meta = new MediaMetadataModel { Title = "Demo", UploadDate = "20241215" };
+    var meta = new MediaMetadataModel
+    {
+        Title = "Demo",
+        UploadDate = "20241215",
+        ChannelAvatar = "https://example.com/avatar.jpg",
+        Qualities = new List<string> { "1080p", "Audio Only (MP3)" },
+    };
     AssertEqual("Dec 15, 2024", meta.UploadDateFormatted);
+    AssertEqual("https://example.com/avatar.jpg", meta.ChannelAvatar);
+    AssertTrue(meta.HasAudioAvailable, "HasAudioAvailable true when Audio quality reported");
+
+    var videoOnlyMeta = new MediaMetadataModel { Title = "Mute", Qualities = new List<string> { "720p" } };
+    AssertTrue(!videoOnlyMeta.HasAudioAvailable, "HasAudioAvailable false when no audio streams or audio quality");
 
     var tempSettingsPath = Path.Combine(Path.GetTempPath(), $"ud_settings_v9_{Guid.NewGuid():N}.json");
     try
@@ -357,6 +368,7 @@ RunTest("MediaMetadataModel formats upload_date and UserSettings persists Downlo
             AudioOnly = true,
             AudioFormatIndex = 3,
             SelectedProfileName = "My Archival FLAC",
+            DefaultProfileName = "My Archival FLAC",
             DownloadProfiles =
             [
                 new DownloadProfileModel
@@ -369,14 +381,23 @@ RunTest("MediaMetadataModel formats upload_date and UserSettings persists Downlo
                 }
             ]
         };
+        settings.RecordRecentUrl("not a url");
+        for (int i = 0; i < 10; i++)
+        {
+            settings.RecordRecentUrl($"https://example.com/v{i}");
+        }
+        settings.RecordRecentUrl("https://example.com/v5"); // Moves v5 to top without duplicating
         settings.Save(tempSettingsPath);
         var reloaded = UserSettings.Load(tempSettingsPath);
         AssertTrue(reloaded.SidebarCollapsed, "SidebarCollapsed persists");
         AssertTrue(!reloaded.DownloadOptionsExpanded, "DownloadOptionsExpanded persists");
         AssertTrue(reloaded.AudioOnly && reloaded.AudioFormatIndex == 3, "Audio settings persist");
         AssertEqual("My Archival FLAC", reloaded.SelectedProfileName);
+        AssertEqual("My Archival FLAC", reloaded.DefaultProfileName);
         AssertEqual(1, reloaded.DownloadProfiles.Count);
         AssertTrue(reloaded.DownloadProfiles[0].EmbedSubs, "Profile EmbedSubs persists");
+        AssertEqual(8, reloaded.RecentUrls.Count);
+        AssertEqual("https://example.com/v5", reloaded.RecentUrls[0]);
     }
     finally
     {

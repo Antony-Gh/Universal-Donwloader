@@ -1,0 +1,5 @@
+Universal Media Downloader v9.1.0:
+- 6-state live Download Status Panel (Idle, Preparing, Downloading, Paused, Completed Open File/Folder, Failed Retry/View Logs)
+- Race-safe Media Preview with fallback thumbnail icon, channel avatar support, Audio Track badge, highlighted quality pills, and error retry
+- Full Download Profiles CRUD (Save New, Update, Rename, Delete with confirmation, Startup Default)
+- Drag-and-drop URL input, validation banner, multi-URL Batch Send to Queue, Recent URLs picker, and deduplicated notifications

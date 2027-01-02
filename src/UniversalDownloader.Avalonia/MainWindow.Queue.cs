@@ -172,6 +172,10 @@ public partial class MainWindow
                         item.Progress = 100;
                         item.Status = QueueItemStatus.Completed;
                         item.StatusDetail = "Completed";
+                        RecordAppNotification(
+                            Localization.Get(_settings.Language, "QueueItemCompleteNotif"),
+                            item.Title ?? item.Url,
+                            "#34D399");
                         UpdateQueueSummary();
                     });
                 }
@@ -205,6 +209,10 @@ public partial class MainWindow
             await LoadHistoryAsync();
             GlobalStatusText.Text = "Download queue finished.";
             OnRawOutputReceived(this, "[Success] Download queue finished.");
+            RecordAppNotification(
+                Localization.Get(_settings.Language, "QueueBatchCompleteNotif"),
+                $"{pending.Count} item(s) processed.",
+                "#34D399");
         }
         catch (OperationCanceledException)
         {

@@ -70,6 +70,9 @@
         <StreamGeometry x:Key="MenuCollapseIcon">M3,6H21V8H3V6M3,11H15V13H3V11M3,16H21V18H3V16Z</StreamGeometry>
         <StreamGeometry x:Key="HardDriveIcon">M6,2H18A2,2 0 0,1 20,4V20A2,2 0 0,1 18,22H6A2,2 0 0,1 4,20V4A2,2 0 0,1 6,2M12,4A1,1 0 0,0 11,5A1,1 0 0,0 12,6A1,1 0 0,0 13,5A1,1 0 0,0 12,4M6,17V20H18V17H6M16,18.5A0.75,0.75 0 0,0 15.25,17.75A0.75,0.75 0 0,0 14.5,18.5A0.75,0.75 0 0,0 15.25,19.25A0.75,0.75 0 0,0 16,18.5Z</StreamGeometry>
         <StreamGeometry x:Key="SparkleIcon">M19,9L20.25,6.25L23,5L20.25,3.75L19,1L17.75,3.75L15,5L17.75,6.25L19,9M11.5,9.5L9,4L6.5,9.5L1,12L6.5,14.5L9,20L11.5,14.5L17,12L11.5,9.5M19,15L17.75,17.75L15,19L17.75,20.25L19,23L20.25,20.25L23,19L20.25,17.75L19,15Z</StreamGeometry>
+        <StreamGeometry x:Key="AlertCircleIcon">M13,13H11V7H13M13,17H11V15H13M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2Z</StreamGeometry>
+        <StreamGeometry x:Key="EditIcon">M20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18,2.9 17.35,2.9 16.96,3.29L15.12,5.12L18.87,8.87M3,17.25V21H6.75L17.81,9.93L14.06,6.18L3,17.25Z</StreamGeometry>
+        <StreamGeometry x:Key="HistoryClockIcon">M13.5,8H12V13L16.28,15.54L17,14.33L13.5,12.25V8M13,3A9,9 0 0,0 4,12H1L4.96,16.03L9,12H6A7,7 0 0,1 13,5A7,7 0 0,1 20,12A7,7 0 0,1 13,19C11.07,19 9.32,18.21 8.06,16.94L6.64,18.36C8.27,20 10.5,21 13,21A9,9 0 0,0 22,12A9,9 0 0,0 13,3Z</StreamGeometry>
         <local:HistoryThumbnailConverter x:Key="HistoryThumbConverter"/>
     </Window.Resources>
 
@@ -110,13 +113,13 @@
                 </Border.Transitions>
                 <Grid RowDefinitions="Auto,*,Auto" Margin="10,14,10,12">
                     <!-- Brand Logo + Collapse Toggle -->
-                    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="4,0,2,16">
-                        <Image Grid.Column="0" Source="/Assets/app-icon.png" Width="32" Height="32" VerticalAlignment="Center"/>
+                    <Grid x:Name="SidebarHeaderGrid" Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="4,0,2,16">
+                        <Image x:Name="SidebarLogoImage" Grid.Column="0" Source="/Assets/app-icon.png" Width="32" Height="32" VerticalAlignment="Center"/>
                         <StackPanel x:Name="SidebarBrandStack" Grid.Column="1" Margin="10,0,4,0" VerticalAlignment="Center" Spacing="1">
                             <TextBlock x:Name="AppTitleText" Text="Universal Media Downloader" FontSize="13" FontWeight="Bold" Foreground="#F8FAFC" TextWrapping="Wrap" MaxLines="2"/>
-                            <TextBlock x:Name="AppVersionBadge" Text="v9.0.0" FontSize="10" FontWeight="SemiBold" Foreground="#64748B"/>
+                            <TextBlock x:Name="AppVersionBadge" Text="v9.1.0" FontSize="10" FontWeight="SemiBold" Foreground="#64748B"/>
                         </StackPanel>
-                        <Button x:Name="SidebarToggleButton" Grid.Column="2" Padding="6" Background="Transparent" Click="SidebarToggleButton_Click" ToolTip.Tip="Collapse / Expand Sidebar (Ctrl+B)">
+                        <Button x:Name="SidebarToggleButton" Grid.Column="2" Padding="6" Background="Transparent" Click="SidebarToggleButton_Click" ToolTip.Tip="Collapse / Expand Sidebar (Ctrl+B)" HorizontalAlignment="Center">
                             <PathIcon Data="{StaticResource MenuCollapseIcon}" Width="14" Height="14" Foreground="#94A3B8"/>
                         </Button>
                     </Grid>
@@ -132,13 +135,13 @@
                             </Button>
 
                             <Button x:Name="NavQueueButton" Classes="nav-item" Tag="1" Click="NavButton_Click" ToolTip.Tip="Batch Queue (Ctrl+2)">
-                                <Grid ColumnDefinitions="Auto,*,Auto">
-                                    <PathIcon Grid.Column="0" Data="{StaticResource QueueIcon}" Width="15" Height="15" Foreground="#94A3B8" Margin="0,0,10,0"/>
-                                    <TextBlock x:Name="NavQueueText" Grid.Column="1" Text="Queue" FontSize="13" VerticalAlignment="Center"/>
-                                    <Border x:Name="SidebarQueueCountBadge" Grid.Column="2" IsVisible="False" Background="#1E3A8A" CornerRadius="9" Padding="6,1" Margin="6,0,0,0" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <PathIcon x:Name="SidebarQueueIcon" Data="{StaticResource QueueIcon}" Width="15" Height="15" Foreground="#94A3B8"/>
+                                    <TextBlock x:Name="NavQueueText" Text="Queue" FontSize="13" VerticalAlignment="Center"/>
+                                    <Border x:Name="SidebarQueueCountBadge" IsVisible="False" Background="#1E3A8A" CornerRadius="9" Padding="6,1" Margin="2,0,0,0" VerticalAlignment="Center">
                                         <TextBlock x:Name="SidebarQueueCountText" Text="0" FontSize="10" FontWeight="Bold" Foreground="#93C5FD"/>
                                     </Border>
-                                </Grid>
+                                </StackPanel>
                             </Button>
 
                             <Button x:Name="NavStreamsButton" Classes="nav-item" Tag="2" Click="NavButton_Click" ToolTip.Tip="Streams Explorer (Ctrl+3)">
@@ -218,7 +221,7 @@
                             <Ellipse Grid.Column="0" Width="8" Height="8" Fill="#10B981" VerticalAlignment="Center"/>
                             <StackPanel x:Name="SidebarEngineTextStack" Grid.Column="1" Margin="8,0,0,0" Spacing="1">
                                 <TextBlock x:Name="SidebarEngineStatusText" Text="Engine Ready" FontSize="11" FontWeight="SemiBold" Foreground="#F1F5F9"/>
-                                <TextBlock x:Name="SidebarEngineVersionText" Text="v9.0.0" FontSize="10" Foreground="#64748B"/>
+                                <TextBlock x:Name="SidebarEngineVersionText" Text="v9.1.0" FontSize="10" Foreground="#64748B"/>
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -339,27 +342,33 @@
 
                     <!-- 0: DOWNLOAD TAB -->
                     <TabItem x:Name="DownloadTab" Header="Download">
-                        <Grid RowDefinitions="*,Auto">
+                        <Grid x:Name="DownloadTabDropArea" RowDefinitions="*,Auto" DragDrop.AllowDrop="True">
                         <ScrollViewer x:Name="DownloadTabScrollViewer" Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <StackPanel Spacing="10" Margin="0,0,4,10">
                                 <!-- 1. Prominent Media URL Input Card -->
                                 <Border Classes="card" Padding="14">
                                     <StackPanel Spacing="9">
-                                        <Grid ColumnDefinitions="Auto,*,Auto">
+                                        <Grid ColumnDefinitions="Auto,*,Auto,Auto">
                                             <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                                 <PathIcon Data="{StaticResource WebIcon}" Width="13" Height="13" Foreground="#38BDF8"/>
                                                 <TextBlock x:Name="MediaUrlHeader" Text="Media URL" FontWeight="SemiBold" FontSize="13" Foreground="#F8FAFC"/>
                                                 <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
-                                                          ToolTip.Tip="Enter or paste any media URL, playlist, or public post from 1,000+ supported platforms (YouTube, TikTok, Instagram, Facebook, X/Twitter, SoundCloud, Vimeo, Reddit, Twitch, etc.)."/>
+                                                          ToolTip.Tip="Enter, paste, or drop any media URL, playlist, magnet link, or search keywords from 1,000+ platforms."/>
                                             </StackPanel>
-                                            <Border Grid.Column="2" Background="#0F1626" BorderBrush="#1F2D4A" BorderThickness="1" CornerRadius="4" Padding="6,2">
+                                            <Button x:Name="RecentUrlsButton" Grid.Column="2" Padding="8,3" Margin="0,0,8,0" Background="#0F1626" BorderBrush="#1F2D4A" BorderThickness="1" CornerRadius="5" IsVisible="False" Click="RecentUrlsButton_Click" ToolTip.Tip="Recent Processed URLs">
+                                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                                    <PathIcon Data="{StaticResource HistoryClockIcon}" Width="11" Height="11" Foreground="#94A3B8"/>
+                                                    <TextBlock x:Name="RecentUrlsCountText" Text="Recent" FontSize="10.5" Foreground="#CBD5E1"/>
+                                                </StackPanel>
+                                            </Button>
+                                            <Border Grid.Column="3" Background="#0F1626" BorderBrush="#1F2D4A" BorderThickness="1" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
                                                 <TextBlock Text="Ctrl+L" FontSize="10" Foreground="#64748B" FontFamily="Cascadia Code, Consolas, monospace"/>
                                             </Border>
                                         </Grid>
 
                                         <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto">
                                             <Grid Grid.Column="0" ColumnDefinitions="*,Auto">
-                                                <TextBox x:Name="UrlTextBox" Grid.Column="0" FlowDirection="LeftToRight" Padding="10,6,34,6" Watermark="Paste video/playlist URL, search query, or magnet link (magnet:?xt=...)..." TextChanged="UrlTextBox_TextChanged"/>
+                                                <TextBox x:Name="UrlTextBox" Grid.Column="0" FlowDirection="LeftToRight" Padding="10,6,34,6" Watermark="Paste or drop video/playlist URL, search query, or magnet link (magnet:?xt=...)..." TextChanged="UrlTextBox_TextChanged" KeyDown="UrlTextBox_KeyDown"/>
                                                 <Button x:Name="ClearUrlButton" Grid.Column="1" Margin="-34,0,4,0" Padding="6,4" Background="Transparent" IsVisible="False" Click="ClearUrlButton_Click" ToolTip.Tip="Clear URL input">
                                                     <PathIcon Data="{StaticResource CloseIcon}" Width="11" Height="11" Foreground="#64748B"/>
                                                 </Button>
@@ -392,6 +401,35 @@
                                             <PathIcon Grid.Column="5" Classes="info-icon" Margin="8,0,0,0" Data="{StaticResource InfoCircleIcon}"
                                                       ToolTip.Tip="URL Input Actions:&#x0a;• Paste: Reads clipboard URL/magnet link.&#x0a;• Search: Finds YouTube videos by keywords.&#x0a;• Sniff Page: Extracts hidden HLS/DASH/MP4 links from any article or blog page.&#x0a;• Inspect Streams: Lists exact formats, FPS, file sizes, and profile photos."/>
                                         </Grid>
+
+                                        <!-- URL Validation / Multi-URL Batch Detection / Recent URLs Picker -->
+                                        <Border x:Name="UrlValidationBanner" IsVisible="False" Classes="subcard" BorderBrush="#D97706" Padding="10,6">
+                                            <Grid ColumnDefinitions="Auto,*,Auto">
+                                                <PathIcon Grid.Column="0" Data="{StaticResource AlertCircleIcon}" Width="13" Height="13" Foreground="#FBBF24" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                                <TextBlock x:Name="UrlValidationText" Grid.Column="1" Text="" Foreground="#FDE68A" FontSize="11.5" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                                <Button x:Name="BatchUrlsToQueueButton" Grid.Column="2" IsVisible="False" Margin="8,0,0,0" Padding="10,4" Background="#2563EB" Foreground="White" FontSize="11" FontWeight="SemiBold" Content="Send to Queue" Click="BatchUrlsToQueueButton_Click"/>
+                                            </Grid>
+                                        </Border>
+
+                                        <Border x:Name="RecentUrlsDrawer" IsVisible="False" Classes="subcard" BorderBrush="#2563EB" Padding="8">
+                                            <StackPanel Spacing="4">
+                                                <Grid ColumnDefinitions="*,Auto">
+                                                    <TextBlock x:Name="RecentUrlsHeaderText" Grid.Column="0" Text="Recent Processed URLs" FontSize="11" FontWeight="SemiBold" Foreground="#94A3B8" VerticalAlignment="Center"/>
+                                                    <Button Grid.Column="1" Padding="4,2" Background="Transparent" Click="CloseRecentUrls_Click">
+                                                        <PathIcon Data="{StaticResource CloseIcon}" Width="10" Height="10" Foreground="#94A3B8"/>
+                                                    </Button>
+                                                </Grid>
+                                                <ListBox x:Name="RecentUrlsListBox" MaxHeight="140" Background="Transparent" BorderThickness="0">
+                                                    <ListBox.ItemTemplate>
+                                                        <DataTemplate x:DataType="x:String">
+                                                            <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="6,4" Background="Transparent" Click="RecentUrlItem_Click">
+                                                                <TextBlock Text="{Binding}" FontSize="11" Foreground="#7DD3FC" TextTrimming="CharacterEllipsis"/>
+                                                            </Button>
+                                                        </DataTemplate>
+                                                    </ListBox.ItemTemplate>
+                                                </ListBox>
+                                            </StackPanel>
+                                        </Border>
 
                                         <!-- Live Autosuggest Chips -->
                                         <Border x:Name="SuggestionsCard" IsVisible="False" Classes="subcard" Padding="8,6">
@@ -480,9 +518,13 @@
                                 <Border x:Name="MetadataCard" IsVisible="False" Classes="card" BorderBrush="#2563EB" Padding="14">
                                     <StackPanel Spacing="10">
                                         <Grid ColumnDefinitions="Auto,16,*,Auto">
-                                            <!-- Thumbnail Container -->
-                                            <Border Grid.Column="0" Width="184" Height="104" CornerRadius="8" ClipToBounds="True" Background="#090D16" VerticalAlignment="Top">
+                                            <!-- Thumbnail Container with Fallback Vector & Spinner -->
+                                            <Border Grid.Column="0" Width="184" Height="104" CornerRadius="8" ClipToBounds="True" Background="#090D16" BorderBrush="#1F2D4A" BorderThickness="1" VerticalAlignment="Top">
                                                 <Panel>
+                                                    <StackPanel x:Name="ThumbnailFallbackPanel" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4" IsVisible="False">
+                                                        <PathIcon Data="{StaticResource ImageIcon}" Width="24" Height="24" Foreground="#334155" HorizontalAlignment="Center"/>
+                                                        <TextBlock x:Name="ThumbnailFallbackLabel" Text="Media Preview" FontSize="10" Foreground="#475569" HorizontalAlignment="Center"/>
+                                                    </StackPanel>
                                                     <Image x:Name="ThumbnailImage" Stretch="UniformToFill"/>
                                                     <local:DualRingSpinner x:Name="ThumbnailSpinner" Width="28" Height="28" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="False"/>
                                                     <Border x:Name="DurationBadge" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="6" Background="#DD000000" CornerRadius="4" Padding="6,2" IsVisible="False">
@@ -496,6 +538,12 @@
                                                 <WrapPanel Orientation="Horizontal">
                                                     <Border Background="#DC2626" CornerRadius="4" Padding="7,2" Margin="0,0,6,3" VerticalAlignment="Center">
                                                         <TextBlock x:Name="PlatformBadge" Text="YOUTUBE" Foreground="White" FontSize="10" FontWeight="Bold"/>
+                                                    </Border>
+                                                    <Border x:Name="AudioAvailabilityBadge" IsVisible="False" Background="#064E3B" BorderBrush="#10B981" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,6,3" VerticalAlignment="Center">
+                                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                                            <PathIcon Data="{StaticResource MusicNoteIcon}" Width="10" Height="10" Foreground="#6EE7B7"/>
+                                                            <TextBlock x:Name="AudioAvailabilityText" Text="Audio Track" Foreground="#6EE7B7" FontSize="10" FontWeight="SemiBold"/>
+                                                        </StackPanel>
                                                     </Border>
                                                     <Button x:Name="ProfileIdButton" IsVisible="False" Margin="0,0,6,3" Padding="7,2" Background="#162036" BorderBrush="#38BDF8" BorderThickness="1" CornerRadius="4" Click="ProfileIdButton_Click" ToolTip.Tip="Click to copy Profile ID">
                                                         <TextBlock x:Name="ProfileIdLabel" Text="ID: " Foreground="#7DD3FC" FontSize="10" FontWeight="SemiBold"/>
@@ -520,7 +568,10 @@
 
                                                 <WrapPanel Orientation="Horizontal">
                                                     <StackPanel x:Name="UploaderContainer" Orientation="Horizontal" Spacing="6" Margin="0,0,14,2" VerticalAlignment="Center">
-                                                        <PathIcon Data="{StaticResource UserIcon}" Width="12" Height="12" Foreground="#94A3B8" VerticalAlignment="Center"/>
+                                                        <Border x:Name="ChannelAvatarBorder" IsVisible="False" Width="18" Height="18" CornerRadius="9" ClipToBounds="True" Background="#162036" VerticalAlignment="Center">
+                                                            <Image x:Name="ChannelAvatarImage" Stretch="UniformToFill"/>
+                                                        </Border>
+                                                        <PathIcon x:Name="UploaderFallbackIcon" Data="{StaticResource UserIcon}" Width="12" Height="12" Foreground="#94A3B8" VerticalAlignment="Center"/>
                                                         <TextBlock x:Name="UploaderLabel" Text="Channel Name" FontSize="12" Foreground="#CBD5E1" VerticalAlignment="Center" MaxWidth="320" TextTrimming="CharacterEllipsis"/>
                                                     </StackPanel>
                                                     <StackPanel x:Name="ViewsContainer" Orientation="Horizontal" Spacing="5" Margin="0,0,14,2" VerticalAlignment="Center" IsVisible="False">
@@ -566,11 +617,11 @@
                                                             </ItemsPanelTemplate>
                                                         </ItemsControl.ItemsPanel>
                                                         <ItemsControl.ItemTemplate>
-                                                            <DataTemplate x:DataType="x:String">
+                                                            <DataTemplate x:DataType="local:QualityPillViewModel">
                                                                 <Button Padding="8,2" Margin="0,0,5,3" CornerRadius="4"
-                                                                        Background="#162036" BorderBrush="#2563EB" BorderThickness="1"
-                                                                        Foreground="#93C5FD" FontSize="11" FontWeight="SemiBold"
-                                                                        Content="{Binding}" Click="QualityPillChip_Click"/>
+                                                                        Background="{Binding BackgroundHex}" BorderBrush="{Binding BorderHex}" BorderThickness="1"
+                                                                        Foreground="{Binding ForegroundHex}" FontSize="11" FontWeight="SemiBold"
+                                                                        Content="{Binding Label}" Click="QualityPillChip_Click"/>
                                                             </DataTemplate>
                                                         </ItemsControl.ItemTemplate>
                                                     </ItemsControl>
@@ -582,6 +633,16 @@
                                                 <TextBlock x:Name="MetadataDescriptionLabel" Text="" FontSize="11.5" LineHeight="17" Foreground="#94A3B8" TextWrapping="Wrap" MaxLines="5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                                             </Border>
                                         </Grid>
+
+                                        <!-- Metadata Error Banner with Retry & Diagnostic Logs -->
+                                        <Border x:Name="MetadataErrorBanner" IsVisible="False" Background="#2A1215" BorderBrush="#EF4444" BorderThickness="1" CornerRadius="7" Padding="10,7">
+                                            <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                                                <PathIcon Grid.Column="0" Data="{StaticResource AlertCircleIcon}" Width="14" Height="14" Foreground="#F87171" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                                <TextBlock x:Name="MetadataErrorText" Grid.Column="1" Text="Could not retrieve full media details." Foreground="#FECACA" FontSize="11.5" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                                <Button x:Name="RetryMetadataButton" Grid.Column="2" Margin="8,0,0,0" Padding="10,4" Background="#991B1B" Foreground="White" FontSize="11" FontWeight="SemiBold" Content="Retry" Click="RetryMetadataButton_Click"/>
+                                                <Button x:Name="MetadataErrorLogsButton" Grid.Column="3" Margin="6,0,0,0" Padding="10,4" Background="#1E293B" Foreground="#CBD5E1" FontSize="11" Content="View Logs" Click="SummaryViewLogsButton_Click"/>
+                                            </Grid>
+                                        </Border>
                                         <ProgressBar x:Name="MetadataProgressBar" IsIndeterminate="True" Height="3" Foreground="#1D9BF0" IsVisible="False"/>
                                     </StackPanel>
                                 </Border>
@@ -699,10 +760,27 @@
                                                           ToolTip.Tip="Configure Video, Audio, Performance, Storage, Authentication, Metadata, and Saved Download Profiles before starting."/>
                                             </StackPanel>
 
-                                            <ComboBox x:Name="DownloadProfileCombo" Grid.Column="2" Width="210" Height="30" MinHeight="30" Margin="8,0,6,0" FontSize="11"
-                                                      SelectionChanged="DownloadProfileCombo_SelectionChanged"
-                                                      ToolTip.Tip="Apply a saved Download Profile preset"/>
-                                            <Button x:Name="SaveProfileButton" Grid.Column="3" Padding="8,4" Margin="0,0,6,0" Background="#162036" BorderBrush="#1F2D4A" BorderThickness="1" Foreground="#38BDF8" FontSize="11" Content="+ Save Profile" Click="SaveProfileButton_Click" ToolTip.Tip="Save current Video/Audio/Storage settings as a reusable profile"/>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" Margin="8,0,6,0" VerticalAlignment="Center">
+                                                <ComboBox x:Name="DownloadProfileCombo" Width="195" Height="30" MinHeight="30" FontSize="11"
+                                                          SelectionChanged="DownloadProfileCombo_SelectionChanged"
+                                                          ToolTip.Tip="Apply a saved Download Profile preset"/>
+                                                <Button x:Name="SaveProfileButton" Padding="8,4" Background="#162036" BorderBrush="#1F2D4A" BorderThickness="1" Foreground="#38BDF8" FontSize="11" Content="+ Save" Click="SaveProfileButton_Click" ToolTip.Tip="Save current settings as a new profile"/>
+                                                <Button x:Name="UpdateProfileButton" Padding="7,4" Background="#162036" BorderBrush="#1F2D4A" BorderThickness="1" Click="UpdateProfileButton_Click" IsVisible="False" ToolTip.Tip="Update active custom profile with current settings">
+                                                    <PathIcon Data="{StaticResource SaveIcon}" Width="12" Height="12" Foreground="#34D399"/>
+                                                </Button>
+                                                <Button x:Name="RenameProfileButton" Padding="7,4" Background="#162036" BorderBrush="#1F2D4A" BorderThickness="1" Click="RenameProfileButton_Click" IsVisible="False" ToolTip.Tip="Rename active custom profile">
+                                                    <PathIcon Data="{StaticResource EditIcon}" Width="12" Height="12" Foreground="#FBBF24"/>
+                                                </Button>
+                                                <Button x:Name="DeleteProfileButton" Padding="7,4" Background="#162036" BorderBrush="#1F2D4A" BorderThickness="1" Click="DeleteProfileButton_Click" IsVisible="False" ToolTip.Tip="Delete active custom profile">
+                                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                                        <PathIcon Data="{StaticResource TrashIcon}" Width="12" Height="12" Foreground="#F87171"/>
+                                                        <TextBlock x:Name="DeleteProfileConfirmText" Text="Confirm?" FontSize="10" Foreground="#FCA5A5" IsVisible="False" VerticalAlignment="Center"/>
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button x:Name="SetDefaultProfileButton" Padding="7,4" Background="#162036" BorderBrush="#1F2D4A" BorderThickness="1" Click="SetDefaultProfileButton_Click" ToolTip.Tip="Set active profile as startup default">
+                                                    <PathIcon x:Name="DefaultProfileStarIcon" Data="{StaticResource StarIcon}" Width="12" Height="12" Foreground="#64748B"/>
+                                                </Button>
+                                            </StackPanel>
                                             <Button x:Name="OptionsCollapseButton" Grid.Column="4" Padding="6" Background="Transparent" Click="OptionsCollapseButton_Click" ToolTip.Tip="Expand / Collapse Download Options">
                                                 <Panel>
                                                     <PathIcon x:Name="OptionsChevronUpIcon" Data="{StaticResource ArrowUpIcon}" Width="13" Height="13" Foreground="#94A3B8"/>
@@ -710,6 +788,15 @@
                                                 </Panel>
                                             </Button>
                                         </Grid>
+
+                                        <!-- Inline Profile Create / Rename Bar -->
+                                        <Border x:Name="ProfileEditorBar" IsVisible="False" Classes="subcard" BorderBrush="#2563EB" Padding="10,6">
+                                            <Grid ColumnDefinitions="*,Auto,Auto">
+                                                <TextBox x:Name="ProfileNameInputBox" Grid.Column="0" Watermark="Profile name..." FontSize="11.5" MinHeight="28" Padding="8,4" KeyDown="ProfileNameInputBox_KeyDown"/>
+                                                <Button x:Name="ConfirmProfileSaveButton" Grid.Column="1" Margin="8,0,0,0" Padding="12,4" Background="#2563EB" Foreground="White" FontSize="11" FontWeight="SemiBold" Content="Save" Click="ConfirmProfileSaveButton_Click"/>
+                                                <Button x:Name="CancelProfileEditorButton" Grid.Column="2" Margin="6,0,0,0" Padding="8,4" Background="#1E293B" Foreground="#CBD5E1" FontSize="11" Content="Cancel" Click="CancelProfileEditorButton_Click"/>
+                                            </Grid>
+                                        </Border>
 
                                         <StackPanel x:Name="DownloadOptionsBodyPanel" Spacing="10">
                                             <!-- 2-Column Responsive Section Sub-Cards -->
@@ -1146,21 +1233,27 @@
                             </StackPanel>
                         </ScrollViewer>
 
-                        <!-- Pinned Always-Visible Download Summary & Primary Action Dock -->
+                        <!-- Pinned Always-Visible 6-State Download Summary & Action Dock -->
                         <Border x:Name="DownloadSummaryCard" Grid.Row="1" Classes="card" Padding="14,10" Margin="0,8,0,10">
                             <Grid x:Name="DownloadSummaryGrid" ColumnDefinitions="Auto,*,16,Auto,16,Auto" RowDefinitions="Auto,Auto">
-                                <!-- Status Indicator + Label -->
+                                <!-- State Indicator Icon + Status Title / Subtitle -->
                                 <StackPanel x:Name="DownloadSummaryStatusBlock" Grid.Row="0" Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                                    <Border Width="34" Height="34" CornerRadius="17" Background="#064E3B" BorderBrush="#10B981" BorderThickness="1" VerticalAlignment="Center">
-                                        <PathIcon Data="{StaticResource CheckmarkIcon}" Width="16" Height="16" Foreground="#34D399" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    <Border x:Name="SummaryStatusBadgeBorder" Width="34" Height="34" CornerRadius="17" Background="#064E3B" BorderBrush="#10B981" BorderThickness="1" VerticalAlignment="Center">
+                                        <Panel>
+                                            <PathIcon x:Name="SummaryIdleIcon" Data="{StaticResource CheckmarkIcon}" Width="16" Height="16" Foreground="#34D399" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <local:DualRingSpinner x:Name="SummaryPreparingSpinner" Width="18" Height="18" IsVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <PathIcon x:Name="SummaryDownloadingIcon" Data="{StaticResource DownloadArrowIcon}" Width="15" Height="15" Foreground="#38BDF8" IsVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <PathIcon x:Name="SummaryPausedIcon" Data="{StaticResource PauseIcon}" Width="14" Height="14" Foreground="#FBBF24" IsVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <PathIcon x:Name="SummaryFailedIcon" Data="{StaticResource AlertCircleIcon}" Width="16" Height="16" Foreground="#F87171" IsVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Panel>
                                     </Border>
-                                    <StackPanel VerticalAlignment="Center" Spacing="2" MaxWidth="250">
-                                        <TextBlock x:Name="SummaryStateTitle" Text="Ready to download!" FontSize="13" FontWeight="Bold" Foreground="#34D399"/>
-                                        <TextBlock x:Name="SummaryStateSubtitle" Text="Configure your settings and click Download Now" FontSize="11" Foreground="#94A3B8" TextTrimming="CharacterEllipsis"/>
+                                    <StackPanel VerticalAlignment="Center" Spacing="2" MaxWidth="270">
+                                        <TextBlock x:Name="SummaryStateTitle" Text="Ready to download!" FontSize="13" FontWeight="Bold" Foreground="#34D399" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock x:Name="SummaryStateSubtitle" Text="Configure your settings and click Download Now" FontSize="11" Foreground="#94A3B8" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                                     </StackPanel>
                                 </StackPanel>
 
-                                <!-- Summary Metrics (Quality, Size, Destination) -->
+                                <!-- Middle Zone A: Idle/Completed Metrics (Quality, Size, Destination) -->
                                 <StackPanel x:Name="DownloadSummaryMetricsPanel" Grid.Row="0" Grid.Column="3" Orientation="Horizontal" Spacing="18" VerticalAlignment="Center">
                                     <StackPanel VerticalAlignment="Center" Spacing="2" MaxWidth="150">
                                         <TextBlock x:Name="SummaryQualityLabel" Text="Selected Quality" FontSize="11" Foreground="#64748B"/>
@@ -1181,6 +1274,16 @@
                                     </StackPanel>
                                 </StackPanel>
 
+                                <!-- Middle Zone B: Live Engine Progress Panel (Visible during Preparing / Downloading / Paused) -->
+                                <StackPanel x:Name="SummaryLiveProgressPanel" Grid.Row="0" Grid.Column="3" IsVisible="False" VerticalAlignment="Center" Spacing="4" MinWidth="260" MaxWidth="360">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock x:Name="SummaryLiveStatsText" Grid.Column="0" Text="0 B / — • 0 B/s" FontSize="11" Foreground="#CBD5E1" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock x:Name="SummaryLivePercentText" Grid.Column="1" Text="0.0%" FontSize="11.5" FontWeight="Bold" Foreground="#38BDF8" Margin="8,0,0,0"/>
+                                    </Grid>
+                                    <ProgressBar x:Name="SummaryLiveProgressBar" Height="6" Minimum="0" Maximum="100" Value="0" Foreground="#1D9BF0"/>
+                                    <TextBlock x:Name="SummaryLiveEtaText" Text="ETA: --:--" FontSize="10.5" Foreground="#64748B"/>
+                                </StackPanel>
+
                                 <!-- Primary & Secondary Action Stack -->
                                 <StackPanel x:Name="DownloadSummaryActionsPanel" Grid.Row="0" Grid.Column="5" Spacing="6" VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
@@ -1190,6 +1293,31 @@
                                                 <TextBlock x:Name="StartDownloadText" Text="Download Now" FontSize="13.5" VerticalAlignment="Center"/>
                                             </StackPanel>
                                         </Button>
+                                        <Button x:Name="SummaryOpenFileButton" IsVisible="False" Background="#059669" Foreground="White" Padding="14,8" FontWeight="SemiBold" CornerRadius="7" Click="SummaryOpenFileButton_Click">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <PathIcon Data="{StaticResource PlayArrowIcon}" Width="13" Height="13" Foreground="White"/>
+                                                <TextBlock x:Name="SummaryOpenFileText" Text="Open File" FontSize="12.5" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button x:Name="SummaryOpenFolderButton" IsVisible="False" Background="#162036" BorderBrush="#1F2D4A" BorderThickness="1" Foreground="#E2E8F0" Padding="12,8" FontWeight="SemiBold" Click="SummaryOpenFolderButton_Click">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <PathIcon Data="{StaticResource FolderOpenIcon}" Width="13" Height="13" Foreground="#38BDF8"/>
+                                                <TextBlock x:Name="SummaryOpenFolderText" Text="Open Folder" FontSize="12" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button x:Name="SummaryRetryButton" IsVisible="False" Background="#DC2626" Foreground="White" Padding="14,8" FontWeight="Bold" CornerRadius="7" Click="DownloadButton_Click">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <PathIcon Data="{StaticResource RefreshIcon}" Width="13" Height="13" Foreground="White"/>
+                                                <TextBlock x:Name="SummaryRetryText" Text="Retry" FontSize="12.5" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button x:Name="SummaryViewLogsButton" IsVisible="False" Background="#162036" BorderBrush="#1F2D4A" BorderThickness="1" Foreground="#CBD5E1" Padding="12,8" FontWeight="SemiBold" Click="SummaryViewLogsButton_Click">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <PathIcon Data="{StaticResource TerminalIcon}" Width="12" Height="12" Foreground="#94A3B8"/>
+                                                <TextBlock x:Name="SummaryViewLogsText" Text="View Logs" FontSize="12" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button x:Name="SummaryResetButton" IsVisible="False" Background="#1E293B" Foreground="#CBD5E1" Padding="10,8" FontSize="12" Content="New Download" Click="SummaryResetButton_Click"/>
                                         <Button x:Name="ProfilePicButton" Background="#162036" BorderBrush="#1F2D4A" BorderThickness="1" Foreground="#E2E8F0" Padding="11,8" FontWeight="SemiBold" Click="ProfilePicButton_Click" IsVisible="False">
                                             <StackPanel Orientation="Horizontal" Spacing="6">
                                                 <PathIcon x:Name="ProfilePicIcon" Data="{StaticResource UserIcon}" Width="14" Height="14" Foreground="#38BDF8"/>
@@ -1211,10 +1339,10 @@
                                                 <TextBlock x:Name="PauseResumeButtonText" Text="Pause" VerticalAlignment="Center"/>
                                             </StackPanel>
                                         </Button>
-                                        <Button x:Name="CancelButton" Content="Cancel" Background="#DC2626" Foreground="White" Padding="11,8" IsEnabled="False" Click="CancelButton_Click" ToolTip.Tip="Abort download"/>
+                                        <Button x:Name="CancelButton" Content="Cancel" Background="#DC2626" Foreground="White" Padding="11,8" IsVisible="False" IsEnabled="False" Click="CancelButton_Click" ToolTip.Tip="Abort download"/>
                                     </StackPanel>
 
-                                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                    <StackPanel x:Name="SummarySecondaryActionsRow" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                                         <Button x:Name="AddToQueueButton" Padding="11,5" Background="#162036" BorderBrush="#1F2D4A" BorderThickness="1" Foreground="#E2E8F0" FontSize="11.5" FontWeight="SemiBold" Content="+ Add to Queue" Click="AddToQueueButton_Click" ToolTip.Tip="Add this URL with your current options to Queue"/>
                                         <Button x:Name="QuickScheduleButton" Padding="11,5" Background="#162036" BorderBrush="#1F2D4A" BorderThickness="1" Foreground="#94A3B8" FontSize="11.5" Click="QuickScheduleButton_Click" ToolTip.Tip="Add URL to Queue and schedule start time">
                                             <StackPanel Orientation="Horizontal" Spacing="5">
@@ -2212,7 +2340,7 @@
                                             <StackPanel Orientation="Horizontal" Spacing="10">
                                                 <TextBlock x:Name="AboutPageTitle" Text="About Universal Media Downloader" FontSize="18" FontWeight="Bold" Foreground="#F8FAFC"/>
                                                 <Border Background="#1E3A8A" CornerRadius="6" Padding="8,2" VerticalAlignment="Center">
-                                                    <TextBlock Text="v9.0.0" FontSize="11" FontWeight="Bold" Foreground="#93C5FD"/>
+                                                    <TextBlock x:Name="AboutVersionBadge" Text="v9.1.0" FontSize="11" FontWeight="Bold" Foreground="#93C5FD"/>
                                                 </Border>
                                             </StackPanel>
                                             <TextBlock x:Name="AboutPageSubtitle" Text="Cross-platform desktop media engine powered by yt-dlp, FFmpeg, aria2c, Whisper AI, and Avalonia UI." FontSize="12.5" Foreground="#94A3B8" TextWrapping="Wrap"/>

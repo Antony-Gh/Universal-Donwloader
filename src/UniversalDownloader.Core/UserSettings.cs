@@ -67,7 +67,27 @@ public class UserSettings
     public bool SidebarCollapsed { get; set; } = false;
     public bool DownloadOptionsExpanded { get; set; } = true;
     public string SelectedProfileName { get; set; } = string.Empty;
+    public string DefaultProfileName { get; set; } = string.Empty;
     public List<DownloadProfileModel> DownloadProfiles { get; set; } = new();
+    public List<string> RecentUrls { get; set; } = new();
+
+    public void RecordRecentUrl(string? url, int maxCount = 8)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return;
+        var trimmed = url.Trim();
+        if (!trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
+            !trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase) &&
+            !trimmed.StartsWith("magnet:?", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+        RecentUrls.RemoveAll(u => string.Equals(u, trimmed, StringComparison.OrdinalIgnoreCase));
+        RecentUrls.Insert(0, trimmed);
+        if (RecentUrls.Count > maxCount)
+        {
+            RecentUrls.RemoveRange(maxCount, RecentUrls.Count - maxCount);
+        }
+    }
 
     public static string? SettingsPathOverride { get; set; }
 

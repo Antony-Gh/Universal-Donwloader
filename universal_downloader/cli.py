@@ -2501,6 +2501,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                     "duration": info_data.get("duration"),
                     "duration_string": info_data.get("duration_string"),
                     "thumbnail": thumb,
+                    "channel_avatar": info_data.get("channel_avatar") or info_data.get("uploader_avatar"),
                     "description": (info_data.get("description") or "")[:500],
                     "upload_date": info_data.get("upload_date"),
                     "view_count": info_data.get("view_count"),

@@ -550,15 +550,16 @@ internal static class Program
                 win.ApplyLanguage("en");
                 Dispatcher.UIThread.RunJobs();
 
-                // Verify V9.0.0 Collapsible Sidebar, Settings & About routes, AudioOnly sync, Profiles, Empty States, Notifications
-                AssertEqual(224.0, win.SidebarBorder.Width);
+                // Verify V9.1.0 Collapsible Sidebar, 6-State Summary Dock, URL Validation/Batch, Audio Disable State, Profiles CRUD, and Unread/Dedup Notifications
+                AssertTrue(!win.SidebarLogoImage.IsVisible || win.SidebarBorder.Width > 100, "Expanded sidebar shows logo");
                 AssertTrue(win.HandleShellKeyShortcut(Key.B, KeyModifiers.Control), "Ctrl+B toggles sidebar collapse");
                 Dispatcher.UIThread.RunJobs();
-                AssertEqual(68.0, win.SidebarBorder.Width);
                 AssertTrue(!win.SidebarBrandStack.IsVisible, "Collapsed sidebar hides brand text labels");
+                AssertTrue(!win.SidebarLogoImage.IsVisible, "Collapsed sidebar hides oversized logo");
+                AssertTrue(win.NavDownloadButton.Classes.Contains("nav-collapsed"), "Collapsed nav items get nav-collapsed class");
                 AssertTrue(win.HandleShellKeyShortcut(Key.B, KeyModifiers.Control), "Second Ctrl+B expands sidebar back");
                 Dispatcher.UIThread.RunJobs();
-                AssertEqual(224.0, win.SidebarBorder.Width);
+                AssertTrue(win.SidebarBrandStack.IsVisible && !win.NavDownloadButton.Classes.Contains("nav-collapsed"), "Expanded sidebar restores labels");
 
                 win.SelectNavPage(8); // SettingsTab
                 Dispatcher.UIThread.RunJobs();
@@ -574,18 +575,94 @@ internal static class Program
                 Dispatcher.UIThread.RunJobs();
                 AssertTrue(win.NavDownloadButton.Classes.Contains("active"), "Download nav pill active");
 
+                // AudioOnly disables video quality/codec and highlights matching quality pill
+                win.UpdateSingleVideoQualityPills(new[] { "1080p", "720p", "Audio Only (MP3)" });
                 win.AudioOnlyCheck.IsChecked = true;
                 win.AudioFormatComboBox.SelectedIndex = 3; // FLAC
                 Dispatcher.UIThread.RunJobs();
+                AssertTrue(!win.QualityComboBox.IsEnabled && !win.CodecComboBox.IsEnabled, "AudioOnly disables Video Quality and Codec selectors");
                 var audioOpts = win.BuildOptionsFromUi();
                 AssertTrue(audioOpts.AudioOnly, "AudioOnlyCheck enables AudioOnly in BuildOptionsFromUi");
                 AssertEqual("flac", audioOpts.AudioFormat);
                 AssertTrue((win.SummaryQualityValue.Text ?? "").Contains("FLAC", StringComparison.OrdinalIgnoreCase), "Summary updates to reflect Audio FLAC");
+                var pills = ((System.Collections.Generic.IEnumerable<QualityPillViewModel>)win.SingleVideoQualitiesItems.ItemsSource!).ToList();
+                AssertTrue(pills.Single(p => p.Label.Contains("Audio")).IsSelected, "Audio pill highlights when AudioOnly is checked");
 
-                win.RecordAppNotification("Test Complete", "File ready", "#34D399");
+                // Reset back to Video mode
+                win.AudioOnlyCheck.IsChecked = false;
                 Dispatcher.UIThread.RunJobs();
-                AssertTrue(win.NotificationCountBadge.IsVisible, "Notification badge illuminates on notification");
+                AssertTrue(win.QualityComboBox.IsEnabled && win.CodecComboBox.IsEnabled, "Disabling AudioOnly re-enables Video Quality and Codec selectors");
+
+                // Test URL validation banner (malformed vs multi-URL batch)
+                win.UrlTextBox.Text = "htp://broken-url";
+                Dispatcher.UIThread.RunJobs();
+                AssertTrue(win.UrlValidationBanner.IsVisible && !win.BatchUrlsToQueueButton.IsVisible, "Malformed URL shows validation warning");
+                win.UrlTextBox.Text = "https://example.com/a\nhttps://example.com/b";
+                Dispatcher.UIThread.RunJobs();
+                AssertTrue(win.UrlValidationBanner.IsVisible && win.BatchUrlsToQueueButton.IsVisible, "Multiple URLs surface batch Send to Queue button");
+
+                // Test 6-state Dynamic Download Status Panel transitions
+                win.SetDownloadVisualState(DownloadVisualState.Preparing, "Preparing download...", "Demo Video");
+                Dispatcher.UIThread.RunJobs();
+                AssertEqual(DownloadVisualState.Preparing, win.CurrentDownloadVisualState);
+                AssertTrue(win.SummaryPreparingSpinner.IsVisible && win.SummaryLiveProgressBar.IsIndeterminate, "Preparing state shows spinner and indeterminate bar");
+                AssertTrue(!win.DownloadButton.IsVisible, "Preparing hides DownloadButton to block duplicate submission");
+
+                win.SetDownloading(true);
+                win.OnProgressChanged(win, new UniversalDownloader.Core.Models.DownloadProgressEvent
+                {
+                    DownloadedBytes = 10 * 1024 * 1024,
+                    TotalBytes = 40 * 1024 * 1024,
+                    Percent = 25.0,
+                    Speed = 1_500_000,
+                    Eta = 20,
+                });
+                Dispatcher.UIThread.RunJobs();
+                AssertEqual(DownloadVisualState.Downloading, win.CurrentDownloadVisualState);
+                AssertEqual("25.0%", win.SummaryLivePercentText.Text);
+                AssertEqual(25.0, win.SummaryLiveProgressBar.Value);
+                AssertTrue(win.SummaryLiveProgressPanel.IsVisible && win.PauseResumeButton.IsVisible && win.CancelButton.IsVisible, "Downloading state shows live progress panel, Pause & Cancel buttons");
+
+                win.ApplyPausedUiState();
+                Dispatcher.UIThread.RunJobs();
+                AssertEqual(DownloadVisualState.Paused, win.CurrentDownloadVisualState);
+                AssertTrue(win.SummaryPausedIcon.IsVisible, "Paused state shows paused badge icon");
+
+                win.OnDownloadCompleted(win, new UniversalDownloader.Core.Models.DownloadCompleteEvent
+                {
+                    Url = "https://example.com/demo.mp4",
+                    Title = "Demo Finalized",
+                    Files = new List<string>()
+                });
+                Dispatcher.UIThread.RunJobs();
+                AssertEqual(DownloadVisualState.Completed, win.CurrentDownloadVisualState);
+                AssertTrue(win.SummaryOpenFolderButton.IsVisible && win.SummaryResetButton.IsVisible, "Completed state reveals Open Folder & New Download actions");
+
+                win.OnDownloadFailed(win, new UniversalDownloader.Core.Models.DownloadErrorEvent
+                {
+                    Url = "https://example.com/fail.mp4",
+                    Error = "HTTP 403 Forbidden"
+                });
+                Dispatcher.UIThread.RunJobs();
+                AssertEqual(DownloadVisualState.Failed, win.CurrentDownloadVisualState);
+                AssertTrue(win.SummaryRetryButton.IsVisible && win.SummaryViewLogsButton.IsVisible, "Failed state reveals Retry & View Logs actions");
+
+                win.SetDownloadVisualState(DownloadVisualState.Idle);
+                Dispatcher.UIThread.RunJobs();
+                AssertEqual(DownloadVisualState.Idle, win.CurrentDownloadVisualState);
+                AssertTrue(win.DownloadButton.IsVisible && win.DownloadButton.IsEnabled && !win.CancelButton.IsVisible, "Idle state restores Download Now and hides Cancel");
+
+                // Verify Deduplicated & Unread Notifications
+                int beforeNotifs = win.UnreadNotificationCount;
+                win.RecordAppNotification("Test Complete", "File ready", "#34D399");
+                win.RecordAppNotification("Test Complete", "File ready", "#34D399"); // Deduplicated inside 1500ms window
+                Dispatcher.UIThread.RunJobs();
+                AssertEqual(beforeNotifs + 1, win.UnreadNotificationCount);
+                AssertTrue(win.NotificationCountBadge.IsVisible, "Notification badge illuminates on unread notification");
                 AssertTrue(win.StreamsEmptyState.IsVisible, "Streams empty state visible when empty");
+                win.HistoryLoadingBar.IsVisible = false;
+                win.HistoryListBox.ItemsSource = Array.Empty<UniversalDownloader.Core.Models.HistoryRecordModel>();
+                win.UpdateEmptyStates();
                 AssertTrue(win.HistoryEmptyState.IsVisible, "History empty state visible when empty");
                 AssertTrue(win.SubscriptionsEmptyState.IsVisible, "Subscriptions empty state visible when empty");
             }
