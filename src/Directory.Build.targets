@@ -1,0 +1,21 @@
+<Project>
+  <!-- Exclude IDE-only Avalonia.DesignerSupport from Release publish outputs so production builds do not bundle it or emit ILLink IL2104 warnings -->
+  <Target Name="_ExcludeAvaloniaDesignerSupportOnReleasePublish"
+          AfterTargets="ComputeResolvedFilesToPublishList"
+          BeforeTargets="ILLink;GeneratePublishDependencyFile"
+          Condition="'$(Configuration)' == 'Release'">
+    <ItemGroup>
+      <_DesignerSupportResolved Include="@(ResolvedFileToPublish)" Condition="'%(ResolvedFileToPublish.Filename)' == 'Avalonia.DesignerSupport'" />
+      <_DesignerSupportCompile Include="@(ResolvedCompileFileDefinitions)" Condition="'%(ResolvedCompileFileDefinitions.Filename)' == 'Avalonia.DesignerSupport'" />
+      <_DesignerSupportRuntime Include="@(RuntimeCopyLocalItems)" Condition="'%(RuntimeCopyLocalItems.Filename)' == 'Avalonia.DesignerSupport'" />
+      <_DesignerSupportTargets Include="@(RuntimeTargetsCopyLocalItems)" Condition="'%(RuntimeTargetsCopyLocalItems.Filename)' == 'Avalonia.DesignerSupport'" />
+      <_DesignerSupportUser Include="@(UserRuntimeAssembly)" Condition="'%(UserRuntimeAssembly.Filename)' == 'Avalonia.DesignerSupport'" />
+
+      <ResolvedFileToPublish Remove="@(_DesignerSupportResolved)" />
+      <ResolvedCompileFileDefinitions Remove="@(_DesignerSupportCompile)" />
+      <RuntimeCopyLocalItems Remove="@(_DesignerSupportRuntime)" />
+      <RuntimeTargetsCopyLocalItems Remove="@(_DesignerSupportTargets)" />
+      <UserRuntimeAssembly Remove="@(_DesignerSupportUser)" />
+    </ItemGroup>
+  </Target>
+</Project>
