@@ -1,0 +1,3 @@
+- Add desktop Pause / Resume download controls alongside Cancel while retaining partial progress (--continue)
+- Suppress misleading VOD HLS native-downloader warnings and report immediate embedded-player scan feedback
+- Include all v7.1.0 Chrome TLS 403 recovery, packed JS unpacker, recursive iframe resolution, and HLS progress bar fixes

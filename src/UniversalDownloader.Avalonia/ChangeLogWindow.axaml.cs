@@ -11,7 +11,7 @@ public partial class ChangeLogWindow : Window
 {
     private readonly bool _isArabic;
 
-    public ChangeLogWindow() : this("7.1.0", false)
+    public ChangeLogWindow() : this("7.2.0", false)
     {
     }
 
@@ -36,8 +36,8 @@ public partial class ChangeLogWindow : Window
             WhatsNewSubtitleText.Text = "تم تحديث برنامج Universal Media Downloader بنجاح. إليك أبرز المزايا والإصلاحات الجديدة.";
             ReleaseStatusBadge.Text = "أحدث إصدار";
             HighlightsHeader.Text = "أبرز التحسينات والمزايا الجديدة";
-            ReleaseSummaryTitle.Text = "حل أخطاء 403 للمواقع العامة واستخراج البث من التضمينات";
-            ReleaseSummaryDesc.Text = "يعالج الإصدار 7.1.0 أخطاء HTTP 403 Forbidden وUnsupported URL في المواقع العامة عبر إعادة المحاولة ببصمة متصفح Chrome وفك التضمينات المتعددة والسكربتات المشفرة تلقائياً.";
+            ReleaseSummaryTitle.Text = "إيقاف مؤقت/استئناف التحميل وتنظيف سجلات HLS";
+            ReleaseSummaryDesc.Text = "يضيف الإصدار 7.2.0 أزرار الإيقاف المؤقت والاستئناف دون فقدان الأجزاء المحملة، ويخفي تحذيرات HLS المضللة، ويُظهر حالة فحص المشغلات المضمنة فوراً، مع كافة تحسينات 403 وتضمينات v7.1.0.";
 
             Feature1Title.Text = "إعادة محاولة تلقائية ببصمة Chrome TLS";
             Feature1Desc.Text = "استخدام مكتبة curl_cffi تلقائياً عند رفض الاتصال بـ 403 مع احترام صفحات التحقق وعدم تجاوز CAPTCHA.";
