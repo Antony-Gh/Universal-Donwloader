@@ -1,6 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:models="clr-namespace:UniversalDownloader.Core.Models;assembly=UniversalDownloader.Core" x:Class="UniversalDownloader.Avalonia.LogWindow" Title="Universal Downloader — Live Execution Logs" Icon="/Assets/app-icon.ico" Width="920" Height="580" WindowStartupLocation="CenterOwner" Background="#0D0D11">
+    xmlns:models="clr-namespace:UniversalDownloader.Core.Models;assembly=UniversalDownloader.Core" x:Class="UniversalDownloader.Avalonia.LogWindow" Title="Universal Downloader — Live Execution Logs" Icon="/Assets/app-icon.ico" Width="920" Height="580" WindowStartupLocation="CenterOwner" Background="{DynamicResource AppBgBrush}">
 
     <Window.Resources>
         <!-- Standard Vector SVG Paths -->

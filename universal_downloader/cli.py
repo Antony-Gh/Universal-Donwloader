@@ -2502,6 +2502,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                     "duration_string": info_data.get("duration_string"),
                     "thumbnail": thumb,
                     "description": (info_data.get("description") or "")[:500],
+                    "upload_date": info_data.get("upload_date"),
                     "view_count": info_data.get("view_count"),
                     "filesize": best_filesize,
                     "filesize_approx": best_filesize,

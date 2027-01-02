@@ -2,6 +2,24 @@ using System.Text.Json;
 
 namespace UniversalDownloader.Core;
 
+public class DownloadProfileModel
+{
+    public string Name { get; set; } = string.Empty;
+    public int QualityIndex { get; set; } = 0;
+    public int CodecIndex { get; set; } = 0;
+    public bool AudioOnly { get; set; } = false;
+    public int AudioFormatIndex { get; set; } = 0;
+    public int ConcurrentFragments { get; set; } = 4;
+    public int OrganizeIndex { get; set; } = 0;
+    public bool EmbedMetadata { get; set; } = true;
+    public bool EmbedThumbnail { get; set; } = true;
+    public bool EmbedSubs { get; set; } = false;
+    public bool WriteThumbnail { get; set; } = false;
+    public bool AutoChecksum { get; set; } = false;
+    public bool CleanFilenames { get; set; } = false;
+    public bool SponsorBlockEnabled { get; set; } = false;
+}
+
 /// <summary>
 /// Persistent desktop user preferences stored in LocalApplicationData/UniversalDownloader/settings.json.
 /// </summary>
@@ -9,7 +27,11 @@ public class UserSettings
 {
     public int QualityIndex { get; set; } = 0;
     public int CodecIndex { get; set; } = 0;
+    public bool AudioOnly { get; set; } = false;
+    public int AudioFormatIndex { get; set; } = 0;
     public int ConcurrentFragments { get; set; } = 4;
+    public int OrganizeIndex { get; set; } = 0;
+    public bool CleanFilenames { get; set; } = false;
     public string OutputDirectory { get; set; } = string.Empty;
     public bool EmbedMetadata { get; set; } = true;
     public bool KeepMetadata { get; set; } = false;
@@ -42,6 +64,10 @@ public class UserSettings
     public string BackupTarget { get; set; } = string.Empty;
     public string BackupUsername { get; set; } = string.Empty;
     public string BackupPassword { get; set; } = string.Empty;
+    public bool SidebarCollapsed { get; set; } = false;
+    public bool DownloadOptionsExpanded { get; set; } = true;
+    public string SelectedProfileName { get; set; } = string.Empty;
+    public List<DownloadProfileModel> DownloadProfiles { get; set; } = new();
 
     public static string? SettingsPathOverride { get; set; }
 

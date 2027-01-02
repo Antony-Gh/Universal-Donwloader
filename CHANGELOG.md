@@ -2,6 +2,26 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [9.0.0] - 2027-01-02
+
+### Complete Fluent Midnight UI/UX Modernization, Collapsible Sidebar Shell, & Download Profiles
+
+Universal Media Downloader v9.0.0 delivers a ground-up Windows 11 Fluent Dark UI/UX modernization across the entire desktop application while preserving 100% of existing engine functionality, user preferences, and bilingual EN/AR RTL support.
+
+### Fixed & Added
+
+- **Fluent Design Tokens & Dynamic Theme Engine (`App.axaml`, `ThemeManager.cs`)**:
+  - Added centralized `DynamicResource` brush tokens (`AppBgBrush`, `SidebarBgBrush`, `HeaderBgBrush`, `CardBgBrush`, `SubCardBgBrush`, `InputBgBrush`, `BorderSubtleBrush`, `PrimaryAccentBrush`, `SecondaryAccentBrush`) and standardized inputs, dropdowns, cursors, hover/focus states, and card surfaces across `MainWindow` and all secondary dialogs.
+  - Updated Default Dark theme to **Fluent Midnight** (`#0B111E` canvas, `#0E1525` sidebar, `#131B2E` elevated cards, `#162036` sub-cards, `#1D9BF0` / `#2563EB` accents) while retaining AMOLED, Nord Frost, Cyberpunk, Catppuccin, and Emerald presets.
+- **Collapsible Sidebar Navigation & Dedicated Settings / About Pages (`MainWindow.axaml`, `MainWindow.Shell.cs`)**:
+  - Replaced the crowded horizontal tab bar with a responsive collapsible sidebar (`Ctrl+B`, `224px` expanded <-> `68px` icon-only) grouped cleanly into **Main** (Download, Queue with live badge, Streams, History, Subscriptions), **Tools** (AI Studio, Console Logs), and **Application** (Privacy, Settings, Credits, About), plus a bottom **Engine Ready** status card.
+  - Separated app-wide preferences, automation shortcuts, and local FFmpeg tools onto a dedicated **Settings** page and runtime health checks (`RepairRuntimeAsync`) onto the **About** page.
+- **Redesigned Download Experience, Profiles, Empty States & Notification Center (`MainWindow.axaml`, `UserSettings.cs`)**:
+  - Redesigned the **Download** page around a prominent URL bar (`Ctrl+L`, inline Clear button, Paste, Search, Sniff Page, Inspect Streams), balanced 3-column **Media Preview Card** (with real engine `upload_date`, `description`, and clickable quality pills), responsive 2-column collapsible **Download Options** sections (**Video Settings**, **Audio Settings** with synchronized `Download Audio Only` + MP3/M4A/AAC/FLAC/Opus/WAV format picker, **Performance**, **Storage**, **Authentication**, **Metadata**, and **Advanced Settings**), plus an always-visible **Download Summary & Primary Action Dock** (**Download Now**, **Add to Queue**, **Schedule Download**).
+  - Added persistent `DownloadProfileModel` presets in `UserSettings`, contextual Empty States across Queue/Streams/History/Subscriptions, and a bottom-right **Notification Center** popover (`Notifications` bell badge) tracking completion, failure, and update events.
+
+---
+
 ## [8.0.0] - 2027-01-02
 
 ### AI Subtitle Translator Studio (Offline NLLB-200 / MarianMT), Colorful Subtitles, & Track Replacement

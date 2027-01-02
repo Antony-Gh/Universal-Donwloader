@@ -1,5 +1,5 @@
 PackageIdentifier: Antony-Gh.UniversalDownloader
-PackageVersion: 8.0.0
+PackageVersion: 9.0.0
 InstallerLocale: en-US
 MinimumOSVersion: 10.0.17763.0
 InstallerType: exe
@@ -19,7 +19,7 @@ Protocols:
 ReleaseDate: 2027-01-02
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/Antony-Gh/Universal-Donwloader/releases/download/v8.0.0/UniversalDownloader-v8.0.0-windows-online-setup-x64.exe
+    InstallerUrl: https://github.com/Antony-Gh/Universal-Donwloader/releases/download/v9.0.0/UniversalDownloader-v9.0.0-windows-online-setup-x64.exe
     InstallerSha256: 0000000000000000000000000000000000000000000000000000000000000000
 ManifestType: installer
 ManifestVersion: 1.9.0

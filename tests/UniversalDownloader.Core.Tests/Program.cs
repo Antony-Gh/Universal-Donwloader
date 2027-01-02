@@ -342,6 +342,48 @@ RunTest("DownloaderClient builds subtitle translation arguments and parses sourc
     AssertEqual("demo.ar.mp4", parsed.Outputs["video"]);
 });
 
+RunTest("MediaMetadataModel formats upload_date and UserSettings persists DownloadProfiles cleanly", () =>
+{
+    var meta = new MediaMetadataModel { Title = "Demo", UploadDate = "20241215" };
+    AssertEqual("Dec 15, 2024", meta.UploadDateFormatted);
+
+    var tempSettingsPath = Path.Combine(Path.GetTempPath(), $"ud_settings_v9_{Guid.NewGuid():N}.json");
+    try
+    {
+        var settings = new UserSettings
+        {
+            SidebarCollapsed = true,
+            DownloadOptionsExpanded = false,
+            AudioOnly = true,
+            AudioFormatIndex = 3,
+            SelectedProfileName = "My Archival FLAC",
+            DownloadProfiles =
+            [
+                new DownloadProfileModel
+                {
+                    Name = "My Archival FLAC",
+                    AudioOnly = true,
+                    AudioFormatIndex = 3,
+                    EmbedMetadata = true,
+                    EmbedSubs = true,
+                }
+            ]
+        };
+        settings.Save(tempSettingsPath);
+        var reloaded = UserSettings.Load(tempSettingsPath);
+        AssertTrue(reloaded.SidebarCollapsed, "SidebarCollapsed persists");
+        AssertTrue(!reloaded.DownloadOptionsExpanded, "DownloadOptionsExpanded persists");
+        AssertTrue(reloaded.AudioOnly && reloaded.AudioFormatIndex == 3, "Audio settings persist");
+        AssertEqual("My Archival FLAC", reloaded.SelectedProfileName);
+        AssertEqual(1, reloaded.DownloadProfiles.Count);
+        AssertTrue(reloaded.DownloadProfiles[0].EmbedSubs, "Profile EmbedSubs persists");
+    }
+    finally
+    {
+        try { if (File.Exists(tempSettingsPath)) File.Delete(tempSettingsPath); } catch { }
+    }
+});
+
 RunTest("FormatInfoModel.ExtractSupportedQualities sorts descending and appends Audio", () =>
 {
     var formats = new List<FormatInfoModel>

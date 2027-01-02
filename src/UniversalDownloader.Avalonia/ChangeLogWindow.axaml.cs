@@ -11,7 +11,7 @@ public partial class ChangeLogWindow : Window
 {
     private readonly bool _isArabic;
 
-    public ChangeLogWindow() : this("8.0.0", false)
+    public ChangeLogWindow() : this("9.0.0", false)
     {
     }
 
@@ -36,14 +36,14 @@ public partial class ChangeLogWindow : Window
             WhatsNewSubtitleText.Text = "تم تحديث برنامج Universal Media Downloader بنجاح. إليك أبرز المزايا والإصلاحات الجديدة.";
             ReleaseStatusBadge.Text = "أحدث إصدار";
             HighlightsHeader.Text = "أبرز التحسينات والمزايا الجديدة";
-            ReleaseSummaryTitle.Text = "مترجم الترجمات أوفلاين والألوان الاحترافية وإزالة الترجمات القديمة";
-            ReleaseSummaryDesc.Text = "يقدم الإصدار 8.0.0 استوديو ترجمة الفيديوهات بالذكاء الاصطناعي أوفلاين (NLLB-200 / MarianMT) للعربية والفرنسية وأكثر من 15 لغة بألوان متعددة، مع حذف جميع مسارات الترجمة القديمة (-map -0:s) ومزامنة التوقيت بدقة.";
+            ReleaseSummaryTitle.Text = "واجهة Fluent الحديثة والقائمة الجانبية وملفات الإعدادات المسبقة";
+            ReleaseSummaryDesc.Text = "يقدم الإصدار 9.0.0 إعادة تصميم شاملة بنظام Fluent Dark مع قائمة جانبية قابلة للطي، وصفحات مخصصة للإعدادات وحول التطبيق، وبطاقات منظمة للخيارات وملخص تحميل فوري ومركز إشعارات.";
 
-            Feature1Title.Text = "ترجمة أوفلاين عبر NLLB-200 / MarianMT (عربي، فرنسي...)";
-            Feature1Desc.Text = "تنزيل النماذج عند الطلب للترجمة المحلية الكاملة مع الحفاظ على التوقيت الأصلي وعلامات الاتجاه RTL للغة العربية.";
+            Feature1Title.Text = "قائمة جانبية قابلة للطي وصفحتا الإعدادات وحول التطبيق";
+            Feature1Desc.Text = "تنقل منظم بين الرئيسية والأدوات والتطبيق مع اختصارات لوحة المفاتيح ومؤشر جاهزية المحرك وفحص أدوات التشغيل.";
 
-            Feature2Title.Text = "ترجمات ملونة وإزالة القديمة وخيار حرق وتغطية المدمج";
-            Feature2Desc.Text = "أنماط ألوان متعددة (نيون، قوس قزح، ذهبي، زمردي) ودمج سريع بدون إعادة ترميز (-map -0:s) مع خيار حرق الترجمة وتغطية النصوص المدمجة.";
+            Feature2Title.Text = "بطاقة المعاينة المتوازنة وملفات الإعدادات وشريط التحميل";
+            Feature2Desc.Text = "معاينة شاملة تتضمن الوصف وتاريخ الرفع وأزرار الجودة السريعة، مع شبكة خيارات منسقة، وحالات فارغة ذكية، ومركز إشعارات.";
 
             Feature3Title.Text = "روابط downloader:// ومنع تكرار العمليات";
             Feature3Desc.Text = "فتح الروابط مباشرة في نافذة واحدة عبر Mutex موحد وتشغيل بدون تعارض صلاحيات UAC.";

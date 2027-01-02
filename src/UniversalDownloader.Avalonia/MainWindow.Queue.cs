@@ -335,5 +335,6 @@ public partial class MainWindow
         QueueSummaryLabel.Text = active > 0
             ? $"{active} downloading • {done}/{total} completed"
             : $"{total} items in queue ({done} completed)";
+        UpdateEmptyStates();
     }
 }

@@ -1,0 +1,3 @@
+- Complete Windows 11 Fluent Midnight UI/UX modernization with centralized design tokens and unified dialog styling
+- Collapsible sidebar navigation (Main, Tools, Application), Engine Ready badge, dedicated Settings & About pages, and Notification Center
+- Redesigned Download page featuring prominent URL bar, 3-column Media Preview (with upload date & description), responsive 2-column Video/Audio/Storage cards, Download Profiles, Empty States, and Download Summary + Download Now bar

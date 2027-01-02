@@ -28,6 +28,8 @@ namespace UniversalDownloader.Core;
 [JsonSerializable(typeof(SniffedMediaModel))]
 [JsonSerializable(typeof(List<SniffedMediaModel>))]
 [JsonSerializable(typeof(UserSettings))]
+[JsonSerializable(typeof(DownloadProfileModel))]
+[JsonSerializable(typeof(List<DownloadProfileModel>))]
 [JsonSerializable(typeof(PostCompletionAction))]
 [JsonSerializable(typeof(LocalDeviceTelemetryState))]
 [JsonSerializable(typeof(ExtractorStatCount))]

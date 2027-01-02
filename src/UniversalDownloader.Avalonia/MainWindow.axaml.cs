@@ -152,13 +152,18 @@ public partial class MainWindow : Window
 
         AppVersionBadge.Text = $"v{UpdateChecker.GetCurrentVersion()}";
         LoadUserSettings();
+        InitializeModernShell();
         QuickLogListBox.ItemsSource = _quickLogs;
         MainLogListBox.ItemsSource = _filteredMainLogs;
         QueueListBox.ItemsSource = _queueItems;
         PlaylistCardsItemsControl.ItemsSource = _playlistCards;
         SubscriptionListBox.ItemsSource = _subscriptions;
 
-        // Prevent QuickLogListBox bring-into-view events from yanking the outer Download tab ScrollViewer to the bottom
+        // Prevent QuickLogListBox bring-into-view events from escaping up to DownloadTabScrollViewer's ScrollContentPresenter
+        QuickLogListBox.AddHandler(RequestBringIntoViewEvent, (_, e) =>
+        {
+            e.Handled = true;
+        }, RoutingStrategies.Bubble, true);
         DownloadTabScrollViewer.AddHandler(RequestBringIntoViewEvent, (_, e) =>
         {
             if (e.TargetObject is Visual targetVisual &&
@@ -998,7 +1003,9 @@ public partial class MainWindow : Window
         AiStudioTab.Header = T("TabAiStudio");
         LogsTab.Header = T("TabLogs");
         PrivacyTab.Header = T("TabPrivacy");
+        SettingsTab.Header = T("NavSettings");
         CreditsTab.Header = T("TabCredits");
+        AboutTab.Header = T("NavAbout");
 
         // Download Tab
         MediaUrlHeader.Text = T("MediaUrl");
@@ -1035,7 +1042,7 @@ public partial class MainWindow : Window
         PlaylistItemsHeader.Text = T("PlaylistItems");
         SponsorBlockCheck.Content = T("SponsorBlock");
 
-        StartDownloadText.Text = T("StartDownload");
+        StartDownloadText.Text = T("DownloadNow");
         ProfilePicButtonText.Text = T("ProfilePic");
         CoverImageButtonText.Text = T("CoverImage");
         SmartRulesButton.Content = T("SmartAutoRules");
@@ -1120,6 +1127,7 @@ public partial class MainWindow : Window
         LicenseFooterText.Text = T("LicenseFooter");
 
         ApplyAiStudioLanguage(T);
+        ApplyShellLanguage(T);
 
         // Footer
         GlobalStatusText.Text = T("Ready");
@@ -1162,6 +1170,12 @@ public partial class MainWindow : Window
         _settings.SpeedLimitIndex = SpeedLimitComboBox.SelectedIndex;
         _settings.SpeedScheduleEnabled = SpeedScheduleCheck.IsChecked ?? false;
         _settings.UseAria2 = Aria2Check.IsChecked ?? false;
+        _settings.AudioOnly = AudioOnlyCheck?.IsChecked == true;
+        _settings.AudioFormatIndex = AudioFormatComboBox?.SelectedIndex ?? 0;
+        _settings.OrganizeIndex = OrganizeComboBox?.SelectedIndex ?? 0;
+        _settings.CleanFilenames = CleanFilenamesCheck?.IsChecked == true;
+        _settings.WatchClipboard = WatchClipboardCheck?.IsChecked ?? true;
+        _settings.AutoScanDownloads = AutoScanDownloadsCheck?.IsChecked ?? false;
         _settings.TelemetryEnabled = !(OptOutTelemetryCheckBox.IsChecked ?? false);
         _settings.Save();
     }
@@ -1215,6 +1229,11 @@ public partial class MainWindow : Window
 
     private void MainWindow_KeyDown(object? sender, KeyEventArgs e)
     {
+        if (HandleShellKeyShortcut(e.Key, e.KeyModifiers))
+        {
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.D && e.KeyModifiers.HasFlag(KeyModifiers.Control) && e.KeyModifiers.HasFlag(KeyModifiers.Shift))
         {
             OpenQuickHud();
@@ -1457,7 +1476,10 @@ public partial class MainWindow : Window
                     UpdateBannerMessage.Text = $"New version v{info.LatestVersion} is available! (Current: v{info.CurrentVersion}){sizeSuffix}";
                 }
                 UpdateBanner.IsVisible = true;
-                CheckUpdatesText.Text = $"Update v{info.LatestVersion}";
+                CheckUpdatesText.Text = Localization.Get(_settings.Language, "UpdateAvailable");
+                CheckUpdatesButton.Background = global::Avalonia.Media.Brush.Parse("#064E3B");
+                CheckUpdatesButton.Foreground = global::Avalonia.Media.Brush.Parse("#6EE7B7");
+                RecordAppNotification("Update Available", $"Universal Media Downloader v{info.LatestVersion} is ready.", "#34D399");
                 if (!silent)
                 {
                     GlobalStatusText.Text = $"Update available: v{info.LatestVersion}";
@@ -1469,6 +1491,8 @@ public partial class MainWindow : Window
                 {
                     UpdateBanner.IsVisible = false;
                 }
+                CheckUpdatesButton.Background = global::Avalonia.Media.Brush.Parse("#162036");
+                CheckUpdatesButton.Foreground = global::Avalonia.Media.Brush.Parse("#E2E8F0");
                 if (!silent)
                 {
                     CheckUpdatesText.Text = "Up to date!";
@@ -1838,6 +1862,7 @@ public partial class MainWindow : Window
                 DetailsLabel.Text = "Download finished!";
             }
             GlobalStatusText.Text = $"Successfully downloaded: {e.Title ?? e.Url}";
+            RecordAppNotification("Download Complete", e.Title ?? e.Url ?? "Media saved", "#34D399");
             SetDownloading(false);
             await LoadHistoryAsync();
         });
@@ -1853,6 +1878,7 @@ public partial class MainWindow : Window
             DownloadProgressBar.IsIndeterminate = false;
             StatusLabel.Text = "Download failed";
             GlobalStatusText.Text = $"Failed: {e.Error}";
+            RecordAppNotification("Download Failed", e.Error ?? "Unknown error", "#EF4444");
             SetDownloading(false);
         });
     }
@@ -1930,11 +1956,20 @@ public partial class MainWindow : Window
 
         options.UseAria2 = Aria2Check?.IsChecked == true;
 
-        if (GetSelectedQualityString() == "audio")
+        if (GetSelectedQualityString() == "audio" || AudioOnlyCheck?.IsChecked == true)
         {
             options.AudioOnly = true;
-            options.AudioFormat = "mp3";
-            options.AudioQuality = "320k";
+            var (fmt, q) = (AudioFormatComboBox?.SelectedIndex ?? 1) switch
+            {
+                0 => ("m4a", "192k"),
+                2 => ("m4a", "256k"),
+                3 => ("flac", "0"),
+                4 => ("opus", "192k"),
+                5 => ("wav", "0"),
+                _ => ("mp3", "320k"),
+            };
+            options.AudioFormat = fmt;
+            options.AudioQuality = q;
         }
 
         return options;
@@ -2602,6 +2637,7 @@ public partial class MainWindow : Window
             RefreshStreamsIconPath.IsVisible = true;
             RefreshStreamsSpinner.IsVisible = false;
             RefreshStreamsButtonText.Text = "Refresh Streams";
+            UpdateEmptyStates();
             EndGlobalActivity();
         }
     }
@@ -2792,15 +2828,19 @@ public partial class MainWindow : Window
 
         var rawUrl = UrlTextBox.Text?.Trim()?.Trim('"', '\'');
         UpdateProfileActionButtonsVisibility(rawUrl);
+        ClearUrlButton.IsVisible = !string.IsNullOrWhiteSpace(rawUrl);
+        UpdateDownloadSummary();
         if (string.IsNullOrWhiteSpace(rawUrl))
         {
             _currentMetadata = null;
             _currentFormats = null;
-        RefreshClipPreviewQualityOptions();
+            RefreshClipPreviewQualityOptions();
             UpdateEstimatedDownloadSize();
             ClearPlaylistCards();
             MetadataCard.IsVisible = false;
-            DownloadOptionsCard.IsVisible = false;
+            DownloadOptionsCard.IsVisible = true;
+            VideoSettingsCard.IsVisible = true;
+            AudioSettingsCard.IsVisible = true;
             SuggestionsCard.IsVisible = false;
             _lastInspectedMetadataUrl = null;
             return;
@@ -2889,7 +2929,8 @@ public partial class MainWindow : Window
 
         if (IsProfileUrl(rawUrl))
         {
-            DownloadOptionsCard.IsVisible = false;
+            VideoSettingsCard.IsVisible = false;
+            AudioSettingsCard.IsVisible = false;
         }
 
         if (rawUrl == _lastInspectedMetadataUrl)
@@ -2949,6 +2990,10 @@ public partial class MainWindow : Window
         UploaderLabel.Text = uri.Host;
         ViewsLabel.Text = "";
         ViewsContainer.IsVisible = false;
+        UploadDateLabel.Text = "";
+        UploadDateContainer.IsVisible = false;
+        MetadataDescriptionLabel.Text = "";
+        MetadataDescriptionColumn.IsVisible = false;
         DurationBadge.IsVisible = false;
         ThumbnailImage.Source = null;
         ThumbnailSpinner.IsVisible = true;
@@ -3003,7 +3048,9 @@ public partial class MainWindow : Window
                 var qualities = meta.Qualities ?? new List<string>();
                 var codecs = meta.Codecs ?? new List<string>();
                 bool isProfile = IsProfileUrl(rawUrl) || meta.IsProfile || !string.IsNullOrWhiteSpace(meta.ProfileId) || profileInfo.Count > 0 || meta.ProfileLocked || (qualities.Count > 0 && qualities.All(q => q != null && q.Contains("x")));
-                DownloadOptionsCard.IsVisible = !isProfile;
+                DownloadOptionsCard.IsVisible = true;
+                VideoSettingsCard.IsVisible = !isProfile;
+                AudioSettingsCard.IsVisible = !isProfile;
                 UpdateProfileActionButtonsVisibility(rawUrl, isProfile);
                 if (!isProfile)
                 {
@@ -3043,6 +3090,13 @@ public partial class MainWindow : Window
 
                 ViewsLabel.Text = meta.ViewCountFormatted ?? "";
                 ViewsContainer.IsVisible = !string.IsNullOrWhiteSpace(meta.ViewCountFormatted);
+
+                UploadDateLabel.Text = meta.UploadDateFormatted ?? "";
+                UploadDateContainer.IsVisible = !string.IsNullOrWhiteSpace(meta.UploadDateFormatted);
+
+                var desc = meta.Description?.Trim();
+                MetadataDescriptionLabel.Text = !string.IsNullOrWhiteSpace(desc) ? desc : "";
+                MetadataDescriptionColumn.IsVisible = !string.IsNullOrWhiteSpace(desc);
 
                 if (qualities.Count > 0)
                 {

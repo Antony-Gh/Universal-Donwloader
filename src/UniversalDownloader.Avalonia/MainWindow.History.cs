@@ -30,6 +30,7 @@ public partial class MainWindow
         finally
         {
             HistoryLoadingBar.IsVisible = false;
+            UpdateEmptyStates();
             EndGlobalActivity();
         }
     }
@@ -84,6 +85,7 @@ public partial class MainWindow
             HistoryClearButton.IsEnabled = true;
             HistoryRefreshButton.IsEnabled = true;
             HistoryLoadingBar.IsVisible = false;
+            UpdateEmptyStates();
             EndGlobalActivity();
         }
     }
@@ -104,6 +106,7 @@ public partial class MainWindow
         finally
         {
             SubscriptionLoadingBar.IsVisible = false;
+            UpdateEmptyStates();
         }
     }
 
@@ -173,6 +176,7 @@ public partial class MainWindow
             finally
             {
                 SubscriptionLoadingBar.IsVisible = false;
+                UpdateEmptyStates();
             }
         }
     }

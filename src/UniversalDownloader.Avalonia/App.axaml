@@ -2,13 +2,75 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="UniversalDownloader.Avalonia.App"
              RequestedThemeVariant="Dark">
+    <Application.Resources>
+        <!-- Fluent Midnight Design Tokens (updated dynamically by ThemeManager) -->
+        <SolidColorBrush x:Key="AppBgBrush" Color="#0B111E"/>
+        <SolidColorBrush x:Key="SidebarBgBrush" Color="#0E1525"/>
+        <SolidColorBrush x:Key="HeaderBgBrush" Color="#0D1422"/>
+        <SolidColorBrush x:Key="CardBgBrush" Color="#131B2E"/>
+        <SolidColorBrush x:Key="SubCardBgBrush" Color="#162036"/>
+        <SolidColorBrush x:Key="InputBgBrush" Color="#0F1626"/>
+        <SolidColorBrush x:Key="BorderSubtleBrush" Color="#1F2D4A"/>
+        <SolidColorBrush x:Key="PrimaryAccentBrush" Color="#1D9BF0"/>
+        <SolidColorBrush x:Key="SecondaryAccentBrush" Color="#2563EB"/>
+        <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F8FAFC"/>
+        <SolidColorBrush x:Key="TextSecondaryBrush" Color="#CBD5E1"/>
+        <SolidColorBrush x:Key="TextMutedBrush" Color="#94A3B8"/>
+    </Application.Resources>
+
     <Application.Styles>
         <FluentTheme />
+
+        <!-- Global Interactive Cursor & Smooth Transition Styles -->
+        <Style Selector="Button">
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.15"/>
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.15"/>
+                </Transitions>
+            </Setter>
+        </Style>
         <Style Selector="Button:pointerover">
             <Setter Property="Cursor" Value="Hand"/>
         </Style>
         <Style Selector="Button:disabled">
             <Setter Property="Cursor" Value="Arrow"/>
+        </Style>
+
+        <Style Selector="TextBox">
+            <Setter Property="Background" Value="{DynamicResource InputBgBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="MinHeight" Value="34"/>
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        </Style>
+        <Style Selector="TextBox:focus /template/ Border#PART_BorderElement">
+            <Setter Property="BorderBrush" Value="#38BDF8"/>
+        </Style>
+
+        <Style Selector="ComboBox">
+            <Setter Property="Background" Value="{DynamicResource SubCardBgBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="MinHeight" Value="34"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        </Style>
+
+        <Style Selector="NumericUpDown">
+            <Setter Property="Background" Value="{DynamicResource InputBgBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="MinHeight" Value="34"/>
+        </Style>
+
+        <Style Selector="CheckBox">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+            <Setter Property="FontSize" Value="12"/>
         </Style>
         <Style Selector="CheckBox:pointerover">
             <Setter Property="Cursor" Value="Hand"/>
@@ -22,7 +84,52 @@
         <Style Selector="TabItem:pointerover">
             <Setter Property="Cursor" Value="Hand"/>
         </Style>
+
+        <!-- Unified Fluent Card Surfaces -->
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="{DynamicResource CardBgBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="10"/>
+        </Style>
+        <Style Selector="Border.subcard">
+            <Setter Property="Background" Value="{DynamicResource SubCardBgBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+        </Style>
+
+        <!-- Collapsible Sidebar Navigation Buttons -->
+        <Style Selector="Button.nav-item">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#94A3B8"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Padding" Value="12,9"/>
+            <Setter Property="Margin" Value="0,1"/>
+            <Setter Property="CornerRadius" Value="7"/>
+            <Setter Property="BorderThickness" Value="0"/>
+        </Style>
+        <Style Selector="Button.nav-item:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#18233C"/>
+            <Setter Property="TextBlock.Foreground" Value="#F8FAFC"/>
+        </Style>
+        <Style Selector="Button.nav-item.active">
+            <Setter Property="Background" Value="#1E88E5"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style Selector="Button.nav-item.active:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#2563EB"/>
+            <Setter Property="TextBlock.Foreground" Value="#FFFFFF"/>
+        </Style>
+
+        <!-- Subtle Scrollbar Refinement -->
+        <Style Selector="ScrollBar">
+            <Setter Property="Opacity" Value="0.85"/>
+        </Style>
     </Application.Styles>
+
     <TrayIcon.Icons>
         <TrayIcons>
             <TrayIcon Icon="avares://UniversalDownloader/Assets/app-icon.ico" ToolTipText="Universal Media Downloader" IsVisible="True" Clicked="TrayIcon_Clicked">

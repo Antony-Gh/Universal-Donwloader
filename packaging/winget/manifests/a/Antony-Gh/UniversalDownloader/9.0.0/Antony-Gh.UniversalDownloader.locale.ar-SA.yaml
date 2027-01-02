@@ -1,11 +1,11 @@
 PackageIdentifier: Antony-Gh.UniversalDownloader
-PackageVersion: 8.0.0
+PackageVersion: 9.0.0
 PackageLocale: ar-SA
 Publisher: Antony-Gh
 PackageName: Universal Media Downloader
 PackageUrl: https://github.com/Antony-Gh/Universal-Donwloader
 License: MIT
 ShortDescription: أداة تنزيل وسائط عالية السرعة تدعم أكثر من 1000 منصة بواجهة عربية وإنجليزية.
-ReleaseNotesUrl: https://github.com/Antony-Gh/Universal-Donwloader/releases/tag/v8.0.0
+ReleaseNotesUrl: https://github.com/Antony-Gh/Universal-Donwloader/releases/tag/v9.0.0
 ManifestType: locale
 ManifestVersion: 1.9.0

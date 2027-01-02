@@ -494,7 +494,8 @@ internal static class Program
                 AssertEqual("Download failed", win.StatusLabel.Text);
                 AssertTrue((win.GlobalStatusText.Text ?? string.Empty).Contains("HTTP 403 Forbidden", StringComparison.Ordinal), "GlobalStatusText displays error message");
 
-                // Verify Queue addition & empty guard
+                // Verify Queue addition & empty guard + Empty State toggle
+                AssertTrue(win.QueueEmptyState.IsVisible, "Queue empty state visible when empty");
                 int initialCount = win.QueueListBox.ItemCount;
                 win.UrlTextBox.Text = "   ";
                 win.AddToQueueButton_Click(win, new global::Avalonia.Interactivity.RoutedEventArgs());
@@ -504,6 +505,7 @@ internal static class Program
                 win.AddToQueueButton_Click(win, new global::Avalonia.Interactivity.RoutedEventArgs());
                 Dispatcher.UIThread.RunJobs();
                 AssertEqual(initialCount + 1, win.QueueListBox.ItemCount);
+                AssertTrue(!win.QueueEmptyState.IsVisible, "Queue empty state hides when item queued");
 
                 // Verify Pause / Resume / Cancel transitions keep partial progress intact on Pause and reset on Cancel
                 win.SetDownloading(true);
@@ -547,6 +549,45 @@ internal static class Program
                 AssertEqual(global::UniversalDownloader.Avalonia.Localization.Get("ar", "AiSubHeader"), win.AiSubHeader.Text);
                 win.ApplyLanguage("en");
                 Dispatcher.UIThread.RunJobs();
+
+                // Verify V9.0.0 Collapsible Sidebar, Settings & About routes, AudioOnly sync, Profiles, Empty States, Notifications
+                AssertEqual(224.0, win.SidebarBorder.Width);
+                AssertTrue(win.HandleShellKeyShortcut(Key.B, KeyModifiers.Control), "Ctrl+B toggles sidebar collapse");
+                Dispatcher.UIThread.RunJobs();
+                AssertEqual(68.0, win.SidebarBorder.Width);
+                AssertTrue(!win.SidebarBrandStack.IsVisible, "Collapsed sidebar hides brand text labels");
+                AssertTrue(win.HandleShellKeyShortcut(Key.B, KeyModifiers.Control), "Second Ctrl+B expands sidebar back");
+                Dispatcher.UIThread.RunJobs();
+                AssertEqual(224.0, win.SidebarBorder.Width);
+
+                win.SelectNavPage(8); // SettingsTab
+                Dispatcher.UIThread.RunJobs();
+                AssertTrue(win.NavSettingsButton.Classes.Contains("active"), "Settings nav pill active");
+                AssertEqual("Settings", win.ActivePageTitleText.Text);
+
+                win.SelectNavPage(10); // AboutTab
+                Dispatcher.UIThread.RunJobs();
+                AssertTrue(win.NavAboutButton.Classes.Contains("active"), "About nav pill active");
+                AssertEqual("About", win.ActivePageTitleText.Text);
+
+                win.SelectNavPage(0); // Back to Download
+                Dispatcher.UIThread.RunJobs();
+                AssertTrue(win.NavDownloadButton.Classes.Contains("active"), "Download nav pill active");
+
+                win.AudioOnlyCheck.IsChecked = true;
+                win.AudioFormatComboBox.SelectedIndex = 3; // FLAC
+                Dispatcher.UIThread.RunJobs();
+                var audioOpts = win.BuildOptionsFromUi();
+                AssertTrue(audioOpts.AudioOnly, "AudioOnlyCheck enables AudioOnly in BuildOptionsFromUi");
+                AssertEqual("flac", audioOpts.AudioFormat);
+                AssertTrue((win.SummaryQualityValue.Text ?? "").Contains("FLAC", StringComparison.OrdinalIgnoreCase), "Summary updates to reflect Audio FLAC");
+
+                win.RecordAppNotification("Test Complete", "File ready", "#34D399");
+                Dispatcher.UIThread.RunJobs();
+                AssertTrue(win.NotificationCountBadge.IsVisible, "Notification badge illuminates on notification");
+                AssertTrue(win.StreamsEmptyState.IsVisible, "Streams empty state visible when empty");
+                AssertTrue(win.HistoryEmptyState.IsVisible, "History empty state visible when empty");
+                AssertTrue(win.SubscriptionsEmptyState.IsVisible, "Subscriptions empty state visible when empty");
             }
             finally
             {

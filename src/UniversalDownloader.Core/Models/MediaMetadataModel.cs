@@ -113,6 +113,9 @@ public record MediaMetadataModel
     [JsonPropertyName("description")]
     public string? Description { get; init; }
 
+    [JsonPropertyName("upload_date")]
+    public string? UploadDate { get; init; }
+
     [JsonPropertyName("is_playlist")]
     public bool IsPlaylist { get; init; }
 
@@ -188,6 +191,22 @@ public record MediaMetadataModel
                 return ts.TotalHours >= 1 ? ts.ToString(@"h\:mm\:ss") : ts.ToString(@"m\:ss");
             }
             return "";
+        }
+    }
+
+    public string UploadDateFormatted
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(UploadDate)) return "";
+            var raw = UploadDate.Trim();
+            if (raw.Length == 8 &&
+                DateTime.TryParseExact(raw, "yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None, out var dt))
+            {
+                return dt.ToString("MMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture);
+            }
+            return raw;
         }
     }
 

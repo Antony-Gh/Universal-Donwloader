@@ -7,7 +7,7 @@
         MinWidth="580"
         MinHeight="480"
         WindowStartupLocation="CenterOwner"
-        Background="#121216"
+        Background="{DynamicResource AppBgBrush}"
         Foreground="#F4F4F8"
         CanResize="True">
     <Grid RowDefinitions="Auto,*,Auto" Margin="20">

@@ -5,7 +5,7 @@
         Width="620" Height="470"
         WindowStartupLocation="CenterOwner"
         CanResize="True"
-        Background="#0E0E12">
+        Background="{DynamicResource AppBgBrush}">
 
     <Grid Margin="18" RowDefinitions="Auto,Auto,Auto,*,Auto">
         <!-- Header -->
