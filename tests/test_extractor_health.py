@@ -153,3 +153,29 @@ def test_run_health_check_ci_youtube_real_failure_still_fails(monkeypatch):
     assert res.auth_gated is False
     report = generate_markdown_report([res])
     assert "1 EXTRACTOR(S) FAILING" in report
+
+
+def test_run_health_check_ci_youtube_403_unavailable_with_oembed(monkeypatch):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    mock_engine = MagicMock()
+    mock_engine.config = AppConfig()
+    mock_engine.inspect.side_effect = ExtractionError(
+        "[youtube] jNQXAC9IVRw: Video unavailable. This content isn\u2019t available."
+    )
+
+    with patch.object(
+        DownloadEngine,
+        "_fallback_youtube_oembed",
+        return_value={"title": "Me at the zoo", "uploader": "jawed"},
+    ):
+        res = run_health_check(
+            mock_engine,
+            "YouTube (Standard Video)",
+            "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+            required=True,
+        )
+
+    assert res.success is False
+    assert res.auth_gated is True
+    report = generate_markdown_report([res])
+    assert "ALL OPERATIONAL" in report

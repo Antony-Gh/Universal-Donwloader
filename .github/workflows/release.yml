@@ -312,9 +312,9 @@ jobs:
           pip install -r requirements.txt
           pip install pyinstaller pillow
 
-      - name: Build C++17 Native Accelerator & Standalone Python Executable (macOS Mach-O)
+      - name: Build C++17 Native Accelerator (Universal) & Standalone Python Executable (macOS Mach-O)
         run: |
-          python scripts/build_native.py
+          python scripts/build_native.py --arch universal
           pyinstaller downloader.spec --noconfirm
 
       - name: Publish Avalonia App (macOS ARM64 Apple Silicon, Trimmed)

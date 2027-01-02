@@ -60,3 +60,77 @@ def test_find_existing_duplicate_not_found(tmp_path: Path):
     db_file = tmp_path / "empty.db"
     dup = find_existing_duplicate("https://www.youtube.com/watch?v=unknown12345", output_dir=tmp_path, db_path=db_file)
     assert dup is None
+
+
+def test_find_existing_duplicate_via_fingerprint_renamed_file(tmp_path: Path):
+    db_file = tmp_path / "downloads.db"
+    original = tmp_path / "OriginalName.mp4"
+    payload = b"VIDEO_CONTAINER_STREAM_XYZ_" * 3000
+    original.write_bytes(payload)
+
+    url = "https://vimeo.com/987654321"
+    record_download(
+        db_file,
+        url=url,
+        files=[original],
+        metadata={"title": "Renamed Documentary", "filesize": len(payload)},
+        status="completed",
+    )
+
+    # Rename & move to a subfolder so original path AND title AND media ID do not match
+    subfolder = tmp_path / "Archive"
+    subfolder.mkdir()
+    renamed = subfolder / "CompletelyDifferentFilename.mkv"
+    original.rename(renamed)
+
+    dup = find_existing_duplicate(url, output_dir=tmp_path, db_path=db_file, title="Some Other Title")
+    assert dup is not None
+    assert dup["source"] == "fingerprint"
+    assert Path(dup["path"]).resolve() == renamed.resolve()
+    assert dup["filesize"] == len(payload)
+
+
+def test_history_migrates_legacy_db_with_file_fingerprint(tmp_path: Path):
+    import sqlite3
+
+    db_file = tmp_path / "legacy.db"
+    conn = sqlite3.connect(str(db_file))
+    conn.execute(
+        """
+        CREATE TABLE downloads (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            url TEXT NOT NULL,
+            title TEXT,
+            uploader TEXT,
+            uploader_id TEXT,
+            platform TEXT,
+            content_type TEXT,
+            duration INTEGER,
+            filesize INTEGER,
+            format_id TEXT,
+            primary_filepath TEXT,
+            all_filepaths TEXT,
+            thumbnail_url TEXT,
+            status TEXT NOT NULL,
+            error TEXT,
+            downloaded_at TEXT NOT NULL
+        )
+        """
+    )
+    conn.commit()
+    conn.close()
+
+    sample = tmp_path / "migrated.mp4"
+    sample.write_bytes(b"MIGRATED_CONTENT_12345" * 100)
+    record_download(
+        db_file,
+        url="https://example.com/migrated",
+        files=[sample],
+        metadata={"title": "Migrated", "filesize": sample.stat().st_size},
+        status="completed",
+    )
+
+    verify = sqlite3.connect(str(db_file))
+    row = verify.execute("SELECT file_fingerprint FROM downloads WHERE url = ?", ("https://example.com/migrated",)).fetchone()
+    verify.close()
+    assert row is not None and row[0] and row[0].startswith(f"{sample.stat().st_size}:")

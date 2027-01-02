@@ -79,6 +79,10 @@ BOT_OR_AUTH_MARKERS = (
     "only works when logged-in",
     "account authentication is required",
     "use --cookies",
+    "http error 403",
+    "video unavailable",
+    "this content isn't available",
+    "this content isn’t available",
 )
 
 

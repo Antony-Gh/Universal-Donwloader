@@ -19,8 +19,8 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt pytest-cov
-      - name: Build C++17 Native Accelerator (libud_native.so)
-        run: python scripts/build_native.py
+      - name: Build & Test C++17 Native Accelerator (libud_native.so)
+        run: python scripts/build_native.py --test
       - name: Run pytest with coverage
         run: python -m pytest --cov=universal_downloader --cov-report=term-missing -v
 
@@ -70,8 +70,8 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: "9.0.x"
-      - name: Build C++17 Native Accelerator (ud_native.dll)
-        run: python scripts/build_native.py
+      - name: Build & Test C++17 Native Accelerator (ud_native.dll)
+        run: python scripts/build_native.py --test
       - name: Run UniversalDownloader.Core Unit Tests (Windows)
         run: dotnet run --project tests/UniversalDownloader.Core.Tests/UniversalDownloader.Core.Tests.csproj -c Release
       - name: Run UniversalDownloader.Avalonia & Setup Headless Tests (Windows)
@@ -80,19 +80,22 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\ud_win_pkg", "$env:RUNNER_TEMP\ud_win_setup" | Out-Null
-          Set-Content -Path "$env:RUNNER_TEMP\ud_win_pkg\UniversalDownloader.exe" -Value "STUB" -Encoding Ascii
+          Copy-Item "$env:SystemRoot\System32\where.exe" "$env:RUNNER_TEMP\ud_win_pkg\UniversalDownloader.exe"
+          Copy-Item "README.md" "$env:RUNNER_TEMP\ud_win_pkg\README.md"
           $payload7z = "$env:RUNNER_TEMP\ud_win_payload.7z"
           7z a -t7z -m0=lzma2 $payload7z "$env:RUNNER_TEMP\ud_win_pkg\*"
           dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r win-x64 -p:PublishAot=true -p:StripSymbols=true "-p:SetupPayloadArchive=$payload7z" -o "$env:RUNNER_TEMP\ud_win_setup"
           $setupExe = "$env:RUNNER_TEMP\ud_win_setup\UniversalDownloader-Setup.exe"
-          & $setupExe --help
+          & $setupExe --help | Out-Host
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $installDir = "$env:RUNNER_TEMP\ud_win_installed"
-          & $setupExe --silent --current-user --install-dir $installDir --no-desktop --no-start-menu --no-protocols --no-native-messaging --no-launch
+          & $setupExe --silent --current-user --install-dir $installDir --no-desktop --no-start-menu --no-protocols --no-native-messaging --no-launch | Out-Host
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem -Force $installDir | Out-Host
           if (-not (Test-Path "$installDir\UniversalDownloader.exe")) { throw "Missing extracted UniversalDownloader.exe" }
+          if (-not (Test-Path "$installDir\README.md")) { throw "Missing extracted README.md" }
           if (-not (Test-Path "$installDir\install-manifest.json")) { throw "Missing install-manifest.json" }
-          & $setupExe --silent --uninstall --install-dir $installDir
+          & $setupExe --silent --uninstall --install-dir $installDir | Out-Host
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (Test-Path "$installDir\install-manifest.json") { throw "Uninstall left install-manifest.json behind" }
 

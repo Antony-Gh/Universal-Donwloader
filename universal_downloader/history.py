@@ -60,14 +60,19 @@ def init_db(db_path: Path) -> sqlite3.Connection:
                 primary_filepath TEXT,
                 all_filepaths TEXT,
                 thumbnail_url TEXT,
+                file_fingerprint TEXT,
                 status TEXT NOT NULL,
                 error TEXT,
                 downloaded_at TEXT NOT NULL
             )
             """
         )
+        cols = {row["name"] for row in conn.execute("PRAGMA table_info(downloads)").fetchall()}
+        if "file_fingerprint" not in cols:
+            conn.execute("ALTER TABLE downloads ADD COLUMN file_fingerprint TEXT")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_downloads_url ON downloads(url)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_downloads_downloaded_at ON downloads(downloaded_at)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_downloads_fingerprint ON downloads(file_fingerprint)")
     return conn
 
 
@@ -85,14 +90,22 @@ def record_download(
             now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
             primary_file = str(files[0]) if files else ""
             all_files_json = json.dumps([str(p) for p in files])
+            fingerprint = ""
+            if files and Path(files[0]).is_file():
+                try:
+                    from universal_downloader.integrity import compute_fast_fingerprint
+
+                    fingerprint = compute_fast_fingerprint(Path(files[0]))
+                except Exception:
+                    fingerprint = ""
 
             conn.execute(
                 """
                 INSERT INTO downloads (
                     url, title, uploader, uploader_id, platform, content_type,
                     duration, filesize, format_id, primary_filepath, all_filepaths,
-                    thumbnail_url, status, error, downloaded_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    thumbnail_url, file_fingerprint, status, error, downloaded_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     url,
@@ -107,6 +120,7 @@ def record_download(
                     primary_file,
                     all_files_json,
                     metadata.get("thumbnail") or "",
+                    fingerprint,
                     status,
                     error,
                     now_iso,

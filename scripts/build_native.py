@@ -20,6 +20,7 @@ from pathlib import Path
 ROOT_DIR = Path(__file__).resolve().parent.parent
 NATIVE_DIR = ROOT_DIR / "native"
 CPP_SRC = NATIVE_DIR / "ud_native.cpp"
+TEST_SRC = NATIVE_DIR / "ud_native_tests.cpp"
 
 
 def expected_library_name(target_os: str | None = None) -> str:
@@ -31,26 +32,11 @@ def expected_library_name(target_os: str | None = None) -> str:
     return "libud_native.so"
 
 
-def build_with_compiler(out_file: Path, arch: str | None = None) -> bool:
+def _find_compiler() -> tuple[str | None, bool]:
     sys_name = platform.system().lower()
-    out_file.parent.mkdir(parents=True, exist_ok=True)
-
     if sys_name.startswith("win"):
-        # Prefer MSVC cl if available in an active Developer Command Prompt; otherwise MinGW g++/clang++
         if shutil.which("cl"):
-            cmd = [
-                "cl",
-                "/nologo",
-                "/O2",
-                "/std:c++17",
-                "/LD",
-                "/DUD_NATIVE_EXPORTS",
-                str(CPP_SRC),
-                f"/Fe:{out_file}",
-            ]
-            subprocess.run(cmd, check=True, cwd=str(NATIVE_DIR))
-            return out_file.is_file()
-
+            return "cl", True
         cxx = shutil.which("g++") or shutil.which("clang++")
         if not cxx:
             for probe in (
@@ -62,8 +48,34 @@ def build_with_compiler(out_file: Path, arch: str | None = None) -> bool:
                 if os.path.isfile(probe):
                     cxx = probe
                     break
-        if not cxx:
-            return False
+        return cxx, False
+    if sys_name == "darwin":
+        return (shutil.which("clang++") or shutil.which("g++")), False
+    return (shutil.which("g++") or shutil.which("clang++")), False
+
+
+def build_with_compiler(out_file: Path, arch: str | None = None) -> bool:
+    sys_name = platform.system().lower()
+    out_file.parent.mkdir(parents=True, exist_ok=True)
+    cxx, is_msvc = _find_compiler()
+    if not cxx:
+        return False
+
+    if sys_name.startswith("win"):
+        if is_msvc:
+            cmd = [
+                cxx,
+                "/nologo",
+                "/O2",
+                "/std:c++17",
+                "/LD",
+                "/DUD_NATIVE_EXPORTS",
+                str(CPP_SRC),
+                f"/Fe:{out_file}",
+            ]
+            subprocess.run(cmd, check=True, cwd=str(NATIVE_DIR))
+            return out_file.is_file()
+
         cmd = [
             cxx,
             "-O3",
@@ -82,9 +94,18 @@ def build_with_compiler(out_file: Path, arch: str | None = None) -> bool:
         return out_file.is_file()
 
     if sys_name == "darwin":
-        cxx = shutil.which("clang++") or shutil.which("g++")
-        if not cxx:
-            return False
+        if arch == "universal":
+            arm_slice = out_file.parent / f"{out_file.stem}.arm64{out_file.suffix}"
+            x64_slice = out_file.parent / f"{out_file.stem}.x86_64{out_file.suffix}"
+            build_with_compiler(arm_slice, arch="arm64")
+            build_with_compiler(x64_slice, arch="x86_64")
+            subprocess.run(
+                ["lipo", "-create", str(arm_slice), str(x64_slice), "-output", str(out_file)],
+                check=True,
+                cwd=str(NATIVE_DIR),
+            )
+            return out_file.is_file()
+
         cmd = [
             cxx,
             "-O3",
@@ -103,9 +124,6 @@ def build_with_compiler(out_file: Path, arch: str | None = None) -> bool:
         return out_file.is_file()
 
     # Linux / POSIX
-    cxx = shutil.which("g++") or shutil.which("clang++")
-    if not cxx:
-        return False
     cmd = [
         cxx,
         "-O3",
@@ -122,14 +140,70 @@ def build_with_compiler(out_file: Path, arch: str | None = None) -> bool:
     return out_file.is_file()
 
 
+def run_native_tests(build_dir: Path, built_lib: Path) -> None:
+    if not TEST_SRC.is_file():
+        raise FileNotFoundError(f"Missing C++ test source: {TEST_SRC}")
+
+    cxx, is_msvc = _find_compiler()
+    if not cxx:
+        raise RuntimeError("No C++17 compiler available to run ud_native_tests.")
+
+    exe_name = "ud_native_tests.exe" if platform.system().lower().startswith("win") else "ud_native_tests"
+    test_exe = build_dir / exe_name
+
+    if is_msvc:
+        import_lib = built_lib.with_suffix(".lib")
+        cmd = [
+            cxx,
+            "/nologo",
+            "/O2",
+            "/std:c++17",
+            str(TEST_SRC),
+            str(import_lib),
+            f"/Fe:{test_exe}",
+        ]
+    else:
+        cmd = [
+            cxx,
+            "-O2",
+            "-std=c++17",
+            "-Wall",
+            "-Wextra",
+            str(TEST_SRC),
+            str(built_lib),
+            "-o",
+            str(test_exe),
+        ]
+        if platform.system().lower().startswith("win"):
+            cmd.extend(["-static-libgcc", "-static-libstdc++"])
+        elif platform.system().lower() == "linux":
+            cmd.append(f"-Wl,-rpath,{build_dir}")
+
+    subprocess.run(cmd, check=True, cwd=str(NATIVE_DIR))
+    env = os.environ.copy()
+    if platform.system().lower().startswith("win"):
+        env["PATH"] = f"{build_dir}{os.pathsep}{env.get('PATH', '')}"
+    subprocess.run([str(test_exe)], check=True, env=env)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Build C++17 ud_native acceleration library.")
-    parser.add_argument("--arch", choices=["arm64", "x86_64"], default=None, help="Optional macOS target architecture.")
+    parser.add_argument(
+        "--arch",
+        choices=["arm64", "x86_64", "universal"],
+        default=None,
+        help="Optional macOS target architecture (universal creates a fat arm64+x86_64 dylib via lipo).",
+    )
     parser.add_argument(
         "--out-dir",
         action="append",
         default=[],
         help="Additional output directory to copy the compiled shared library into.",
+    )
+    parser.add_argument(
+        "--test",
+        action="store_true",
+        help="Compile and run standalone C++17 ud_native_tests after building.",
     )
     args = parser.parse_args(argv)
 
@@ -153,6 +227,9 @@ def main(argv: list[str] | None = None) -> int:
         dest = target_dir / lib_name
         shutil.copy2(built_path, dest)
         print(f"[ud_native] Staged -> {dest} ({dest.stat().st_size:,} bytes)")
+
+    if args.test:
+        run_native_tests(build_dir, built_path)
 
     return 0
 

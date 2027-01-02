@@ -86,7 +86,7 @@ def find_existing_duplicate(
             with conn:
                 cursor = conn.execute(
                     """
-                    SELECT title, primary_filepath, all_filepaths, filesize
+                    SELECT title, primary_filepath, all_filepaths, filesize, file_fingerprint
                     FROM downloads
                     WHERE url = ? AND status = 'completed'
                     ORDER BY id DESC LIMIT 5
@@ -96,6 +96,7 @@ def find_existing_duplicate(
                 rows = cursor.fetchall()
             conn.close()
 
+            known_fingerprints: list[tuple[str, str, int]] = []
             for row in rows:
                 # Check primary file
                 primary = row["primary_filepath"]
@@ -125,6 +126,38 @@ def find_existing_duplicate(
                                 }
                     except Exception:
                         pass
+
+                fp = row["file_fingerprint"]
+                if fp and ":" in fp:
+                    try:
+                        fp_size = int(fp.split(":", 1)[0])
+                        known_fingerprints.append((fp, row["title"] or "", fp_size))
+                    except ValueError:
+                        pass
+
+            # 1b. Fast C++17 fingerprint check for moved/renamed files in output_dir (size-prefiltered)
+            if known_fingerprints and output_dir.exists():
+                from universal_downloader.integrity import compute_fast_fingerprint
+
+                target_sizes = {sz for _, _, sz in known_fingerprints}
+                fp_map = {fp: title_val for fp, title_val, _ in known_fingerprints}
+                for candidate in output_dir.rglob("*"):
+                    if not candidate.is_file():
+                        continue
+                    try:
+                        c_size = candidate.stat().st_size
+                        if c_size not in target_sizes:
+                            continue
+                        c_fp = compute_fast_fingerprint(candidate)
+                        if c_fp in fp_map:
+                            return {
+                                "source": "fingerprint",
+                                "path": candidate.resolve(),
+                                "title": fp_map[c_fp] or candidate.stem,
+                                "filesize": c_size,
+                            }
+                    except Exception:
+                        continue
         except Exception as exc:
             LOGGER.warning("Duplicate search in history failed: %s", exc)
 
