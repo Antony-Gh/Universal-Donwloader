@@ -1,0 +1,4 @@
+Universal Media Downloader v6.7.0
+- NativeAOT compilation (PublishAot=true) for Windows & Linux Setup installers with zero-JIT startup.
+- Replaced runtime [ComImport] Windows shortcut interop with source-generated COM ([GeneratedComInterface] + StrategyBasedComWrappers).
+- Added Windows & Linux Setup NativeAOT E2E tests in GitHub Actions CI.

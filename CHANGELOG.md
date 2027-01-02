@@ -2,6 +2,24 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [6.7.0] - 2027-01-02
+
+### NativeAOT Installer & Source-Generated Windows COM Shortcuts
+
+Universal Media Downloader v6.7.0 enables ahead-of-time NativeAOT compilation (`PublishAot=true`) for the cross-platform `UniversalDownloader.Setup` wizard on Windows and Linux with source-generated COM shortcut creation and automated E2E verification across both OSes.
+
+### Added & Improved
+
+- **Source-Generated Windows COM (`WindowsIntegration.cs`)**:
+  - Replaced legacy runtime `[ComImport]` (`ShellLink`, `IShellLinkW`, `IPersistFile`) with .NET 9 source-generated `[GeneratedComInterface]`, `StrategyBasedComWrappers`, and `[LibraryImport("ole32.dll")] CoCreateInstance`, fixing shortcut creation when `BuiltInComInteropSupport` is disabled.
+- **NativeAOT Setup Publishing (`UniversalDownloader.Setup.csproj`, `release.yml`, `build_and_publish.py`)**:
+  - Enabled `<IsAotCompatible>true</IsAotCompatible>` and `<AllowUnsafeBlocks>true</AllowUnsafeBlocks>` in `UniversalDownloader.Setup.csproj`.
+  - Switched Windows & Linux Setup builds (both offline installer and slim online setup) in `release.yml` to `-p:PublishAot=true -p:StripSymbols=true` for zero-JIT startup, with automatic trimmed single-file fallback in `build_and_publish.py`.
+- **Multi-OS CI Setup E2E Verification (`ci.yml`, `UniversalDownloader.Avalonia.Tests`)**:
+  - Added Linux and Windows NativeAOT `--silent` install/uninstall E2E checks in `ci.yml` (`test-dotnet` and `test-dotnet-windows`) plus automated `.lnk` shortcut creation verification in `UniversalDownloader.Avalonia.Tests`.
+
+---
+
 ## [6.6.0] - 2027-01-01
 
 ### .NET Trimming & NativeAOT Readiness + C++17 `ud_native` Accelerator

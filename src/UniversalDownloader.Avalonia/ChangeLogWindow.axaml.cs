@@ -11,7 +11,7 @@ public partial class ChangeLogWindow : Window
 {
     private readonly bool _isArabic;
 
-    public ChangeLogWindow() : this("6.6.0", false)
+    public ChangeLogWindow() : this("6.7.0", false)
     {
     }
 
@@ -36,20 +36,20 @@ public partial class ChangeLogWindow : Window
             WhatsNewSubtitleText.Text = "تم تحديث برنامج Universal Media Downloader بنجاح. إليك أبرز المزايا والإصلاحات الجديدة.";
             ReleaseStatusBadge.Text = "أحدث إصدار";
             HighlightsHeader.Text = "أبرز التحسينات والمزايا الجديدة";
-            ReleaseSummaryTitle.Text = "جاهزية NativeAOT والتقليص + مكتبة C++17 للسرعة الفائقة";
-            ReleaseSummaryDesc.Text = "يفرض الإصدار 6.6.0 توليد كود JSON في وقت الترجمة وربط XAML المترجم وبناءات مقلّصة عبر ويندوز ولينكس وماك، مع مكتبة C++17 الأصلية (ud_native) لتسريع مسح إطارات المعاينة وبصمة الملفات.";
+            ReleaseSummaryTitle.Text = "تثبيت NativeAOT واختصارات COM المولدة وقت الترجمة";
+            ReleaseSummaryDesc.Text = "يعمل الإصدار 6.7.0 على ترجمة مثبت التطبيق مباشرة إلى كود آلي أصلي عبر .NET NativeAOT على ويندوز ولينكس، مع استبدال COM التقليدي بواجهات مولدة وقت الترجمة.";
 
-            Feature1Title.Text = "جاهزية كاملة للتقليص وNativeAOT";
-            Feature1Desc.Text = "تحويل جميع استدعاءات JSON وربط XAML إلى DownloaderJsonContext والربط المترجم دون أي تحذيرات IL2026 أو IL3050.";
+            Feature1Title.Text = "ترجمة NativeAOT للمثبت (إقلاع فوري)";
+            Feature1Desc.Text = "بناء مثبتات ويندوز ولينكس المجمعة والخفيفة عبر PublishAot=true مع حذف الرموز لتقليل الحجم وبدء فوري.";
 
-            Feature2Title.Text = "مكتبة C++17 الأصلية (ud_native) للغتي C# وبايثون";
-            Feature2Desc.Text = "تسريع فحص إطارات JPEG، وحساب CRC-32 وFNV-1a64، وكشف صفحات التحدي، وبصمة الوسائط الكبيرة مع بدائل متطابقة تماماً عند غياب المكتبة.";
+            Feature2Title.Text = "اختصارات ويندوز عبر COM المولد وقت الترجمة";
+            Feature2Desc.Text = "استبدال [ComImport] بواجهات [GeneratedComInterface] وStrategyBasedComWrappers لضمان التوافق التام مع التقليص وNativeAOT.";
 
-            Feature3Title.Text = "حزم سطح مكتب أصغر وأسرع إقلاعاً";
-            Feature3Desc.Text = "تفعيل PublishTrimmed لحزم UniversalDownloader عبر ويندوز ولينكس وماك مع المثبتات الخفيفة والمجمّعة.";
+            Feature3Title.Text = "اختبارات تثبيت صامتة عبر ويندوز ولينكس";
+            Feature3Desc.Text = "توسيع اختبارات CI للتحقق التلقائي من التثبيت وإلغاء التثبيت الصامت وإنشاء الاختصارات عبر المنصات.";
 
-            Feature4Title.Text = "حفظ توافق محرك yt-dlp بالكامل";
-            Feature4Desc.Text = "إبقاء محرك universal_downloader بلغة بايثون لدعم التحديثات السريعة ومحلل تحديات EJS على جميع المنصات.";
+            Feature4Title.Text = "سطح مكتب مقلص + مكتبة C++17 ud_native";
+            Feature4Desc.Text = "بناء متكامل مع ربط XAML المترجم، وتوليد JSON الآمن، وتسريع C++17 المدمج.";
 
             FullChangelogHeader.Text = "سجل التغييرات الكامل";
             ViewOnlineButton.Content = "عرض السجل كاملاً على GitHub";
