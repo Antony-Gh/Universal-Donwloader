@@ -1,0 +1,4 @@
+Universal Media Downloader v6.10.0
+- Fixed standalone Setup libSkiaSharp missing DLL crash via self-contained single-file native bundling and isolated UI smoke verification.
+- Added interactive Copy Error, Send to Developer, and Report on GitHub actions to the fatal crash report dialog.
+- Embedded C++17 ud_native acceleration inside single-file desktop builds.

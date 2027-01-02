@@ -2,6 +2,24 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [6.10.0] - 2027-01-02
+
+### Setup Single-File `libSkiaSharp` Fix & Interactive Copy/Send Crash Dialog
+
+Universal Media Downloader v6.10.0 fixes the `DllNotFoundException: Unable to load DLL 'libSkiaSharp'` startup crash on standalone `UniversalDownloader-Setup` installers, enforces isolated empty-directory GUI smoke tests in CI & Releases, bundles `ud_native` inside single-file desktop builds, and introduces a native crash dialog with scrollable details, **Copy Error**, **Send to Developer**, and **Report on GitHub**.
+
+### Fixed & Added
+
+- **Setup Single-File Native Library Bundling & Isolated Smoke Verification (`release.yml`, `ci.yml`, `build_and_publish.py`, `SetupMainWindow.axaml.cs`, `MainWindow.axaml.cs`)**:
+  - Switched Windows and Linux `UniversalDownloader.Setup` builds back to self-contained trimmed single-file (`PublishSingleFile=true`, `IncludeNativeLibrariesForSelfExtract=true`, `PublishTrimmed=true`) so `libSkiaSharp`, `libHarfBuzzSharp`, and `av_libglesv2` are embedded in every standalone executable while preserving AOT/trim analyzer cleanliness and source-generated COM shortcuts.
+  - Added isolated empty-directory GUI smoke checks (`UD_SETUP_SMOKE_EXIT=1` and `UD_APP_SMOKE_EXIT=1`, running directly on Windows and under `xvfb-run` on Linux) so missing native UI dependencies are caught before publishing.
+  - Embedded `ud_native` (`ud_native.dll` / `libud_native.so` / `libud_native.dylib`) into single-file `UniversalDownloader.Avalonia` builds with automatic cache extraction in `NativeAccelerator`.
+- **Interactive Native Crash Report Dialog (`NativeCrashDialog.cs`, `CrashReporter.cs`, `PlatformUtils.cs`, `Program.cs`)**:
+  - Added a dependency-free Win32 / macOS / Linux crash report dialog that works even when Avalonia/Skia fails to initialize, featuring a scrollable stack-trace viewer, **Copy Error** clipboard button, **Send to Developer** live telemetry dispatcher (with automatic GitHub Issue fallback), and **Report on GitHub** pre-filled issue launcher.
+  - Updated `Dispatcher.UIThread.UnhandledException` in both Desktop and Setup apps to catch unexpected UI exceptions and present the copy/send error dialog cleanly.
+
+---
+
 ## [6.9.0] - 2027-01-02
 
 ### Browser Extension Store Packaging (`.zip`/`.xpi`), Cross-Platform Desktop IPC, & Framing Tests

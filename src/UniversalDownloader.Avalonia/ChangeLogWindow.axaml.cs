@@ -11,7 +11,7 @@ public partial class ChangeLogWindow : Window
 {
     private readonly bool _isArabic;
 
-    public ChangeLogWindow() : this("6.9.0", false)
+    public ChangeLogWindow() : this("6.10.0", false)
     {
     }
 
@@ -36,20 +36,20 @@ public partial class ChangeLogWindow : Window
             WhatsNewSubtitleText.Text = "تم تحديث برنامج Universal Media Downloader بنجاح. إليك أبرز المزايا والإصلاحات الجديدة.";
             ReleaseStatusBadge.Text = "أحدث إصدار";
             HighlightsHeader.Text = "أبرز التحسينات والمزايا الجديدة";
-            ReleaseSummaryTitle.Text = "حزم إضافة المتصفح (.zip/.xpi) والربط المباشر عبر المنصات";
-            ReleaseSummaryDesc.Text = "يصدر الإصدار 6.9.0 حزم إضافة المتصفح الجاهزة لمتاجر كروم وفايرفوكس، ويدعم تسليم الروابط لسطح المكتب عبر مقابس Unix على لينكس وماك مع معالجة الروابط العميقة.";
+            ReleaseSummaryTitle.Text = "إصلاح مكتبة SkiaSharp للمثبت ونافذة الإبلاغ عن الأعطال";
+            ReleaseSummaryDesc.Text = "يصلح الإصدار 6.10.0 خطأ فقدان ملف libSkiaSharp في المثبت المستقل، ويضيف اختبارات تشغيل الواجهة المعزولة في CI، مع نافذة أخطاء تدعم النسخ والإرسال الفوري للمطور.";
 
-            Feature1Title.Text = "حزم إضافة المتصفح Chrome .zip وFirefox .xpi";
-            Feature1Desc.Text = "التحقق التلقائي وتوليد أرشيفات .zip و.xpi للإضافة ضمن إصدارات GitHub Releases وملف SHA256SUMS.txt.";
+            Feature1Title.Text = "تضمين كامل لمكتبات SkiaSharp داخل المثبت";
+            Feature1Desc.Text = "تجميع libSkiaSharp وHarfBuzzSharp وANGLE داخل ملف تثبيت واحد لويندوز ولينكس مع اختبارات تشغيل معزولة.";
 
-            Feature2Title.Text = "تمرير IPC من المتصفح إلى سطح المكتب على لينكس وماك";
-            Feature2Desc.Text = "دعم مقابس AF_UNIX في native_host.py لتوجيه الروابط وملفات الكوكيز إلى النافذة النشطة بسلاسة.";
+            Feature2Title.Text = "نافذة أخطاء تفاعلية مع نسخ وإرسال للمطور";
+            Feature2Desc.Text = "عرض التتبع الكامل حتى عند تعذر إقلاع الواجهة مع أزرار Copy Error وSend to Developer وReport on GitHub.";
 
-            Feature3Title.Text = "روابط البروتوكول الذكية واختبارات التأطير";
-            Feature3Desc.Text = "دعم روابط udloader://download?url=... وتصفية أعلام التشغيل مع اختبارات صارمة لتأطير Native Messaging.";
+            Feature3Title.Text = "دمج مكتبة C++17 (ud_native) داخل الحزمة";
+            Feature3Desc.Text = "تضمين ud_native تلقائياً داخل ملف التشغيل المحمول مع استخراجها مؤقتاً عند البدء.";
 
-            Feature4Title.Text = "كشف التكرار ببصمة C++17 ومثبت NativeAOT";
-            Feature4Desc.Text = "يتضمن كشف الملفات المعاد تسميتها ومثبتي NativeAOT لويندوز ولينكس واختبارات مكتبة C++17.";
+            Feature4Title.Text = "حزم إضافة المتصفح وكشف التكرار السريع";
+            Feature4Desc.Text = "يتضمن أرشيفات Chrome .zip وFirefox .xpi وتمرير IPC عبر الأنظمة وبصمة التكرار في C++17.";
 
             FullChangelogHeader.Text = "سجل التغييرات الكامل";
             ViewOnlineButton.Content = "عرض السجل كاملاً على GitHub";
