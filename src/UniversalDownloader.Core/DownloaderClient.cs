@@ -144,77 +144,7 @@ public class DownloaderClient
         var tcs = new TaskCompletionSource<DownloadCompleteEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         void OnLineReceived(string line)
-        {
-            if (string.IsNullOrWhiteSpace(line)) return;
-
-            try
-            {
-                using var doc = JsonDocument.Parse(line);
-                var root = doc.RootElement;
-                if (root.TryGetProperty("event", out var eventProp))
-                {
-                    var eventName = eventProp.GetString();
-                    switch (eventName)
-                    {
-                        case "stage":
-                            var stageName = root.TryGetProperty("stage", out var stProp) ? stProp.GetString() : "stage";
-                            var stageMsg = root.TryGetProperty("message", out var msgProp) ? msgProp.GetString() : "Preparing...";
-                            StatusChanged?.Invoke(this, stageMsg ?? "Preparing...");
-                            RawOutputReceived?.Invoke(this, $"[{stageName}] {stageMsg}");
-                            return;
-
-                        case "progress":
-                            var prog = JsonSerializer.Deserialize(line, DownloaderJsonContext.Default.DownloadProgressEvent);
-                            if (prog != null)
-                            {
-                                ProgressChanged?.Invoke(this, prog);
-                            }
-                            return; // Suppress raw high-frequency JSON progress events from terminal output
-
-                        case "postprocess":
-                            StatusChanged?.Invoke(this, "Processing media container...");
-                            RawOutputReceived?.Invoke(this, "[Processing] Merging audio and video tracks with FFmpeg...");
-                            return;
-
-                        case "complete":
-                            completedResult = JsonSerializer.Deserialize(line, DownloaderJsonContext.Default.DownloadCompleteEvent);
-                            if (completedResult != null)
-                            {
-                                DownloadCompleted?.Invoke(this, completedResult);
-                                RawOutputReceived?.Invoke(this, $"[Complete] Download finished: {completedResult.Title ?? completedResult.Url}");
-                            }
-                            return;
-
-                        case "error":
-                            var errEvt = JsonSerializer.Deserialize(line, DownloaderJsonContext.Default.DownloadErrorEvent);
-                            failureMessage = errEvt?.Error ?? "Unknown download error.";
-                            if (errEvt != null)
-                            {
-                                DownloadFailed?.Invoke(this, errEvt);
-                                RawOutputReceived?.Invoke(this, $"[Error] {failureMessage}");
-                            }
-                            return;
-                    }
-                }
-
-                if (root.TryGetProperty("success", out var successProp))
-                {
-                    if (!successProp.GetBoolean() && root.TryGetProperty("error", out var errProp))
-                    {
-                        var errMsg = errProp.GetString() ?? "Operation failed.";
-                        failureMessage ??= errMsg;
-                        RawOutputReceived?.Invoke(this, $"[Error] {errMsg}");
-                    }
-                    return; // Suppress raw JSON CLI summary from terminal
-                }
-            }
-            catch (JsonException)
-            {
-                // Non-JSON standard line (e.g. logger outputs, engine notices, ffmpeg output)
-            }
-
-            RawOutputReceived?.Invoke(this, line);
-        }
+            => ProcessJsonStreamLine(line, ref completedResult, ref failureMessage);
 
         using var registration = cancellationToken.Register(() =>
         {
@@ -235,6 +165,121 @@ public class DownloaderClient
         }
 
         throw new Exception(failureMessage ?? $"Download process exited with code {exitCode}.");
+    }
+
+    internal void ProcessJsonStreamLine(
+        string line,
+        ref DownloadCompleteEvent? completedResult,
+        ref string? failureMessage)
+    {
+        if (string.IsNullOrWhiteSpace(line)) return;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(line);
+            var root = doc.RootElement;
+            if (root.TryGetProperty("event", out var eventProp))
+            {
+                var eventName = eventProp.GetString();
+                switch (eventName)
+                {
+                    case "stage":
+                        var stageName = root.TryGetProperty("stage", out var stProp) ? stProp.GetString() : "stage";
+                        var stageMsg = root.TryGetProperty("message", out var msgProp) ? msgProp.GetString() : "Preparing...";
+                        StatusChanged?.Invoke(this, stageMsg ?? "Preparing...");
+                        RawOutputReceived?.Invoke(this, $"[{stageName}] {stageMsg}");
+                        return;
+
+                    case "progress":
+                        DownloadProgressEvent? prog = null;
+                        try
+                        {
+                            prog = JsonSerializer.Deserialize(line, DownloaderJsonContext.Default.DownloadProgressEvent);
+                        }
+                        catch (JsonException)
+                        {
+                            prog = ParseProgressEventFallback(root);
+                        }
+                        if (prog != null)
+                        {
+                            ProgressChanged?.Invoke(this, prog);
+                        }
+                        return; // Always suppress raw high-frequency JSON progress events from terminal output
+
+                    case "postprocess":
+                        StatusChanged?.Invoke(this, "Processing media container...");
+                        RawOutputReceived?.Invoke(this, "[Processing] Merging audio and video tracks with FFmpeg...");
+                        return;
+
+                    case "complete":
+                        completedResult = JsonSerializer.Deserialize(line, DownloaderJsonContext.Default.DownloadCompleteEvent);
+                        if (completedResult != null)
+                        {
+                            DownloadCompleted?.Invoke(this, completedResult);
+                            RawOutputReceived?.Invoke(this, $"[Complete] Download finished: {completedResult.Title ?? completedResult.Url}");
+                        }
+                        return;
+
+                    case "error":
+                        var errEvt = JsonSerializer.Deserialize(line, DownloaderJsonContext.Default.DownloadErrorEvent);
+                        failureMessage = errEvt?.Error ?? "Unknown download error.";
+                        if (errEvt != null)
+                        {
+                            DownloadFailed?.Invoke(this, errEvt);
+                            RawOutputReceived?.Invoke(this, $"[Error] {failureMessage}");
+                        }
+                        return;
+                }
+            }
+
+            if (root.TryGetProperty("success", out var successProp))
+            {
+                if (!successProp.GetBoolean() && root.TryGetProperty("error", out var errProp))
+                {
+                    var errMsg = errProp.GetString() ?? "Operation failed.";
+                    failureMessage ??= errMsg;
+                    RawOutputReceived?.Invoke(this, $"[Error] {errMsg}");
+                }
+                return; // Suppress raw JSON CLI summary from terminal
+            }
+        }
+        catch (JsonException)
+        {
+            // Non-JSON standard line (e.g. logger outputs, engine notices, ffmpeg output)
+        }
+
+        RawOutputReceived?.Invoke(this, line);
+    }
+
+    private static DownloadProgressEvent ParseProgressEventFallback(JsonElement root)
+    {
+        static double? ReadDouble(JsonElement obj, string name)
+        {
+            if (obj.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.Number && prop.TryGetDouble(out var d) && double.IsFinite(d))
+                return d;
+            return null;
+        }
+
+        var dl = (long)Math.Round(ReadDouble(root, "downloaded_bytes") ?? 0);
+        var totalRaw = ReadDouble(root, "total_bytes");
+        long? total = totalRaw.HasValue ? (long)Math.Round(totalRaw.Value) : null;
+        var pct = ReadDouble(root, "percent") ?? (total is > 0 ? dl * 100.0 / total.Value : 0.0);
+        var speed = ReadDouble(root, "speed");
+        var etaRaw = ReadDouble(root, "eta");
+        int? eta = etaRaw.HasValue ? (int)Math.Clamp(Math.Round(etaRaw.Value), int.MinValue, int.MaxValue) : null;
+        var status = root.TryGetProperty("status", out var st) && st.ValueKind == JsonValueKind.String ? (st.GetString() ?? "downloading") : "downloading";
+        var filename = root.TryGetProperty("filename", out var fn) && fn.ValueKind == JsonValueKind.String ? fn.GetString() : null;
+
+        return new DownloadProgressEvent
+        {
+            Status = status,
+            DownloadedBytes = dl,
+            TotalBytes = total,
+            Percent = pct,
+            Speed = speed,
+            Eta = eta,
+            Filename = filename,
+        };
     }
 
     /// <summary>

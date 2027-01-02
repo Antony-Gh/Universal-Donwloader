@@ -15,7 +15,9 @@ Universal Media Downloader v7.1.0 resolves `HTTP Error 403: Forbidden` and `Unsu
   - Upgraded `sniffer.fetch_page_html()` to fall back cleanly to bundled `curl_cffi` (`impersonate="chrome"`) on HTTP 403/transport errors while failing fast with a clear prompt if an interactive CAPTCHA/Turnstile gate is present.
 - **Dean Edwards Packed JS Unpacker & Recursive `<iframe>` Stream Discovery (`sniffer.py`, `engine.py`)**:
   - Added `unpack_packed_js()`, `extract_embed_urls_from_html()`, and `resolve_embedded_media_recursive()` (bounded depth, tracker-filtered, priority-sorted HLS/DASH/MP4 selection with accurate `Referer` / `Origin` tracking).
-  - Wired `_fallback_generic_inspect()` and `_fallback_generic_download()` into `DownloadEngine` for `Platform.UNKNOWN`, enabling `--metadata`, `--formats`, and downloads to extract real video titles, streams, and thumbnails cleanly while clarifying OpenGraph fallback status in [MainWindow.axaml.cs](file:///e:/Projects/Universal_Downloader/src/UniversalDownloader.Avalonia/MainWindow.axaml.cs).
+  - Wired `_fallback_generic_inspect()` and `_fallback_generic_download()` into `DownloadEngine` for `Platform.UNKNOWN`, enabling `--metadata`, `--formats`, and downloads to extract real video titles, streams, thumbnails, and clean output filenames while clarifying OpenGraph fallback status in [MainWindow.axaml.cs](file:///e:/Projects/Universal_Downloader/src/UniversalDownloader.Avalonia/MainWindow.axaml.cs).
+- **HLS Progress Bar Parsing & Clean Console Logs (`DownloadProgressEvent.cs`, `DownloaderClient.cs`, `progress.py`)**:
+  - Added AOT-safe flexible integer JSON converters on `DownloadProgressEvent` and integer normalization in `ProgressRenderer` so fractional HLS `total_bytes_estimate` values (`165117056.0`, `1109600409.6`) drive the UI Progress Bar smoothly instead of leaking raw JSON lines into Console Logs.
 
 ---
 

@@ -601,10 +601,33 @@ class DownloadEngine:
             if impersonate_target is not None:
                 extra["impersonate"] = impersonate_target
 
+            import hashlib
+            import urllib.parse
+
+            parsed_target = urllib.parse.urlparse(target.normalized_url)
+            safe_host = re.sub(r'[\\/*?:"<>|]', "_", (parsed_target.netloc or "media")).strip().replace("%", "%%")
+            query_params = urllib.parse.parse_qs(parsed_target.query)
+            raw_id = None
+            for key in ("vid", "id", "v", "watch", "file"):
+                vals = query_params.get(key)
+                if vals and vals[0].strip():
+                    raw_id = vals[0].strip()
+                    break
+            if not raw_id:
+                leaf = Path(parsed_target.path).stem.strip()
+                raw_id = leaf if (leaf and leaf.lower() not in {"play", "watch", "embed", "index"}) else hashlib.sha1(
+                    target.normalized_url.encode("utf-8")
+                ).hexdigest()[:10]
+            safe_id = re.sub(r'[\\/*?:"<>|]', "_", raw_id)[:40].replace("%", "%%")
             safe_title = re.sub(r'[\\/*?:"<>|]', "_", (resolved.title or "")).strip().replace("%", "%%")
+
             custom_outtmpl = output_template
-            if safe_title and "%(title)" in output_template:
-                custom_outtmpl = output_template.replace("%(title).150B", safe_title[:150]).replace("%(title)s", safe_title[:150])
+            if safe_host and "%(uploader)s" in custom_outtmpl:
+                custom_outtmpl = custom_outtmpl.replace("%(uploader)s", safe_host)
+            if safe_title and "%(title)" in custom_outtmpl:
+                custom_outtmpl = custom_outtmpl.replace("%(title).150B", safe_title[:150]).replace("%(title)s", safe_title[:150])
+            if safe_id and "%(id)s" in custom_outtmpl:
+                custom_outtmpl = custom_outtmpl.replace("%(id)s", safe_id)
 
             progress.reset()
             try:

@@ -46,3 +46,23 @@ def test_progress_renderer_emits_downloading_stage_and_computes_speed_and_eta(ca
     post_events = [obj for ev, obj in events if ev == "postprocess"]
     assert len(stage_events) == 1 and stage_events[0]["stage"] == "converting"
     assert len(post_events) == 1
+
+
+def test_progress_renderer_coerces_float_total_bytes_estimate_to_int(capsys, monkeypatch):
+    cfg = AppConfig(json_stream=True)
+    renderer = ProgressRenderer(cfg)
+    monkeypatch.setattr("universal_downloader.progress.time.monotonic", lambda: 50.0)
+
+    renderer({
+        "status": "downloading",
+        "downloaded_bytes": 1024,
+        "total_bytes_estimate": 1109600409.6,
+        "speed": 500000.0,
+        "eta": 2200,
+        "filename": "clip.mp4",
+    })
+
+    lines = [json.loads(line) for line in capsys.readouterr().out.strip().splitlines() if line.strip()]
+    assert len(lines) == 1
+    assert lines[0]["total_bytes"] == 1109600410
+    assert isinstance(lines[0]["total_bytes"], int)

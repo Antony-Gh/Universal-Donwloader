@@ -1,6 +1,97 @@
+using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace UniversalDownloader.Core.Models;
+
+/// <summary>
+/// Reads JSON integer or floating-point numbers (e.g. HLS byte estimates like 165117056.0) as Int64 cleanly under NativeAOT.
+/// </summary>
+public sealed class FlexibleInt64Converter : JsonConverter<long>
+{
+    public override long Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.Number)
+        {
+            if (reader.TryGetInt64(out var i)) return i;
+            if (reader.TryGetDouble(out var d) && double.IsFinite(d)) return (long)Math.Round(d);
+        }
+        else if (reader.TokenType == JsonTokenType.String)
+        {
+            var s = reader.GetString();
+            if (long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var i)) return i;
+            if (double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) && double.IsFinite(d))
+                return (long)Math.Round(d);
+        }
+        return 0L;
+    }
+
+    public override void Write(Utf8JsonWriter writer, long value, JsonSerializerOptions options)
+        => writer.WriteNumberValue(value);
+}
+
+/// <summary>
+/// Reads nullable JSON integer or floating-point numbers as Int64? cleanly under NativeAOT.
+/// </summary>
+public sealed class FlexibleNullableInt64Converter : JsonConverter<long?>
+{
+    public override long? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.Null) return null;
+        if (reader.TokenType == JsonTokenType.Number)
+        {
+            if (reader.TryGetInt64(out var i)) return i;
+            if (reader.TryGetDouble(out var d) && double.IsFinite(d)) return (long)Math.Round(d);
+        }
+        else if (reader.TokenType == JsonTokenType.String)
+        {
+            var s = reader.GetString();
+            if (string.IsNullOrWhiteSpace(s)) return null;
+            if (long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var i)) return i;
+            if (double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) && double.IsFinite(d))
+                return (long)Math.Round(d);
+        }
+        return null;
+    }
+
+    public override void Write(Utf8JsonWriter writer, long? value, JsonSerializerOptions options)
+    {
+        if (value.HasValue) writer.WriteNumberValue(value.Value);
+        else writer.WriteNullValue();
+    }
+}
+
+/// <summary>
+/// Reads nullable JSON integer or floating-point numbers as Int32? cleanly under NativeAOT.
+/// </summary>
+public sealed class FlexibleNullableInt32Converter : JsonConverter<int?>
+{
+    public override int? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.Null) return null;
+        if (reader.TokenType == JsonTokenType.Number)
+        {
+            if (reader.TryGetInt32(out var i)) return i;
+            if (reader.TryGetDouble(out var d) && double.IsFinite(d))
+                return (int)Math.Clamp(Math.Round(d), int.MinValue, int.MaxValue);
+        }
+        else if (reader.TokenType == JsonTokenType.String)
+        {
+            var s = reader.GetString();
+            if (string.IsNullOrWhiteSpace(s)) return null;
+            if (int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var i)) return i;
+            if (double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) && double.IsFinite(d))
+                return (int)Math.Clamp(Math.Round(d), int.MinValue, int.MaxValue);
+        }
+        return null;
+    }
+
+    public override void Write(Utf8JsonWriter writer, int? value, JsonSerializerOptions options)
+    {
+        if (value.HasValue) writer.WriteNumberValue(value.Value);
+        else writer.WriteNullValue();
+    }
+}
 
 /// <summary>
 /// Real-time download progress event emitted from python backend via --json-stream.
@@ -14,9 +105,11 @@ public record DownloadProgressEvent
     public string Status { get; init; } = "downloading";
 
     [JsonPropertyName("downloaded_bytes")]
+    [JsonConverter(typeof(FlexibleInt64Converter))]
     public long DownloadedBytes { get; init; }
 
     [JsonPropertyName("total_bytes")]
+    [JsonConverter(typeof(FlexibleNullableInt64Converter))]
     public long? TotalBytes { get; init; }
 
     [JsonPropertyName("percent")]
@@ -26,6 +119,7 @@ public record DownloadProgressEvent
     public double? Speed { get; init; }
 
     [JsonPropertyName("eta")]
+    [JsonConverter(typeof(FlexibleNullableInt32Converter))]
     public int? Eta { get; init; }
 
     [JsonPropertyName("filename")]

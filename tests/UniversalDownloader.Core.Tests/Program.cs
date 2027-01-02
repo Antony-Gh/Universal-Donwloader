@@ -204,6 +204,26 @@ RunTest("DownloaderJsonContext deserializes MediaMetadataModel and DownloadProgr
     var prog = JsonSerializer.Deserialize(progJson, DownloaderJsonContext.Default.DownloadProgressEvent);
     AssertTrue(prog != null, "progress deserialized");
     AssertEqual(50.0, prog!.Percent);
+
+    // Floating-point HLS estimates (e.g. 1109600409.6) must deserialize cleanly and never leak to Console Logs
+    var hlsProgJson = """{"event":"progress","status":"downloading","downloaded_bytes":11387200,"total_bytes":1109600409.6,"percent":1.03,"speed":3199251.3,"eta":384}""";
+    var hlsProg = JsonSerializer.Deserialize(hlsProgJson, DownloaderJsonContext.Default.DownloadProgressEvent);
+    AssertTrue(hlsProg != null, "float total_bytes HLS progress deserialized");
+    AssertEqual(11387200L, hlsProg!.DownloadedBytes);
+    AssertEqual(1109600410L, hlsProg.TotalBytes!.Value);
+    AssertEqual(1.03, hlsProg.Percent);
+
+    var client = new DownloaderClient("python");
+    var receivedProgress = new List<DownloadProgressEvent>();
+    var leakedRawLines = new List<string>();
+    client.ProgressChanged += (_, e) => receivedProgress.Add(e);
+    client.RawOutputReceived += (_, line) => leakedRawLines.Add(line);
+    UniversalDownloader.Core.Models.DownloadCompleteEvent? compRef = null;
+    string? failRef = null;
+    client.ProcessJsonStreamLine(hlsProgJson, ref compRef, ref failRef);
+    AssertEqual(1, receivedProgress.Count);
+    AssertEqual(1.03, receivedProgress[0].Percent);
+    AssertEqual(0, leakedRawLines.Count);
 });
 
 RunTest("LogMessage.Classify assigns expected severity colors", () =>

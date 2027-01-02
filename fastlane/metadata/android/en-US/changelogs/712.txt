@@ -1,4 +1,4 @@
 - Automatically retry generic sites with Chrome TLS impersonation (curl_cffi) on HTTP 403 Forbidden
 - Unpack Dean Edwards p,a,c,k,e,d player scripts and recursively resolve nested iframe streams with Referer headers
-- Wire generic embedded stream resolution into both metadata inspection and downloads while surfacing CAPTCHA gates clearly
+- Fix HLS floating-point total_bytes progress events so the UI Progress Bar updates smoothly without raw JSON leaking to Console Logs
 - Carry forward v7.0.0 fixes for downloader:// deep links, single-instance Mutex, and user theme persistence

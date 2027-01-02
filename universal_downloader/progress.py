@@ -140,8 +140,19 @@ class ProgressRenderer:
 
         if self.config.json_stream:
             if status == "downloading":
-                downloaded = int(data.get("downloaded_bytes", 0) or 0)
-                total = data.get("total_bytes") or data.get("total_bytes_estimate")
+                try:
+                    downloaded = int(round(float(data.get("downloaded_bytes", 0) or 0)))
+                except (TypeError, ValueError):
+                    downloaded = 0
+                raw_total = data.get("total_bytes") or data.get("total_bytes_estimate")
+                total: Optional[int] = None
+                if raw_total is not None:
+                    try:
+                        parsed_total = int(round(float(raw_total)))
+                        if parsed_total > 0:
+                            total = parsed_total
+                    except (TypeError, ValueError):
+                        total = None
                 percent = (downloaded / total * 100) if total else 0.0
                 is_first = self.last_emit_time == 0.0
 
