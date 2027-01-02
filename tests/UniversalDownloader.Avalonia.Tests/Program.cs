@@ -26,6 +26,12 @@ internal static class Program
             .UseHeadless(new AvaloniaHeadlessPlatformOptions())
             .SetupWithoutStarting();
 
+        var isolatedSettingsDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"ud_ui_test_cfg_{Guid.NewGuid():N}");
+        System.IO.Directory.CreateDirectory(isolatedSettingsDir);
+        UserSettings.SettingsPathOverride = System.IO.Path.Combine(isolatedSettingsDir, "settings.json");
+
+        try
+        {
         int passed = 0;
         int failed = 0;
 
@@ -523,6 +529,15 @@ internal static class Program
         Run("Program single-instance protocol normalization and NamedPipe IPC handoff work end-to-end", () =>
         {
             AssertEqual(
+                "https://www.youtube.com/watch?v=b1XLD0Ggkfs",
+                global::UniversalDownloader.Avalonia.Program.NormalizeArgumentUrl("downloader://www.youtube.com/watch?v=b1XLD0Ggkfs"));
+            AssertEqual(
+                "https://youtu.be/b1XLD0Ggkfs",
+                global::UniversalDownloader.Avalonia.Program.NormalizeArgumentUrl("udloader://https//youtu.be/b1XLD0Ggkfs"));
+            AssertEqual(
+                "open",
+                global::UniversalDownloader.Avalonia.Program.NormalizeArgumentUrl("downloader://open"));
+            AssertEqual(
                 "https://www.youtube.com/watch?v=dQw4w9WgXcQ#mp3",
                 global::UniversalDownloader.Avalonia.Program.NormalizeArgumentUrl("downloader://https://www.youtube.com/watch?v=dQw4w9WgXcQ#mp3"));
             AssertEqual(
@@ -531,7 +546,47 @@ internal static class Program
 
             AssertEqual("HUD", global::UniversalDownloader.Avalonia.Program.BuildIpcPayloadFromArgs(new[] { "--minimized", "--hud" }));
             AssertEqual("URL https://youtu.be/abc", global::UniversalDownloader.Avalonia.Program.BuildIpcPayloadFromArgs(new[] { "--lang", "udloader://https://youtu.be/abc" }));
+            AssertEqual("URL https://www.youtube.com/watch?v=b1XLD0Ggkfs", global::UniversalDownloader.Avalonia.Program.BuildIpcPayloadFromArgs(new[] { "downloader://www.youtube.com/watch?v=b1XLD0Ggkfs" }));
             AssertEqual("OPEN", global::UniversalDownloader.Avalonia.Program.BuildIpcPayloadFromArgs(Array.Empty<string>()));
+
+            // Verify SuppressSaveOnCloseForTest prevents theme changes (like cycling to Emerald) from clobbering saved preferences
+            var persistedBefore = new UserSettings { ThemePreset = "nord" };
+            persistedBefore.Save();
+            var guardedWin = new MainWindow { SuppressSaveOnCloseForTest = true };
+            try
+            {
+                AssertEqual(2, guardedWin.ThemeComboBox.SelectedIndex);
+                guardedWin.ThemeComboBox.SelectedIndex = 5; // emerald
+                Dispatcher.UIThread.RunJobs();
+            }
+            finally
+            {
+                guardedWin.Close();
+            }
+            AssertEqual("nord", UserSettings.Load().ThemePreset);
+
+            // Verify real theme selection persists cleanly and reloads as the chosen theme
+            var liveWin = new MainWindow { SuppressSaveOnCloseForTest = false };
+            try
+            {
+                liveWin.ForceExit();
+                liveWin.ThemeComboBox.SelectedIndex = 3; // cyberpunk
+                Dispatcher.UIThread.RunJobs();
+            }
+            finally
+            {
+                liveWin.Close();
+            }
+            AssertEqual("cyberpunk", UserSettings.Load().ThemePreset);
+            var reloadedWin = new MainWindow { SuppressSaveOnCloseForTest = true };
+            try
+            {
+                AssertEqual(3, reloadedWin.ThemeComboBox.SelectedIndex);
+            }
+            finally
+            {
+                reloadedWin.Close();
+            }
 
             var testPipe = $"UD_TestPipe_{Guid.NewGuid():N}";
             string? receivedLine = null;
@@ -817,6 +872,12 @@ internal static class Program
 
         Console.WriteLine($"\nResult: {passed} passed, {failed} failed.");
         return failed == 0 ? 0 : 1;
+        }
+        finally
+        {
+            UserSettings.SettingsPathOverride = null;
+            try { if (System.IO.Directory.Exists(isolatedSettingsDir)) System.IO.Directory.Delete(isolatedSettingsDir, recursive: true); } catch { }
+        }
     }
 
     private static void AssertNoDisallowedIconGlyphs(Control root, string scope)

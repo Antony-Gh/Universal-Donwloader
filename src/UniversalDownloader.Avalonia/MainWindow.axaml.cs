@@ -426,8 +426,11 @@ public partial class MainWindow : Window
                         break;
                     }
                     var norm = Program.NormalizeArgumentUrl(arg);
-                    if (norm.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || norm.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                    if (norm.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                        norm.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+                        norm.StartsWith("magnet:", StringComparison.OrdinalIgnoreCase))
                     {
+                        if (MainTabControl != null) MainTabControl.SelectedIndex = 0;
                         UrlTextBox.Text = norm;
                         InspectMediaDirectly(norm);
                         break;
@@ -470,7 +473,7 @@ public partial class MainWindow : Window
 
         Closing += (s, e) =>
         {
-            var shouldMinimize = (MinimizeToTrayCheck?.IsChecked ?? true) || _settings.MinimizeToTray;
+            var shouldMinimize = MinimizeToTrayCheck?.IsChecked ?? _settings.MinimizeToTray;
             if (shouldMinimize && !_isExiting)
             {
                 e.Cancel = true;
@@ -502,14 +505,22 @@ public partial class MainWindow : Window
             _fullscreenHudHideTimer.Stop();
             _embeddedClipPlayer.Dispose();
             _miniPlayer.Dispose();
-            if (!SuppressSaveOnCloseForTest) SaveUserSettings();
+            SaveUserSettings();
+            if (global::Avalonia.Application.Current is App app)
+            {
+                app.HideAndDisposeTrayIcons();
+            }
         };
 
         Closed += (s, e) =>
         {
-            var shouldMinimize = (MinimizeToTrayCheck?.IsChecked ?? true) || _settings.MinimizeToTray;
+            var shouldMinimize = MinimizeToTrayCheck?.IsChecked ?? _settings.MinimizeToTray;
             if (!shouldMinimize || _isExiting)
             {
+                if (global::Avalonia.Application.Current is App app)
+                {
+                    app.HideAndDisposeTrayIcons();
+                }
                 if (global::Avalonia.Application.Current?.ApplicationLifetime is global::Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop)
                 {
                     desktop.Shutdown();
@@ -593,11 +604,11 @@ public partial class MainWindow : Window
                 ClipboardBanner.IsVisible = true;
             }
 
-            // Only notify once per newly copied URL
+            // Only auto-populate when UrlTextBox is blank so deep links or active inspections are never clobbered
             if (!string.Equals(raw, _lastNotifiedClipboardUrl, StringComparison.OrdinalIgnoreCase))
             {
                 _lastNotifiedClipboardUrl = raw;
-                if (string.IsNullOrWhiteSpace(UrlTextBox.Text) || !IsVisible)
+                if (string.IsNullOrWhiteSpace(UrlTextBox.Text))
                 {
                     UrlTextBox.Text = raw;
                 }
@@ -635,7 +646,8 @@ public partial class MainWindow : Window
                     var line = await reader.ReadLineAsync(token);
                     if (!string.IsNullOrWhiteSpace(line))
                     {
-                        await Dispatcher.UIThread.InvokeAsync(() => HandleIpcCommand(line.Trim()));
+                        var cmd = line.Trim();
+                        Dispatcher.UIThread.Post(() => HandleIpcCommand(cmd));
                     }
                 }
                 catch (OperationCanceledException) { break; }
@@ -679,6 +691,7 @@ public partial class MainWindow : Window
             var url = Program.NormalizeArgumentUrl(urlRaw);
             if (!string.IsNullOrWhiteSpace(url))
             {
+                if (MainTabControl != null) MainTabControl.SelectedIndex = 0;
                 UrlTextBox.Text = url;
                 InspectMediaDirectly(url);
             }
@@ -689,6 +702,7 @@ public partial class MainWindow : Window
             var url = Program.NormalizeArgumentUrl(raw);
             if (!string.IsNullOrWhiteSpace(url))
             {
+                if (MainTabControl != null) MainTabControl.SelectedIndex = 0;
                 UrlTextBox.Text = url;
                 InspectMediaDirectly(url);
             }
@@ -704,12 +718,14 @@ public partial class MainWindow : Window
         }
         else if (command.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
                  command.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+                 command.StartsWith("magnet:", StringComparison.OrdinalIgnoreCase) ||
                  command.StartsWith("udloader://", StringComparison.OrdinalIgnoreCase) ||
                  command.StartsWith("downloader://", StringComparison.OrdinalIgnoreCase))
         {
             var url = Program.NormalizeArgumentUrl(command);
             if (!string.IsNullOrWhiteSpace(url))
             {
+                if (MainTabControl != null) MainTabControl.SelectedIndex = 0;
                 UrlTextBox.Text = url;
                 InspectMediaDirectly(url);
             }
@@ -865,15 +881,23 @@ public partial class MainWindow : Window
         SpeedLimitComboBox.SelectedIndex = Math.Clamp(_settings.SpeedLimitIndex, 0, Math.Max(0, SpeedLimitComboBox.ItemCount - 1));
         SpeedScheduleCheck.IsChecked = _settings.SpeedScheduleEnabled;
         Aria2Check.IsChecked = _settings.UseAria2;
-        ThemeComboBox.SelectedIndex = _settings.ThemePreset switch
+        _isRefreshingThemeCombo = true;
+        try
         {
-            "amoled" => 1,
-            "nord" => 2,
-            "cyberpunk" => 3,
-            "catppuccin" => 4,
-            "emerald" => 5,
-            _ => 0
-        };
+            ThemeComboBox.SelectedIndex = _settings.ThemePreset switch
+            {
+                "amoled" => 1,
+                "nord" => 2,
+                "cyberpunk" => 3,
+                "catppuccin" => 4,
+                "emerald" => 5,
+                _ => 0
+            };
+        }
+        finally
+        {
+            _isRefreshingThemeCombo = false;
+        }
         ThemeManager.ApplyTheme(this, _settings.ThemePreset);
         ApplyLanguage(_settings.Language);
         UpdatePrivacyDashboard();
@@ -1105,11 +1129,12 @@ public partial class MainWindow : Window
         };
         _settings.ThemePreset = themeId;
         ThemeManager.ApplyTheme(this, themeId);
-        _settings.Save();
+        SaveUserSettings();
     }
 
     private void SaveUserSettings()
     {
+        if (SuppressSaveOnCloseForTest) return;
         _settings.QualityIndex = QualityComboBox.SelectedIndex;
         _settings.CodecIndex = CodecComboBox.SelectedIndex;
         _settings.ConcurrentFragments = (int)(FragmentsNumeric.Value ?? 4);

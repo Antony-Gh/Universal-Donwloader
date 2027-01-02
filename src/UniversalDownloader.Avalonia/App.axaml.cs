@@ -86,6 +86,7 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            HideAndDisposeTrayIcons();
             if (desktop.MainWindow is MainWindow mw)
             {
                 mw.ForceExit();
@@ -93,6 +94,28 @@ public partial class App : Application
             }
             desktop.Shutdown();
         }
+    }
+
+    internal void HideAndDisposeTrayIcons()
+    {
+        try
+        {
+            var icons = TrayIcon.GetIcons(this);
+            if (icons != null)
+            {
+                foreach (var icon in icons)
+                {
+                    try
+                    {
+                        icon.IsVisible = false;
+                        icon.Dispose();
+                    }
+                    catch { }
+                }
+                TrayIcon.SetIcons(this, new TrayIcons());
+            }
+        }
+        catch { }
     }
 
     public void ShowWindow()

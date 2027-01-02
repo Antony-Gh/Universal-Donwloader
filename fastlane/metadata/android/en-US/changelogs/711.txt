@@ -1,0 +1,4 @@
+- Fix downloader:// and udloader:// deep links (including scheme-less URLs like downloader://www.youtube.com/...) so they normalize to https:// and load immediately
+- Add OS single-instance Mutex, non-blocking IPC, and de-elevated Setup launch so duplicate windows and background tray processes do not pile up
+- Fix theme persistence and isolate test configs so your chosen UI theme never resets to Emerald on new installs
+- Enforce spaceless Program Files\Universal-Media-Downloader paths and automatic removal of older installations

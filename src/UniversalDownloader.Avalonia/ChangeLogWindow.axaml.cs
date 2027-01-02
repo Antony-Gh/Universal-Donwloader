@@ -11,7 +11,7 @@ public partial class ChangeLogWindow : Window
 {
     private readonly bool _isArabic;
 
-    public ChangeLogWindow() : this("6.11.0", false)
+    public ChangeLogWindow() : this("7.0.0", false)
     {
     }
 
@@ -36,20 +36,20 @@ public partial class ChangeLogWindow : Window
             WhatsNewSubtitleText.Text = "تم تحديث برنامج Universal Media Downloader بنجاح. إليك أبرز المزايا والإصلاحات الجديدة.";
             ReleaseStatusBadge.Text = "أحدث إصدار";
             HighlightsHeader.Text = "أبرز التحسينات والمزايا الجديدة";
-            ReleaseSummaryTitle.Text = "إصلاح مسار All Users واستبدال التثبيتات القديمة تلقائياً";
-            ReleaseSummaryDesc.Text = "يضمن الإصدار 6.11.0 تثبيت خيار All Users داخل C:\\Program Files\\Universal-Media-Downloader بدون مسافات، مع إزالة أي تثبيتات قديمة تلقائياً وبناء الحزم دون تحذيرات IL2104.";
+            ReleaseSummaryTitle.Text = "إصلاح روابط البروتوكول ومنع تكرار العمليات وحفظ الثيم";
+            ReleaseSummaryDesc.Text = "يصلح الإصدار 7.0.0 فتح روابط downloader:// لتحميل الفيديو مباشرة في نافذة واحدة دون ترك عمليات خلفية في شريط المهام، مع الحفاظ الدائم على الثيم الذي اخترته.";
 
-            Feature1Title.Text = "توحيد مسار Program Files بدون مسافات";
-            Feature1Desc.Text = "توجيه المثبت وملف MSI تلقائياً إلى Universal-Media-Downloader ومطابقة النطاق دائماً عند التبديل إلى جميع المستخدمين.";
+            Feature1Title.Text = "تحميل فوري لروابط downloader:// وudloader://";
+            Feature1Desc.Text = "إعادة إضافة https:// تلقائياً للروابط بدون بروتوكول والانتقال مباشرة لتبويب التحميل لفحص الوسائط.";
 
-            Feature2Title.Text = "إزالة واستبدال التثبيتات القديمة تلقائياً";
-            Feature2Desc.Text = "اكتشاف وحذف النسخ السابقة من AppData أو Program Files وإدخالات السجل والاختصارات القديمة قبل التثبيت الجديد.";
+            Feature2Title.Text = "نسخة واحدة نشطة وتنظيف شريط النظام";
+            Feature2Desc.Text = "استخدام Mutex موحد وإلغاء رفع الصلاحيات عند التشغيل من المثبت لمنع تعدد النوافذ والعمليات الخلفية.";
 
-            Feature3Title.Text = "بناء إصدار خالٍ من تحذيرات IL2104";
-            Feature3Desc.Text = "استبعاد حزمة التصميم Avalonia.DesignerSupport من مخرجات Release على ويندوز ولينكس وماك.";
+            Feature3Title.Text = "الحفاظ على الثيم المفضل للمستخدم";
+            Feature3Desc.Text = "منع إعادة ضبط السمة إلى Emerald أثناء التحديث أو الاختبارات والاحتفاظ بآخر مظهر اخترته.";
 
-            Feature4Title.Text = "حزم SkiaSharp المضمنة ونافذة الأعطال التفاعلية";
-            Feature4Desc.Text = "يتضمن تثبيت SkiaSharp محلياً واختبارات التشغيل المعزولة مع نافذة نسخ وإرسال التقارير للمطور.";
+            Feature4Title.Text = "مسار Program Files بدون مسافات وتنظيف القديم";
+            Feature4Desc.Text = "توجيه All Users إلى Program Files\\Universal-Media-Downloader وإزالة التثبيتات القديمة تلقائياً.";
 
             FullChangelogHeader.Text = "سجل التغييرات الكامل";
             ViewOnlineButton.Content = "عرض السجل كاملاً على GitHub";

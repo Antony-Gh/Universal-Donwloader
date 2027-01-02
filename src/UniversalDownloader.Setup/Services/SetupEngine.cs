@@ -649,6 +649,20 @@ public sealed class SetupEngine
             var exePath = explicitExePath ?? Path.Combine(SetupPaths.GetBinaryInstallDirectory(installRoot), SetupPaths.GetMainExecutableName());
             if (File.Exists(exePath))
             {
+                // De-elevate when Setup ran under UAC admin so the launched app shares the user's normal desktop integrity for browser downloader:// IPC
+                if (PlatformUtils.IsWindows && WindowsIntegration.IsProcessElevated())
+                {
+                    var explorerPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+                    if (File.Exists(explorerPath))
+                    {
+                        Process.Start(new ProcessStartInfo(explorerPath, $"\"{exePath}\"")
+                        {
+                            UseShellExecute = false
+                        });
+                        return;
+                    }
+                }
+
                 Process.Start(new ProcessStartInfo(exePath)
                 {
                     WorkingDirectory = Path.GetDirectoryName(exePath) ?? installRoot,

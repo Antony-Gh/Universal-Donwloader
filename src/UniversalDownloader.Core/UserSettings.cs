@@ -43,11 +43,15 @@ public class UserSettings
     public string BackupUsername { get; set; } = string.Empty;
     public string BackupPassword { get; set; } = string.Empty;
 
-    public static string SettingsFilePath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "UniversalDownloader",
-        "settings.json"
-    );
+    public static string? SettingsPathOverride { get; set; }
+
+    public static string SettingsFilePath => !string.IsNullOrWhiteSpace(SettingsPathOverride)
+        ? SettingsPathOverride
+        : Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "UniversalDownloader",
+            "settings.json"
+        );
 
     public static UserSettings Load(string? customPath = null)
     {

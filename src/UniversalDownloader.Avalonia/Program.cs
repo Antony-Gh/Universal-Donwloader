@@ -11,6 +11,7 @@ sealed class Program
 {
     private static int _dispatcherHooked = 0;
     private static int _fatalCrashHandled = 0;
+    private static Mutex? _singleInstanceMutex;
 
     [STAThread]
     public static int Main(string[] args)
@@ -18,10 +19,53 @@ sealed class Program
         // Suppress Windows modal error dialogs for missing DLLs or critical errors (e.g. Lenovo OEM broken FFmpeg on PATH)
         Core.PlatformUtils.SuppressWindowsErrorDialogs();
 
-        // If an instance is already running (e.g. in tray), forward command and exit immediately
-        if (TryForwardToExistingInstance(args))
+        // Fast-path: if an instance is already listening on IPC, forward command and exit immediately
+        if (TryForwardToExistingInstance(args, timeoutMs: 400))
         {
             return 0;
+        }
+
+        // Enforce a single running instance per user session to prevent startup races or duplicate tray icons
+        var mutexName = OperatingSystem.IsWindows()
+            ? @"Local\UniversalDownloader_SingleInstance_Mutex"
+            : "UniversalDownloader_SingleInstance_Mutex";
+        bool createdNew;
+        try
+        {
+            _singleInstanceMutex = new Mutex(initiallyOwned: true, mutexName, out createdNew);
+        }
+        catch
+        {
+            createdNew = true;
+        }
+
+        if (!createdNew)
+        {
+            for (int attempt = 0; attempt < 6; attempt++)
+            {
+                if (TryForwardToExistingInstance(args, timeoutMs: 800))
+                {
+                    return 0;
+                }
+                try
+                {
+                    if (_singleInstanceMutex != null && _singleInstanceMutex.WaitOne(250))
+                    {
+                        createdNew = true;
+                        break;
+                    }
+                }
+                catch (AbandonedMutexException)
+                {
+                    createdNew = true;
+                    break;
+                }
+            }
+
+            if (!createdNew)
+            {
+                return 0;
+            }
         }
 
         AppDomain.CurrentDomain.UnhandledException += (s, e) =>
@@ -141,15 +185,47 @@ sealed class Program
                         if (pair.StartsWith("url=", StringComparison.OrdinalIgnoreCase))
                         {
                             var encoded = pair.Substring(4);
-                            try { return Uri.UnescapeDataString(encoded); } catch { return encoded; }
+                            try { return EnsureUrlScheme(Uri.UnescapeDataString(encoded)); } catch { return EnsureUrlScheme(encoded); }
                         }
                     }
                 }
             }
 
-            try { return Uri.UnescapeDataString(stripped); } catch { return stripped; }
+            try { return EnsureUrlScheme(Uri.UnescapeDataString(stripped)); } catch { return EnsureUrlScheme(stripped); }
         }
         return trimmed;
+    }
+
+    private static string EnsureUrlScheme(string candidate)
+    {
+        if (string.IsNullOrWhiteSpace(candidate)) return string.Empty;
+        var value = candidate.Trim();
+        if (value.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+            value.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+            value.StartsWith("magnet:", StringComparison.OrdinalIgnoreCase))
+        {
+            return value;
+        }
+
+        if (value.StartsWith("https//", StringComparison.OrdinalIgnoreCase))
+        {
+            return "https://" + value.Substring(7);
+        }
+        if (value.StartsWith("http//", StringComparison.OrdinalIgnoreCase))
+        {
+            return "http://" + value.Substring(6);
+        }
+
+        var slashIdx = value.IndexOfAny(new[] { '/', '?', '#' });
+        var hostPart = slashIdx >= 0 ? value.Substring(0, slashIdx) : value;
+        if (!value.Contains("://", StringComparison.Ordinal) &&
+            !hostPart.Contains(' ', StringComparison.Ordinal) &&
+            hostPart.Contains('.', StringComparison.Ordinal))
+        {
+            return $"https://{value}";
+        }
+
+        return value;
     }
 
     internal static string BuildIpcPayloadFromArgs(string[]? args)
@@ -176,7 +252,7 @@ sealed class Program
         return "OPEN";
     }
 
-    internal static bool TryForwardToExistingInstance(string[]? args, string pipeName = "UniversalDownloader_IPC", int timeoutMs = 250)
+    internal static bool TryForwardToExistingInstance(string[]? args, string pipeName = "UniversalDownloader_IPC", int timeoutMs = 1000)
     {
         try
         {

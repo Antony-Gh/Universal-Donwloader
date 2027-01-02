@@ -2,6 +2,25 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [7.0.0] - 2027-01-02
+
+### Deep-Link Protocol Loading (`downloader://`), Single-Instance Mutex/De-Elevation, & Theme Persistence Fix
+
+Universal Media Downloader v7.0.0 fixes `downloader://` and `udloader://` protocol links so host-only links (such as `downloader://www.youtube.com/watch?v=...`) normalize cleanly and load immediately in the active window, enforces true single-instance locking with de-elevated post-install launch to stop duplicate background tray processes, and isolates UI tests so your chosen theme is never overwritten on new installs.
+
+### Fixed & Added
+
+- **Scheme-Free Protocol Normalization & Active Window Loading (`Program.cs`, `MainWindow.axaml.cs`)**:
+  - Updated `Program.NormalizeArgumentUrl()` to restore `https://` on scheme-less `downloader://` / `udloader://` host URLs (e.g. `downloader://www.youtube.com/watch?v=...`) and repair `http//` / `https//` prefixes stripped by browsers.
+  - Updated `MainWindow.HandleIpcCommand()` and `Opened` to switch directly to the Download tab, populate the normalized URL, inspect streams immediately, and prevent background clipboard scans from overwriting active deep links.
+- **Single-Instance Mutex, Fast IPC, & De-Elevated Setup Launch (`Program.cs`, `App.axaml.cs`, `SetupEngine.cs`)**:
+  - Added a session-scoped OS `Mutex` (`UniversalDownloader_SingleInstance_Mutex`), non-blocking `Dispatcher.UIThread.Post` IPC dispatch, and retry forwarding so duplicate processes and multiple background tray icons are eliminated when clicking browser links or closing windows.
+  - Updated `SetupEngine.LaunchInstalledApp()` on Windows to launch the installed app via `explorer.exe` when Setup ran under UAC elevation so browser links can always connect to the running app's IPC pipe, and ensured tray icons dispose cleanly on exit.
+- **User Theme Persistence & UI Test Isolation (`UserSettings.cs`, `MainWindow.axaml.cs`, `UniversalDownloader.Avalonia.Tests`)**:
+  - Fixed `ThemeComboBox_SelectionChanged` and `SaveUserSettings()` to respect `SuppressSaveOnCloseForTest` and added `UserSettings.SettingsPathOverride` so headless UI test runs (including theme preset cycling) never overwrite your saved `settings.json` with `emerald`.
+
+---
+
 ## [6.11.0] - 2027-01-02
 
 ### Clean Installer Scope Paths (`Program Files\Universal-Media-Downloader`), Old Installation Replacement, & Zero-Warning Release Builds
