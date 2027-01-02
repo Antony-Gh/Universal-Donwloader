@@ -27,7 +27,7 @@
 
     <!-- Target Directories -->
     <StandardDirectory Id="ProgramFiles64Folder">
-      <Directory Id="INSTALLFOLDER" Name="$(var.AppName)" />
+      <Directory Id="INSTALLFOLDER" Name="$(var.InstallFolderName)" />
     </StandardDirectory>
 
     <StandardDirectory Id="ProgramMenuFolder">

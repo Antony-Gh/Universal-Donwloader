@@ -50,6 +50,7 @@ public sealed class SetupOptions
     public bool Silent { get; set; } = false;
     public SetupMode RequestedMode { get; set; } = SetupMode.Install;
     public bool SkipOsIntegrationForTest { get; set; } = false;
+    public List<string> ReplaceInstallDirectories { get; set; } = new();
 }
 
 public sealed class ExistingInstallationInfo
@@ -58,6 +59,8 @@ public sealed class ExistingInstallationInfo
     public string InstalledVersion { get; init; } = string.Empty;
     public InstallScope Scope { get; init; } = InstallScope.CurrentUser;
     public InstallManifest? Manifest { get; init; }
+    public string? RegistryKeyPath { get; init; }
+    public bool IsMsi { get; init; }
 }
 
 public sealed class InstallManifest
@@ -120,6 +123,7 @@ public sealed class SetupCliArguments
     public bool RemoveUserData { get; init; }
     public bool AutoInstall { get; init; }
     public string? Language { get; init; }
+    public List<string> ReplaceDirectories { get; init; } = new();
 
     public static SetupCliArguments Parse(string[]? args)
     {
@@ -136,6 +140,7 @@ public sealed class SetupCliArguments
         bool removeData = false;
         bool autoInstall = false;
         string? language = null;
+        var replaceDirs = new List<string>();
 
         if (args != null)
         {
@@ -220,6 +225,11 @@ public sealed class SetupCliArguments
                 {
                     language = arg.Substring("--lang=".Length).Trim().ToLowerInvariant();
                 }
+                else if (arg.Equals("--replace-dir", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                {
+                    var rd = args[++i].Trim().Trim('"');
+                    if (!string.IsNullOrWhiteSpace(rd)) replaceDirs.Add(rd);
+                }
             }
         }
 
@@ -238,6 +248,7 @@ public sealed class SetupCliArguments
             RemoveUserData = removeData,
             AutoInstall = autoInstall,
             Language = language,
+            ReplaceDirectories = replaceDirs,
         };
     }
 }

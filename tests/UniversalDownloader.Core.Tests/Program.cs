@@ -304,7 +304,7 @@ RunTest("UpdateChecker.IsInstalledInProgramFiles detects MSI install location on
     if (PlatformUtils.IsWindows)
     {
         var pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-        AssertTrue(UpdateChecker.IsInstalledInProgramFiles(Path.Combine(pf, "Universal Media Downloader", "UniversalDownloader.exe")), "ProgramFiles detected");
+        AssertTrue(UpdateChecker.IsInstalledInProgramFiles(Path.Combine(pf, "Universal-Media-Downloader", "UniversalDownloader.exe")), "ProgramFiles detected");
         AssertTrue(!UpdateChecker.IsInstalledInProgramFiles(@"D:\Portable\UniversalDownloader.exe"), "Portable not treated as ProgramFiles");
     }
 });

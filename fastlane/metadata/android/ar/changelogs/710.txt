@@ -1,0 +1,4 @@
+- إصلاح المثبت لتوجيه خيار All Users دائماً إلى Program Files\Universal-Media-Downloader بدون مسافات بدلاً من AppData
+- تحديث مسار حزمة Windows MSI إلى Program Files\Universal-Media-Downloader
+- إزالة واستبدال أي تثبيتات واختصارات قديمة تلقائياً قبل تثبيت الإصدار الجديد
+- إزالة تحذيرات IL2104 أثناء بناء إصدارات Release لويندوز ولينكس وماك

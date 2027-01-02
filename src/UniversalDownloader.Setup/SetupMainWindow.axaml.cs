@@ -63,20 +63,18 @@ public partial class SetupMainWindow : Window
         InitializeOptionsFromState();
         ApplyLanguage(_isArabic);
 
-        ScopeCurrentUserRadio.PropertyChanged += (_, e) =>
+        ScopeCurrentUserRadio.IsCheckedChanged += (_, _) =>
         {
-            if (e.Property == global::Avalonia.Controls.Primitives.ToggleButton.IsCheckedProperty &&
-                ScopeCurrentUserRadio.IsChecked == true)
+            if (ScopeCurrentUserRadio.IsChecked == true)
             {
-                OnScopeSelectionChanged();
+                OnScopeSelectionChanged(InstallScope.CurrentUser);
             }
         };
-        ScopeAllUsersRadio.PropertyChanged += (_, e) =>
+        ScopeAllUsersRadio.IsCheckedChanged += (_, _) =>
         {
-            if (e.Property == global::Avalonia.Controls.Primitives.ToggleButton.IsCheckedProperty &&
-                ScopeAllUsersRadio.IsChecked == true)
+            if (ScopeAllUsersRadio.IsChecked == true)
             {
-                OnScopeSelectionChanged();
+                OnScopeSelectionChanged(InstallScope.AllUsers);
             }
         };
 
@@ -129,19 +127,7 @@ public partial class SetupMainWindow : Window
         {
             ScopeCurrentUserRadio.IsChecked = initialScope == InstallScope.CurrentUser;
             ScopeAllUsersRadio.IsChecked = initialScope == InstallScope.AllUsers;
-
-            if (!string.IsNullOrWhiteSpace(_cli.InstallDirectory))
-            {
-                InstallDirTextBox.Text = _cli.InstallDirectory;
-            }
-            else if (_existingInstall != null)
-            {
-                InstallDirTextBox.Text = _existingInstall.InstallDirectory;
-            }
-            else
-            {
-                InstallDirTextBox.Text = SetupPaths.GetDefaultInstallDirectory(initialScope);
-            }
+            InstallDirTextBox.Text = SetupPaths.ResolveInitialInstallDirectory(initialScope, _existingInstall, _cli.InstallDirectory);
         }
         finally
         {
@@ -245,12 +231,21 @@ public partial class SetupMainWindow : Window
         ApplyLanguage(!_isArabic);
     }
 
-    internal void OnScopeSelectionChanged()
+    internal void OnScopeSelectionChanged(InstallScope? explicitScope = null)
     {
         if (_isSyncingDir) return;
-        var scope = ScopeAllUsersRadio.IsChecked == true ? InstallScope.AllUsers : InstallScope.CurrentUser;
+        var scope = explicitScope ?? (ScopeAllUsersRadio.IsChecked == true ? InstallScope.AllUsers : InstallScope.CurrentUser);
+        var currentDir = InstallDirTextBox.Text;
 
-        if (SetupPaths.IsKnownDefaultInstallDirectory(InstallDirTextBox.Text))
+        bool shouldSwitchToScopeDefault =
+            SetupPaths.IsKnownDefaultInstallDirectory(currentDir) ||
+            SetupPaths.IsDirectoryMismatchedWithScope(scope, currentDir) ||
+            (_existingInstall != null &&
+             SetupPaths.PathsEqual(currentDir, _existingInstall.InstallDirectory) &&
+             (SetupPaths.IsLegacyInstallDirectory(_existingInstall.InstallDirectory) ||
+              SetupPaths.IsDirectoryMismatchedWithScope(scope, _existingInstall.InstallDirectory)));
+
+        if (shouldSwitchToScopeDefault)
         {
             _isSyncingDir = true;
             try
@@ -265,13 +260,13 @@ public partial class SetupMainWindow : Window
 
         if (_currentStep == WizardStep.Options)
         {
-            UpdateInstallPrimaryButtonLabel();
+            UpdateInstallPrimaryButtonLabel(scope);
         }
     }
 
-    private void UpdateInstallPrimaryButtonLabel()
+    private void UpdateInstallPrimaryButtonLabel(InstallScope? explicitScope = null)
     {
-        var scope = ScopeAllUsersRadio.IsChecked == true ? InstallScope.AllUsers : InstallScope.CurrentUser;
+        var scope = explicitScope ?? (ScopeAllUsersRadio.IsChecked == true ? InstallScope.AllUsers : InstallScope.CurrentUser);
         bool needsAdmin = (PlatformUtils.IsWindows && scope == InstallScope.AllUsers && !WindowsIntegration.IsProcessElevated())
             || (PlatformUtils.IsLinux && scope == InstallScope.AllUsers && !UnixIntegration.IsLinuxRoot());
         if (needsAdmin)
@@ -288,8 +283,11 @@ public partial class SetupMainWindow : Window
     {
         var scope = ScopeAllUsersRadio.IsChecked == true ? InstallScope.AllUsers : InstallScope.CurrentUser;
         var dir = (InstallDirTextBox.Text ?? string.Empty).Trim();
-        if (string.IsNullOrWhiteSpace(dir))
+        if (string.IsNullOrWhiteSpace(dir) ||
+            (mode != SetupMode.Uninstall && SetupPaths.IsDirectoryMismatchedWithScope(scope, dir)))
+        {
             dir = SetupPaths.GetDefaultInstallDirectory(scope);
+        }
 
         return new SetupOptions
         {
@@ -301,7 +299,8 @@ public partial class SetupMainWindow : Window
             RegisterNativeMessaging = NativeMessagingCheck.IsChecked == true,
             LaunchAfterInstall = LaunchAfterInstallCheck.IsChecked == true,
             RemoveUserDataOnUninstall = RemoveUserDataCheck.IsChecked == true,
-            RequestedMode = mode
+            RequestedMode = mode,
+            ReplaceInstallDirectories = new System.Collections.Generic.List<string>(_cli.ReplaceDirectories)
         };
     }
 
@@ -494,6 +493,12 @@ public partial class SetupMainWindow : Window
     {
         var mode = _existingInstall != null ? SetupMode.Upgrade : SetupMode.Install;
         var options = BuildOptionsFromUi(mode);
+        if (!string.Equals(InstallDirTextBox.Text?.Trim(), options.InstallDirectory, StringComparison.Ordinal))
+        {
+            _isSyncingDir = true;
+            try { InstallDirTextBox.Text = options.InstallDirectory; }
+            finally { _isSyncingDir = false; }
+        }
 
         bool needsWindowsAdmin = PlatformUtils.IsWindows && options.Scope == InstallScope.AllUsers && !WindowsIntegration.IsProcessElevated();
         bool needsLinuxRoot = PlatformUtils.IsLinux && options.Scope == InstallScope.AllUsers && !UnixIntegration.IsLinuxRoot();
@@ -512,6 +517,14 @@ public partial class SetupMainWindow : Window
             if (!options.RegisterProtocolHandlers) args.Add("--no-protocols");
             if (!options.RegisterNativeMessaging) args.Add("--no-native-messaging");
             if (mode == SetupMode.Upgrade) args.Add("--repair");
+            foreach (var oldInstall in SetupPaths.DetectAllExistingInstallations())
+            {
+                if (!SetupPaths.PathsEqual(oldInstall.InstallDirectory, options.InstallDirectory))
+                {
+                    args.Add("--replace-dir");
+                    args.Add(oldInstall.InstallDirectory);
+                }
+            }
 
             bool relaunched = needsWindowsAdmin
                 ? WindowsIntegration.RelaunchElevated(args.ToArray())

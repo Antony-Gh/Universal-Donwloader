@@ -62,30 +62,81 @@ internal static partial class WindowsIntegration
         }
     }
 
-    public static string? TryGetInstalledLocationFromRegistry(out InstallScope scope, out string? version)
-    {
-        scope = InstallScope.CurrentUser;
-        version = null;
-        if (!OperatingSystem.IsWindows()) return null;
+    public sealed record RegistryInstallEntry(
+        string Location,
+        InstallScope Scope,
+        string? Version,
+        string KeyName,
+        bool IsMsi);
 
+    public static IReadOnlyList<RegistryInstallEntry> TryGetAllInstalledLocationsFromRegistry()
+    {
+        var results = new List<RegistryInstallEntry>();
+        if (!OperatingSystem.IsWindows()) return results;
+
+        const string uninstallRoot = @"Software\Microsoft\Windows\CurrentVersion\Uninstall";
         foreach (var candidateScope in new[] { InstallScope.CurrentUser, InstallScope.AllUsers })
         {
             try
             {
                 var root = candidateScope == InstallScope.AllUsers ? Registry.LocalMachine : Registry.CurrentUser;
-                using var key = root.OpenSubKey(UninstallSubKey);
-                if (key == null) continue;
-                var loc = key.GetValue("InstallLocation") as string;
-                version = key.GetValue("DisplayVersion") as string;
-                if (!string.IsNullOrWhiteSpace(loc))
+                using var parent = root.OpenSubKey(uninstallRoot);
+                if (parent == null) continue;
+
+                foreach (var subName in parent.GetSubKeyNames())
                 {
-                    scope = candidateScope;
-                    return loc;
+                    try
+                    {
+                        using var key = parent.OpenSubKey(subName);
+                        if (key == null) continue;
+                        var displayName = key.GetValue("DisplayName") as string;
+                        bool isKnownSubKey = string.Equals(subName, "UniversalMediaDownloader", StringComparison.OrdinalIgnoreCase);
+                        bool isMatchingDisplay = string.Equals(displayName?.Trim(), SetupPaths.AppDisplayName, StringComparison.OrdinalIgnoreCase);
+                        if (!isKnownSubKey && !isMatchingDisplay) continue;
+
+                        var loc = key.GetValue("InstallLocation") as string;
+                        if (string.IsNullOrWhiteSpace(loc)) continue;
+
+                        var version = key.GetValue("DisplayVersion") as string;
+                        bool isMsi = key.GetValue("WindowsInstaller") is int wi && wi == 1;
+                        results.Add(new RegistryInstallEntry(loc.Trim().Trim('"'), candidateScope, version, subName, isMsi));
+                    }
+                    catch { }
                 }
             }
             catch { }
         }
+        return results;
+    }
+
+    public static string? TryGetInstalledLocationFromRegistry(out InstallScope scope, out string? version)
+    {
+        var all = TryGetAllInstalledLocationsFromRegistry();
+        if (all.Count > 0)
+        {
+            scope = all[0].Scope;
+            version = all[0].Version;
+            return all[0].Location;
+        }
+        scope = InstallScope.CurrentUser;
+        version = null;
         return null;
+    }
+
+    public static void TryUninstallMsiPackage(string productCodeSubKey)
+    {
+        if (!OperatingSystem.IsWindows() || string.IsNullOrWhiteSpace(productCodeSubKey)) return;
+        if (!productCodeSubKey.StartsWith("{", StringComparison.Ordinal)) return;
+        try
+        {
+            using var proc = Process.Start(new ProcessStartInfo("msiexec.exe", $"/x {productCodeSubKey} /qn /norestart")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true
+            });
+            proc?.WaitForExit(30000);
+        }
+        catch { }
     }
 
     [SupportedOSPlatform("windows")]

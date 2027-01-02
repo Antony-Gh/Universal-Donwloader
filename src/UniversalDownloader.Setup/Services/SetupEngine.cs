@@ -109,11 +109,13 @@ public sealed class SetupEngine
         SetupOptions options,
         IProgress<(double Percent, string Status, string? LogLine)>? progress = null,
         CancellationToken ct = default,
-        PayloadSourceInfo? overridePayload = null)
+        PayloadSourceInfo? overridePayload = null,
+        IReadOnlyList<ExistingInstallationInfo>? existingInstallationsOverride = null)
     {
         return Task.Run(async () =>
         {
-            if (string.IsNullOrWhiteSpace(options.InstallDirectory))
+            if (string.IsNullOrWhiteSpace(options.InstallDirectory) ||
+                SetupPaths.IsDirectoryMismatchedWithScope(options.Scope, options.InstallDirectory))
             {
                 options.InstallDirectory = SetupPaths.GetDefaultInstallDirectory(options.Scope);
             }
@@ -126,6 +128,58 @@ public sealed class SetupEngine
             if (!options.SkipOsIntegrationForTest)
             {
                 StopRunningAppProcesses();
+            }
+
+            var deferredSelfCleanups = new List<(string OldRoot, List<string> RemainingFiles)>();
+            var discoveredOld = existingInstallationsOverride != null
+                ? new List<ExistingInstallationInfo>(existingInstallationsOverride)
+                : new List<ExistingInstallationInfo>(SetupPaths.DetectAllExistingInstallations());
+
+            foreach (var extraDir in options.ReplaceInstallDirectories)
+            {
+                if (string.IsNullOrWhiteSpace(extraDir) || !Directory.Exists(extraDir)) continue;
+                if (discoveredOld.Any(e => SetupPaths.PathsEqual(e.InstallDirectory, extraDir))) continue;
+                var inferred = SetupPaths.IsDirectoryMismatchedWithScope(InstallScope.CurrentUser, extraDir)
+                    ? InstallScope.AllUsers
+                    : InstallScope.CurrentUser;
+                InstallManifest? extraManifest = null;
+                var extraManifestPath = SetupPaths.GetManifestPath(extraDir);
+                if (File.Exists(extraManifestPath))
+                {
+                    try { extraManifest = JsonSerializer.Deserialize(File.ReadAllText(extraManifestPath), SetupJsonContext.Default.InstallManifest); } catch { }
+                }
+                if (extraManifest != null || File.Exists(Path.Combine(SetupPaths.GetBinaryInstallDirectory(extraDir), SetupPaths.GetMainExecutableName())))
+                {
+                    discoveredOld.Add(new ExistingInstallationInfo
+                    {
+                        InstallDirectory = extraDir,
+                        InstalledVersion = extraManifest?.Version ?? string.Empty,
+                        Scope = inferred,
+                        Manifest = extraManifest
+                    });
+                }
+            }
+
+            var otherOldInstalls = discoveredOld
+                .Where(e => !SetupPaths.PathsEqual(e.InstallDirectory, installRoot))
+                .ToList();
+            if (otherOldInstalls.Count > 0)
+            {
+                progress?.Report((8, "Removing previous installations...", $"Found {otherOldInstalls.Count} prior installation(s) to replace"));
+                foreach (var oldInstall in otherOldInstalls)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var remaining = RemoveSingleInstallation(
+                        oldInstall,
+                        options.SkipOsIntegrationForTest,
+                        removeUserData: false,
+                        deferSelfCleanupOnWindows: true,
+                        progress);
+                    if (remaining.Count > 0)
+                    {
+                        deferredSelfCleanups.Add((Path.GetFullPath(oldInstall.InstallDirectory), remaining));
+                    }
+                }
             }
 
             Directory.CreateDirectory(installRoot);
@@ -367,6 +421,14 @@ public sealed class SetupEngine
             File.WriteAllText(manifestPath, manifestJson);
             progress?.Report((97, "Finalizing installation manifest...", $"Wrote {manifestPath}"));
 
+            if (!options.SkipOsIntegrationForTest && PlatformUtils.IsWindows && OperatingSystem.IsWindows())
+            {
+                foreach (var (oldRoot, remaining) in deferredSelfCleanups)
+                {
+                    WindowsIntegration.ScheduleSelfAndDirectoryCleanup(oldRoot, remaining);
+                }
+            }
+
             if (options.LaunchAfterInstall && !options.SkipOsIntegrationForTest && File.Exists(mainExePath))
             {
                 progress?.Report((99, "Launching Universal Media Downloader...", $"Starting {mainExePath}"));
@@ -394,7 +456,7 @@ public sealed class SetupEngine
                 installRoot = SetupPaths.GetDefaultInstallDirectory(options.Scope);
 
             installRoot = Path.GetFullPath(installRoot);
-            var scope = existing != null && string.Equals(Path.GetFullPath(existing.InstallDirectory), installRoot, StringComparison.OrdinalIgnoreCase)
+            var scope = existing != null && SetupPaths.PathsEqual(existing.InstallDirectory, installRoot)
                 ? existing.Scope
                 : options.Scope;
 
@@ -406,106 +468,169 @@ public sealed class SetupEngine
 
             ct.ThrowIfCancellationRequested();
 
-            InstallManifest? manifest = existing?.Manifest;
-            var manifestPath = SetupPaths.GetManifestPath(installRoot);
-            if (manifest == null && File.Exists(manifestPath))
-            {
-                try
+            var targetInfo = existing != null && SetupPaths.PathsEqual(existing.InstallDirectory, installRoot)
+                ? existing
+                : new ExistingInstallationInfo
                 {
-                    manifest = JsonSerializer.Deserialize(File.ReadAllText(manifestPath), SetupJsonContext.Default.InstallManifest);
-                }
-                catch { }
-            }
+                    InstallDirectory = installRoot,
+                    Scope = scope,
+                    InstalledVersion = existing?.InstalledVersion ?? string.Empty
+                };
 
-            progress?.Report((35, "Removing shortcuts and OS registrations...", "Cleaning up desktop integration"));
-            if (!options.SkipOsIntegrationForTest)
-            {
-                if (manifest != null)
-                {
-                    foreach (var shortcut in manifest.CreatedShortcuts)
-                    {
-                        TryDeleteFile(shortcut);
-                    }
-                }
-
-                if (PlatformUtils.IsWindows && OperatingSystem.IsWindows())
-                {
-                    TryDeleteFile(SetupPaths.GetWindowsStartMenuShortcutPath(scope));
-                    TryDeleteFile(SetupPaths.GetWindowsDesktopShortcutPath(scope));
-                    WindowsIntegration.UnregisterAll(scope, removeProtocols: manifest?.RegisteredProtocols ?? true, removeNativeMessaging: manifest?.RegisteredNativeMessaging ?? true);
-                }
-                else if (PlatformUtils.IsLinux)
-                {
-                    TryDeleteFile(SetupPaths.GetLinuxDesktopFilePath(scope));
-                    TryDeleteFile(SetupPaths.GetLinuxBinSymlinkPath(scope));
-                    TryDeleteFile(SetupPaths.GetLinuxIconFilePath(scope));
-                    if (manifest?.RegisteredNativeMessaging ?? true)
-                        UnixIntegration.UnregisterNativeMessaging();
-                }
-                else if (PlatformUtils.IsMacOS)
-                {
-                    TryDeleteFile(SetupPaths.GetMacDesktopAliasPath());
-                    if (manifest?.RegisteredNativeMessaging ?? true)
-                        UnixIntegration.UnregisterNativeMessaging();
-                }
-            }
-
-            ct.ThrowIfCancellationRequested();
-            progress?.Report((65, "Removing installed program files...", "Deleting binaries and manifest"));
-
-            var remainingSelfFiles = new List<string>();
-            var currentExe = Environment.ProcessPath;
-
-            if (manifest != null)
-            {
-                foreach (var file in manifest.InstalledFiles)
-                {
-                    if (!string.IsNullOrWhiteSpace(currentExe) &&
-                        string.Equals(Path.GetFullPath(file), Path.GetFullPath(currentExe), StringComparison.OrdinalIgnoreCase))
-                    {
-                        remainingSelfFiles.Add(file);
-                        continue;
-                    }
-                    TryDeleteFile(file);
-                }
-            }
-            else
-            {
-                var binDir = SetupPaths.GetBinaryInstallDirectory(installRoot);
-                TryDeleteFile(Path.Combine(binDir, SetupPaths.GetMainExecutableName()));
-                TryDeleteFile(Path.Combine(binDir, SetupPaths.GetSetupCopyFileName()));
-            }
-
-            TryDeleteFile(manifestPath);
-
-            if (options.RemoveUserDataOnUninstall)
-            {
-                var userDataDir = manifest?.UserDataDirectory;
-                if (string.IsNullOrWhiteSpace(userDataDir))
-                    userDataDir = SetupPaths.GetUserDataDirectory();
-                progress?.Report((85, "Removing user settings & local cache...", $"Deleting {userDataDir}"));
-                try
-                {
-                    if (Directory.Exists(userDataDir))
-                        Directory.Delete(userDataDir, recursive: true);
-                }
-                catch { }
-            }
-
-            if (Directory.Exists(installRoot))
-            {
-                if (PlatformUtils.IsWindows && OperatingSystem.IsWindows() && remainingSelfFiles.Count > 0 && !options.SkipOsIntegrationForTest)
-                {
-                    WindowsIntegration.ScheduleSelfAndDirectoryCleanup(installRoot, remainingSelfFiles);
-                }
-                else
-                {
-                    TryDeleteDirectoryIfEmptyOrSafe(installRoot, manifest != null);
-                }
-            }
+            progress?.Report((35, "Removing shortcuts, registrations, and program files...", "Cleaning up desktop integration"));
+            RemoveSingleInstallation(
+                targetInfo,
+                options.SkipOsIntegrationForTest,
+                removeUserData: options.RemoveUserDataOnUninstall,
+                deferSelfCleanupOnWindows: false,
+                progress);
 
             progress?.Report((100, "Universal Media Downloader has been uninstalled.", "Uninstall complete."));
         }, ct);
+    }
+
+    private static List<string> RemoveSingleInstallation(
+        ExistingInstallationInfo target,
+        bool skipOsIntegration,
+        bool removeUserData,
+        bool deferSelfCleanupOnWindows,
+        IProgress<(double Percent, string Status, string? LogLine)>? progress)
+    {
+        var installRoot = Path.GetFullPath(target.InstallDirectory);
+        var manifestPath = SetupPaths.GetManifestPath(installRoot);
+        var manifest = target.Manifest;
+        if (manifest == null && File.Exists(manifestPath))
+        {
+            try
+            {
+                manifest = JsonSerializer.Deserialize(File.ReadAllText(manifestPath), SetupJsonContext.Default.InstallManifest);
+            }
+            catch { }
+        }
+
+        if (!skipOsIntegration)
+        {
+            if (target.IsMsi && !string.IsNullOrWhiteSpace(target.RegistryKeyPath) &&
+                PlatformUtils.IsWindows && OperatingSystem.IsWindows())
+            {
+                progress?.Report((9, "Removing legacy Windows Installer (MSI) package...", $"Uninstalling MSI product {target.RegistryKeyPath}"));
+                WindowsIntegration.TryUninstallMsiPackage(target.RegistryKeyPath);
+            }
+
+            if (manifest != null)
+            {
+                foreach (var shortcut in manifest.CreatedShortcuts)
+                {
+                    TryDeleteFile(shortcut);
+                }
+            }
+
+            if (PlatformUtils.IsWindows && OperatingSystem.IsWindows())
+            {
+                TryDeleteFile(SetupPaths.GetWindowsStartMenuShortcutPath(target.Scope));
+                TryDeleteFile(SetupPaths.GetWindowsDesktopShortcutPath(target.Scope));
+                WindowsIntegration.UnregisterAll(target.Scope, removeProtocols: manifest?.RegisteredProtocols ?? true, removeNativeMessaging: manifest?.RegisteredNativeMessaging ?? true);
+            }
+            else if (PlatformUtils.IsLinux)
+            {
+                TryDeleteFile(SetupPaths.GetLinuxDesktopFilePath(target.Scope));
+                TryDeleteFile(SetupPaths.GetLinuxBinSymlinkPath(target.Scope));
+                TryDeleteFile(SetupPaths.GetLinuxIconFilePath(target.Scope));
+                if (manifest?.RegisteredNativeMessaging ?? true)
+                    UnixIntegration.UnregisterNativeMessaging();
+            }
+            else if (PlatformUtils.IsMacOS)
+            {
+                TryDeleteFile(SetupPaths.GetMacDesktopAliasPath());
+                if (manifest?.RegisteredNativeMessaging ?? true)
+                    UnixIntegration.UnregisterNativeMessaging();
+            }
+        }
+
+        var remainingSelfFiles = new List<string>();
+        var currentExe = Environment.ProcessPath;
+
+        if (manifest != null)
+        {
+            foreach (var file in manifest.InstalledFiles)
+            {
+                if (!string.IsNullOrWhiteSpace(currentExe) &&
+                    SetupPaths.PathsEqual(file, currentExe))
+                {
+                    remainingSelfFiles.Add(file);
+                    continue;
+                }
+                TryDeleteFile(file);
+            }
+        }
+        else
+        {
+            var binDir = SetupPaths.GetBinaryInstallDirectory(installRoot);
+            foreach (var known in new[]
+            {
+                Path.Combine(binDir, SetupPaths.GetMainExecutableName()),
+                Path.Combine(binDir, SetupPaths.GetSetupCopyFileName()),
+                Path.Combine(binDir, PlatformUtils.IsWindows ? "downloader.exe" : "downloader"),
+                Path.Combine(binDir, PlatformUtils.IsWindows ? "ffmpeg.exe" : "ffmpeg"),
+                Path.Combine(binDir, PlatformUtils.IsWindows ? "ffprobe.exe" : "ffprobe"),
+                Path.Combine(binDir, PlatformUtils.IsWindows ? "ud_native.dll" : PlatformUtils.IsMacOS ? "libud_native.dylib" : "libud_native.so"),
+                Path.Combine(binDir, "README.md"),
+            })
+            {
+                if (!string.IsNullOrWhiteSpace(currentExe) && SetupPaths.PathsEqual(known, currentExe))
+                {
+                    remainingSelfFiles.Add(known);
+                    continue;
+                }
+                TryDeleteFile(known);
+            }
+        }
+
+        TryDeleteFile(manifestPath);
+
+        if (removeUserData)
+        {
+            var userDataDir = manifest?.UserDataDirectory;
+            if (string.IsNullOrWhiteSpace(userDataDir))
+                userDataDir = SetupPaths.GetUserDataDirectory();
+            progress?.Report((85, "Removing user settings & local cache...", $"Deleting {userDataDir}"));
+            try
+            {
+                if (Directory.Exists(userDataDir))
+                    Directory.Delete(userDataDir, recursive: true);
+            }
+            catch { }
+        }
+
+        if (Directory.Exists(installRoot) && !SetupPaths.PathsEqual(installRoot, SetupPaths.GetUserDataDirectory()))
+        {
+            if (PlatformUtils.IsWindows && OperatingSystem.IsWindows() && remainingSelfFiles.Count > 0 && !skipOsIntegration)
+            {
+                if (!deferSelfCleanupOnWindows)
+                {
+                    WindowsIntegration.ScheduleSelfAndDirectoryCleanup(installRoot, remainingSelfFiles);
+                }
+                return remainingSelfFiles;
+            }
+
+            if (remainingSelfFiles.Count == 0)
+            {
+                TryDeleteDirectoryIfEmptyOrSafe(installRoot, IsSafeDedicatedInstallDirectory(installRoot, manifest != null));
+            }
+        }
+
+        progress?.Report((10, "Removing previous installations...", $"Removed {installRoot}"));
+        return remainingSelfFiles;
+    }
+
+    private static bool IsSafeDedicatedInstallDirectory(string dir, bool hadManifest)
+    {
+        if (hadManifest) return true;
+        var leaf = Path.GetFileName(SetupPaths.NormalizeDirectoryPath(dir));
+        if (string.IsNullOrWhiteSpace(leaf)) return false;
+        return leaf.Contains("Universal", StringComparison.OrdinalIgnoreCase) &&
+               (leaf.Contains("Downloader", StringComparison.OrdinalIgnoreCase) ||
+                leaf.Contains("universal-downloader", StringComparison.OrdinalIgnoreCase));
     }
 
     public static void LaunchInstalledApp(string installRoot, string? explicitExePath = null)
@@ -757,7 +882,7 @@ public sealed class SetupEngine
     private static void StopRunningAppProcesses()
     {
         var selfPid = Environment.ProcessId;
-        foreach (var procName in new[] { "UniversalDownloader", "UniversalDownloader.Avalonia" })
+        foreach (var procName in new[] { "UniversalDownloader", "UniversalDownloader.Avalonia", "downloader" })
         {
             try
             {

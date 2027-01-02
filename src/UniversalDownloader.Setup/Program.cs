@@ -108,9 +108,7 @@ sealed class Program
             var options = new SetupOptions
             {
                 Scope = scope,
-                InstallDirectory = !string.IsNullOrWhiteSpace(cli.InstallDirectory)
-                    ? cli.InstallDirectory
-                    : existing?.InstallDirectory ?? SetupPaths.GetDefaultInstallDirectory(scope),
+                InstallDirectory = SetupPaths.ResolveInitialInstallDirectory(scope, existing, cli.InstallDirectory),
                 CreateDesktopShortcut = cli.CreateDesktopShortcut ?? true,
                 CreateStartMenuShortcut = cli.CreateStartMenuShortcut ?? true,
                 RegisterProtocolHandlers = cli.RegisterProtocols ?? true,
@@ -118,7 +116,8 @@ sealed class Program
                 LaunchAfterInstall = cli.LaunchAfterInstall ?? false,
                 RemoveUserDataOnUninstall = cli.RemoveUserData,
                 Silent = true,
-                RequestedMode = cli.Mode ?? (existing != null ? SetupMode.Upgrade : SetupMode.Install)
+                RequestedMode = cli.Mode ?? (existing != null ? SetupMode.Upgrade : SetupMode.Install),
+                ReplaceInstallDirectories = new System.Collections.Generic.List<string>(cli.ReplaceDirectories)
             };
 
             var progress = new Progress<(double Percent, string Status, string? LogLine)>(update =>

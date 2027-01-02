@@ -2,6 +2,25 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [6.11.0] - 2027-01-02
+
+### Clean Installer Scope Paths (`Program Files\Universal-Media-Downloader`), Old Installation Replacement, & Zero-Warning Release Builds
+
+Universal Media Downloader v6.11.0 fixes the installer so selecting **All Users** always targets `C:\Program Files\Universal-Media-Downloader` (no spaces and never falling back to a per-user `AppData` path), updates the Windows MSI directory to `Universal-Media-Downloader`, automatically removes all older/conflicting installations before placing the new build, and eliminates the `Avalonia.DesignerSupport` `IL2104` trim warning across Windows, Linux, and macOS Release builds.
+
+### Fixed & Added
+
+- **Scope-Aware Default Install Paths & Spaceless Program Files (`SetupPaths.cs`, `SetupMainWindow.axaml.cs`, `Program.cs`, `Package.wxs`, `build_msi.py`)**:
+  - Added `SetupPaths.ResolveInitialInstallDirectory()`, `IsDirectoryMismatchedWithScope()`, and `IsLegacyInstallDirectory()` so selecting **All Users** (or passing `--all-users`) always resolves to `C:\Program Files\Universal-Media-Downloader` on Windows (and `/opt/universal-downloader` / `/Applications/Universal-Media-Downloader.app` on Unix) instead of keeping an existing per-user `AppData\Local\Programs\...` or spaced `Program Files\Universal Media Downloader` folder.
+  - Updated `installer/windows/Package.wxs` and `installer/windows/build_msi.py` so the WiX MSI installer also deploys into `Program Files\Universal-Media-Downloader` without spaces while keeping Start Menu/display titles human-readable.
+- **Automatic Cleanup & Replacement of Older Installations (`SetupPaths.cs`, `SetupEngine.cs`, `WindowsIntegration.cs`)**:
+  - Added `SetupPaths.DetectAllExistingInstallations()` and `WindowsIntegration.TryGetAllInstalledLocationsFromRegistry()` to discover prior Setup and MSI installations across current-user, per-machine, legacy spaced, and registry locations.
+  - Updated `SetupEngine.InstallAsync()` to stop running `UniversalDownloader` / `downloader` processes, uninstall legacy MSI/registry entries, delete previous installation folders and shortcuts (including across UAC elevation via `--replace-dir`), and cleanly place the new version into the selected target directory.
+- **Zero-Warning Trimmed Release Publishing (`src/Directory.Build.targets`)**:
+  - Excluded IDE-only `Avalonia.DesignerSupport.dll` from `Release` publish inputs (`ResolvedFileToPublish` and dependency items) so trimmed single-file builds for `win-x64`, `linux-x64`, and `osx-x64` produce zero `IL2104` warnings while preserving `Debug` XAML designer support.
+
+---
+
 ## [6.10.0] - 2027-01-02
 
 ### Setup Single-File `libSkiaSharp` Fix & Interactive Copy/Send Crash Dialog

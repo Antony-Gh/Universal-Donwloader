@@ -1,0 +1,4 @@
+- Fix Setup wizard so All Users always installs to Program Files\Universal-Media-Downloader (no spaces) instead of per-user AppData
+- Update Windows MSI install directory to Program Files\Universal-Media-Downloader
+- Automatically remove older or conflicting installations and shortcuts when replacing with a new install
+- Eliminate IL2104 trim warnings on Windows, Linux, and macOS Release builds

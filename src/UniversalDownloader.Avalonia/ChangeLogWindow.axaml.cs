@@ -11,7 +11,7 @@ public partial class ChangeLogWindow : Window
 {
     private readonly bool _isArabic;
 
-    public ChangeLogWindow() : this("6.10.0", false)
+    public ChangeLogWindow() : this("6.11.0", false)
     {
     }
 
@@ -36,20 +36,20 @@ public partial class ChangeLogWindow : Window
             WhatsNewSubtitleText.Text = "تم تحديث برنامج Universal Media Downloader بنجاح. إليك أبرز المزايا والإصلاحات الجديدة.";
             ReleaseStatusBadge.Text = "أحدث إصدار";
             HighlightsHeader.Text = "أبرز التحسينات والمزايا الجديدة";
-            ReleaseSummaryTitle.Text = "إصلاح مكتبة SkiaSharp للمثبت ونافذة الإبلاغ عن الأعطال";
-            ReleaseSummaryDesc.Text = "يصلح الإصدار 6.10.0 خطأ فقدان ملف libSkiaSharp في المثبت المستقل، ويضيف اختبارات تشغيل الواجهة المعزولة في CI، مع نافذة أخطاء تدعم النسخ والإرسال الفوري للمطور.";
+            ReleaseSummaryTitle.Text = "إصلاح مسار All Users واستبدال التثبيتات القديمة تلقائياً";
+            ReleaseSummaryDesc.Text = "يضمن الإصدار 6.11.0 تثبيت خيار All Users داخل C:\\Program Files\\Universal-Media-Downloader بدون مسافات، مع إزالة أي تثبيتات قديمة تلقائياً وبناء الحزم دون تحذيرات IL2104.";
 
-            Feature1Title.Text = "تضمين كامل لمكتبات SkiaSharp داخل المثبت";
-            Feature1Desc.Text = "تجميع libSkiaSharp وHarfBuzzSharp وANGLE داخل ملف تثبيت واحد لويندوز ولينكس مع اختبارات تشغيل معزولة.";
+            Feature1Title.Text = "توحيد مسار Program Files بدون مسافات";
+            Feature1Desc.Text = "توجيه المثبت وملف MSI تلقائياً إلى Universal-Media-Downloader ومطابقة النطاق دائماً عند التبديل إلى جميع المستخدمين.";
 
-            Feature2Title.Text = "نافذة أخطاء تفاعلية مع نسخ وإرسال للمطور";
-            Feature2Desc.Text = "عرض التتبع الكامل حتى عند تعذر إقلاع الواجهة مع أزرار Copy Error وSend to Developer وReport on GitHub.";
+            Feature2Title.Text = "إزالة واستبدال التثبيتات القديمة تلقائياً";
+            Feature2Desc.Text = "اكتشاف وحذف النسخ السابقة من AppData أو Program Files وإدخالات السجل والاختصارات القديمة قبل التثبيت الجديد.";
 
-            Feature3Title.Text = "دمج مكتبة C++17 (ud_native) داخل الحزمة";
-            Feature3Desc.Text = "تضمين ud_native تلقائياً داخل ملف التشغيل المحمول مع استخراجها مؤقتاً عند البدء.";
+            Feature3Title.Text = "بناء إصدار خالٍ من تحذيرات IL2104";
+            Feature3Desc.Text = "استبعاد حزمة التصميم Avalonia.DesignerSupport من مخرجات Release على ويندوز ولينكس وماك.";
 
-            Feature4Title.Text = "حزم إضافة المتصفح وكشف التكرار السريع";
-            Feature4Desc.Text = "يتضمن أرشيفات Chrome .zip وFirefox .xpi وتمرير IPC عبر الأنظمة وبصمة التكرار في C++17.";
+            Feature4Title.Text = "حزم SkiaSharp المضمنة ونافذة الأعطال التفاعلية";
+            Feature4Desc.Text = "يتضمن تثبيت SkiaSharp محلياً واختبارات التشغيل المعزولة مع نافذة نسخ وإرسال التقارير للمطور.";
 
             FullChangelogHeader.Text = "سجل التغييرات الكامل";
             ViewOnlineButton.Content = "عرض السجل كاملاً على GitHub";

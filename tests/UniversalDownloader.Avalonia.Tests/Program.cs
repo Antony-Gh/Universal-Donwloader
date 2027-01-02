@@ -660,17 +660,68 @@ internal static class Program
                 existingWin.Close();
             }
 
-            // Isolated temp Zip payload install + uninstall test
+            // Switching or launching with AllUsers must never leave a CurrentUser AppData path or legacy spaced path
+            var mismatchedCliWin = new global::UniversalDownloader.Setup.SetupMainWindow(
+                new global::UniversalDownloader.Setup.Services.SetupCliArguments
+                {
+                    Scope = global::UniversalDownloader.Setup.Services.InstallScope.AllUsers
+                },
+                existingOverride: new global::UniversalDownloader.Setup.Services.ExistingInstallationInfo
+                {
+                    InstallDirectory = curUserDir,
+                    InstalledVersion = "6.10.0",
+                    Scope = global::UniversalDownloader.Setup.Services.InstallScope.CurrentUser
+                },
+                skipDetectForTest: true);
+            try
+            {
+                AssertEqual(allUsersDir, mismatchedCliWin.InstallDirTextBox.Text);
+            }
+            finally
+            {
+                mismatchedCliWin.Close();
+            }
+
+            var legacyWin = new global::UniversalDownloader.Setup.SetupMainWindow(
+                new global::UniversalDownloader.Setup.Services.SetupCliArguments(),
+                existingOverride: new global::UniversalDownloader.Setup.Services.ExistingInstallationInfo
+                {
+                    InstallDirectory = global::UniversalDownloader.Setup.Services.SetupPaths.GetLegacyDefaultInstallDirectory(global::UniversalDownloader.Setup.Services.InstallScope.AllUsers),
+                    InstalledVersion = "6.0.0",
+                    Scope = global::UniversalDownloader.Setup.Services.InstallScope.AllUsers
+                },
+                skipDetectForTest: true);
+            try
+            {
+                AssertEqual(allUsersDir, legacyWin.InstallDirTextBox.Text);
+            }
+            finally
+            {
+                legacyWin.Close();
+            }
+
+            // Isolated temp Zip payload install + old installation replacement + uninstall test
             var tempRoot = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"ud_setup_test_{Guid.NewGuid():N}");
             var payloadZip = System.IO.Path.Combine(tempRoot, "payload.zip");
-            var installDir = System.IO.Path.Combine(tempRoot, "installed");
+            var installDir = System.IO.Path.Combine(tempRoot, "Universal-Media-Downloader");
+            var oldSpacedDir = System.IO.Path.Combine(tempRoot, "Universal Media Downloader");
+            var oldUserDir = System.IO.Path.Combine(tempRoot, "OldCurrentUser", "Universal-Media-Downloader");
             try
             {
                 System.IO.Directory.CreateDirectory(tempRoot);
+                System.IO.Directory.CreateDirectory(oldSpacedDir);
+                System.IO.Directory.CreateDirectory(oldUserDir);
+                var exeName = global::UniversalDownloader.Setup.Services.SetupPaths.GetMainExecutableName();
+                System.IO.File.WriteAllText(System.IO.Path.Combine(oldSpacedDir, exeName), "OLD_SPACED");
+                System.IO.File.WriteAllText(System.IO.Path.Combine(oldUserDir, exeName), "OLD_USER");
+                System.IO.File.WriteAllText(
+                    global::UniversalDownloader.Setup.Services.SetupPaths.GetManifestPath(oldUserDir),
+                    "{\"install_directory\":\"" + oldUserDir.Replace("\\", "\\\\") + "\",\"installed_files\":[]}");
+
                 using (var fs = System.IO.File.Create(payloadZip))
                 using (var zip = new System.IO.Compression.ZipArchive(fs, System.IO.Compression.ZipArchiveMode.Create))
                 {
-                    var exeEntry = zip.CreateEntry(global::UniversalDownloader.Setup.Services.SetupPaths.GetMainExecutableName());
+                    var exeEntry = zip.CreateEntry(exeName);
                     using (var sw = new System.IO.StreamWriter(exeEntry.Open()))
                     {
                         sw.Write("FAKE_EXE_PAYLOAD");
@@ -696,8 +747,23 @@ internal static class Program
                     LocalPath = payloadZip,
                     Description = "Test Zip"
                 };
+                var priorInstalls = new[]
+                {
+                    new global::UniversalDownloader.Setup.Services.ExistingInstallationInfo
+                    {
+                        InstallDirectory = oldSpacedDir,
+                        Scope = global::UniversalDownloader.Setup.Services.InstallScope.AllUsers
+                    },
+                    new global::UniversalDownloader.Setup.Services.ExistingInstallationInfo
+                    {
+                        InstallDirectory = oldUserDir,
+                        Scope = global::UniversalDownloader.Setup.Services.InstallScope.CurrentUser
+                    }
+                };
 
-                var manifest = engine.InstallAsync(opts, overridePayload: payloadInfo).GetAwaiter().GetResult();
+                var manifest = engine.InstallAsync(opts, overridePayload: payloadInfo, existingInstallationsOverride: priorInstalls).GetAwaiter().GetResult();
+                AssertTrue(!System.IO.Directory.Exists(oldSpacedDir), "Legacy spaced installation directory was removed");
+                AssertTrue(!System.IO.Directory.Exists(oldUserDir), "Prior user installation directory was removed");
                 var installedExe = System.IO.Path.Combine(
                     global::UniversalDownloader.Setup.Services.SetupPaths.GetBinaryInstallDirectory(installDir),
                     global::UniversalDownloader.Setup.Services.SetupPaths.GetMainExecutableName());
