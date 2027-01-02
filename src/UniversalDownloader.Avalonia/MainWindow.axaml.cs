@@ -438,6 +438,13 @@ public partial class MainWindow : Window
         Activated += async (s, e) => await CheckClipboardForMediaUrlAsync();
         Opened += async (s, e) =>
         {
+            if (string.Equals(Environment.GetEnvironmentVariable("UD_APP_SMOKE_EXIT"), "1", StringComparison.OrdinalIgnoreCase))
+            {
+                _isExiting = true;
+                Dispatcher.UIThread.Post(Close, DispatcherPriority.Background);
+                return;
+            }
+
             var curVer = UpdateChecker.GetCurrentVersion();
             if (string.IsNullOrEmpty(_settings.LastSeenVersion) || _settings.LastSeenVersion != curVer)
             {

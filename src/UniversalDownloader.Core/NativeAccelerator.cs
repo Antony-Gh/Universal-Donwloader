@@ -133,6 +133,31 @@ public static unsafe partial class NativeAccelerator
             }
         }
 
+        // Fallback: extract embedded native library bundled inside single-file releases
+        try
+        {
+            var entryAsm = Assembly.GetEntryAssembly();
+            using var resStream = entryAsm?.GetManifestResourceStream(fileName);
+            if (resStream != null)
+            {
+                var cacheRoot = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "UniversalDownloader",
+                    "native_cache");
+                Directory.CreateDirectory(cacheRoot);
+                var cachedFile = Path.Combine(cacheRoot, fileName);
+                var needsExtract = !File.Exists(cachedFile) || new FileInfo(cachedFile).Length != resStream.Length;
+                if (needsExtract)
+                {
+                    using var fs = File.Create(cachedFile);
+                    resStream.CopyTo(fs);
+                }
+                fullPath = cachedFile;
+                return true;
+            }
+        }
+        catch { }
+
         fullPath = string.Empty;
         return false;
     }

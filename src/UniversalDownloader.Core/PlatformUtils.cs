@@ -759,10 +759,22 @@ public static class PlatformUtils
     private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
 
     /// <summary>
-    /// Displays a blocking native OS fatal error dialog without depending on Avalonia or any managed UI framework.
-    /// Also writes the error details to stderr. Respects UD_NO_CRASH_DIALOG=1|true for headless/test environments.
+    /// Copies UTF-8/UTF-16 text to the OS clipboard cleanly using native OS APIs without requiring Avalonia UI.
     /// </summary>
-    public static void ShowFatalErrorDialog(string title, string message)
+    public static bool CopyTextToClipboard(string text)
+    {
+        if (IsWindows) return NativeCrashDialog.TryCopyToClipboardWindows(text);
+        if (IsMacOS) return NativeCrashDialog.CopyTextUnix("pbcopy", Array.Empty<string>(), text);
+        if (IsLinux) return NativeCrashDialog.CopyTextToLinuxClipboard(text);
+        return false;
+    }
+
+    /// <summary>
+    /// Displays an interactive native OS fatal error dialog (with scrollable details, Copy Error,
+    /// Send to Developer, and GitHub issue fallback) without depending on Avalonia or Skia.
+    /// Also writes error details to stderr. Respects UD_NO_CRASH_DIALOG=1|true for headless/test environments.
+    /// </summary>
+    public static void ShowFatalErrorDialog(string title, string message, FatalErrorDialogOptions? options = null)
     {
         var safeTitle = string.IsNullOrWhiteSpace(title) ? "Universal Media Downloader — Error" : title.Trim();
         var safeMessage = string.IsNullOrWhiteSpace(message) ? "An unexpected fatal error occurred." : message.Trim();
@@ -770,7 +782,7 @@ public static class PlatformUtils
         try
         {
             Console.Error.WriteLine($"[{safeTitle}]");
-            Console.Error.WriteLine(safeMessage);
+            Console.Error.WriteLine(options?.FullReportText ?? safeMessage);
         }
         catch { }
 
@@ -783,8 +795,17 @@ public static class PlatformUtils
 
         try
         {
+            var effectiveOptions = options ?? new FatalErrorDialogOptions
+            {
+                FullReportText = safeMessage,
+                IssueUrl = $"https://github.com/{UpdateChecker.RepoOwner}/{UpdateChecker.RepoName}/issues/new?title={Uri.EscapeDataString($"[Crash v{UpdateChecker.GetCurrentVersion()}] {safeTitle}")}&body={Uri.EscapeDataString($"```\n{safeMessage}\n```")}"
+            };
+
             if (IsWindows)
             {
+                if (NativeCrashDialog.ShowWindowsInteractiveCrashDialog(safeTitle, safeMessage, effectiveOptions))
+                    return;
+
                 // MB_OK (0x0) | MB_ICONERROR (0x10) | MB_SETFOREGROUND (0x10000) | MB_TOPMOST (0x40000)
                 const uint flags = 0x00000000u | 0x00000010u | 0x00010000u | 0x00040000u;
                 MessageBoxW(IntPtr.Zero, safeMessage, safeTitle, flags);
@@ -793,27 +814,13 @@ public static class PlatformUtils
 
             if (IsMacOS)
             {
-                var escapedMsg = safeMessage.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r\n", "\n").Replace("\n", "\\n");
-                var escapedTitle = safeTitle.Replace("\\", "\\\\").Replace("\"", "\\\"");
-                var psi = new ProcessStartInfo("osascript")
-                {
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                };
-                psi.ArgumentList.Add("-e");
-                psi.ArgumentList.Add($"display dialog \"{escapedMsg}\" with title \"{escapedTitle}\" buttons {{\"OK\"}} default button \"OK\" with icon stop");
-                using var proc = Process.Start(psi);
-                proc?.WaitForExit(30000);
+                NativeCrashDialog.ShowMacInteractiveCrashDialog(safeTitle, safeMessage, effectiveOptions);
                 return;
             }
 
             if (IsLinux)
             {
-                if (TryRunErrorDialogProcess("zenity", new[] { "--error", $"--title={safeTitle}", $"--text={safeMessage}", "--no-markup" }))
-                    return;
-                if (TryRunErrorDialogProcess("kdialog", new[] { "--error", safeMessage, "--title", safeTitle }))
-                    return;
-                TryRunErrorDialogProcess("xmessage", new[] { "-center", "-buttons", "OK:0", $"{safeTitle}\n\n{safeMessage}" });
+                NativeCrashDialog.ShowLinuxInteractiveCrashDialog(safeTitle, safeMessage, effectiveOptions);
             }
         }
         catch

@@ -1881,14 +1881,35 @@ RunTest("CrashReporter.WriteLocalCrashLog, FormatFatalErrorMessage, and ShowFata
         AssertTrue(formatted.Contains(logPath!), "Formatted message includes crash log path");
         AssertTrue(formatted.Contains("Details:"), "Formatted message includes stack details");
 
+        var nestedEx = new TypeInitializationException("Avalonia.Skia.SkiaPlatform", new DllNotFoundException("Unable to load DLL 'libSkiaSharp'"));
+        var fullReport = CrashReporter.BuildFullCrashReport(nestedEx, "DesktopSetup", logPath);
+        AssertTrue(fullReport.Contains("libSkiaSharp"), "Full crash report preserves inner DllNotFoundException");
+        AssertTrue(fullReport.Contains("DesktopSetup"), "Full crash report includes platform label");
+
+        var issueUrl = CrashReporter.BuildGitHubIssueUrl(nestedEx, "DesktopSetup", logPath);
+        AssertTrue(issueUrl.StartsWith($"https://github.com/{UpdateChecker.RepoOwner}/{UpdateChecker.RepoName}/issues/new?title="), "GitHub issue URL generated cleanly");
+        AssertTrue(issueUrl.Contains("libSkiaSharp"), "GitHub issue URL carries inner error detail");
+
+        var prevNoTelemetry = Environment.GetEnvironmentVariable("UD_NO_TELEMETRY");
         var prevNoDialog = Environment.GetEnvironmentVariable("UD_NO_CRASH_DIALOG");
         try
         {
+            Environment.SetEnvironmentVariable("UD_NO_TELEMETRY", "1");
+            var sendRes = CrashReporter.SendCrashReportWithStatus(nestedEx, "DesktopSetup");
+            AssertTrue(!sendRes.Success && sendRes.StatusMessage.Contains("Telemetry is disabled"), "SendCrashReportWithStatus reports telemetry status cleanly");
+
             Environment.SetEnvironmentVariable("UD_NO_CRASH_DIALOG", "1");
-            PlatformUtils.ShowFatalErrorDialog("Test Fatal Error", formatted);
+            PlatformUtils.ShowFatalErrorDialog("Test Fatal Error", formatted, new FatalErrorDialogOptions
+            {
+                FullReportText = fullReport,
+                CrashLogPath = logPath,
+                IssueUrl = issueUrl,
+                OnSendReport = () => CrashReporter.SendCrashReportWithStatus(nestedEx, "DesktopSetup")
+            });
         }
         finally
         {
+            Environment.SetEnvironmentVariable("UD_NO_TELEMETRY", prevNoTelemetry);
             Environment.SetEnvironmentVariable("UD_NO_CRASH_DIALOG", prevNoDialog);
         }
     }

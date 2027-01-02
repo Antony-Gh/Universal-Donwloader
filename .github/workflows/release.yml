@@ -98,13 +98,31 @@ jobs:
           $payload7z = Join-Path $PWD "setup_payload_win.7z"
           if (Test-Path $payload7z) { Remove-Item $payload7z -Force }
           7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on $payload7z .\dist_win_portable\*
-          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r win-x64 -p:PublishAot=true -p:StripSymbols=true "-p:SetupPayloadArchive=$payload7z" -o build_out/windows_setup
+          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:PublishTrimmed=true -p:TrimMode=partial "-p:SetupPayloadArchive=$payload7z" -o build_out/windows_setup
           Copy-Item build_out/windows_setup/UniversalDownloader-Setup.exe UniversalDownloader-Setup-x64.exe -Force
 
-          # NativeAOT Slim Online Setup (zero-JIT standalone; downloads portable payload from GitHub Releases)
-          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r win-x64 -p:PublishAot=true -p:StripSymbols=true -o build_out/windows_online_setup
+          # Trimmed Single-File Slim Online Setup (~23 MB standalone; bundles Skia/HarfBuzz/ANGLE inside the single EXE)
+          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:PublishTrimmed=true -p:TrimMode=partial -o build_out/windows_online_setup
           $onlineExe = "UniversalDownloader-v$ver-windows-online-setup-x64.exe"
           Copy-Item build_out/windows_online_setup/UniversalDownloader-Setup.exe $onlineExe -Force
+
+          # Isolated single-EXE GUI startup smoke check (catches missing libSkiaSharp / HarfBuzz / ANGLE DLLs before release)
+          $smokeDir = Join-Path $env:RUNNER_TEMP "ud_win_smoke_isolated"
+          New-Item -ItemType Directory -Force -Path $smokeDir | Out-Null
+          try {
+            $env:UD_SETUP_SMOKE_EXIT = "1"
+            $env:UD_NO_CRASH_DIALOG = "1"
+            Copy-Item UniversalDownloader-Setup-x64.exe "$smokeDir\UniversalDownloader-Setup-x64.exe" -Force
+            & "$smokeDir\UniversalDownloader-Setup-x64.exe"
+            if ($LASTEXITCODE -ne 0) { throw "Offline Setup isolated UI smoke test failed ($LASTEXITCODE)" }
+            Copy-Item $onlineExe "$smokeDir\$onlineExe" -Force
+            & "$smokeDir\$onlineExe"
+            if ($LASTEXITCODE -ne 0) { throw "Online Setup isolated UI smoke test failed ($LASTEXITCODE)" }
+          } finally {
+            Remove-Item Env:UD_SETUP_SMOKE_EXIT -ErrorAction SilentlyContinue
+            Remove-Item Env:UD_NO_CRASH_DIALOG -ErrorAction SilentlyContinue
+            if (Test-Path $smokeDir) { Remove-Item -Recurse -Force $smokeDir -ErrorAction SilentlyContinue }
+          }
 
           if (-not [string]::IsNullOrWhiteSpace($env:WINDOWS_CERT_PFX_BASE64)) {
             $pfxPath = Join-Path $env:RUNNER_TEMP "ud_signing.pfx"
@@ -151,7 +169,7 @@ jobs:
       - name: Install system tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y p7zip-full clang zlib1g-dev
+          sudo apt-get install -y p7zip-full xvfb
 
       - name: Install Python dependencies
         run: |
@@ -194,7 +212,7 @@ jobs:
           PAYLOAD_7Z="$ROOT_WS/setup_payload_linux.7z"
           rm -f "$PAYLOAD_7Z"
           (cd dist_package/UniversalDownloader-linux-x64 && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "$PAYLOAD_7Z" .)
-          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r linux-x64 -p:PublishAot=true -p:StripSymbols=true "-p:SetupPayloadArchive=$PAYLOAD_7Z" -o build_out/linux/setup
+          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:PublishTrimmed=true -p:TrimMode=partial "-p:SetupPayloadArchive=$PAYLOAD_7Z" -o build_out/linux/setup
           mkdir -p dist_setup_linux
           cp build_out/linux/setup/UniversalDownloader-Setup dist_setup_linux/UniversalDownloader-Setup-linux-x64
           chmod +x dist_setup_linux/UniversalDownloader-Setup-linux-x64
@@ -202,7 +220,7 @@ jobs:
           (cd dist_setup_linux && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "$ROOT_WS/$LINUX_SETUP_7Z" .)
           7z t "$LINUX_SETUP_7Z"
 
-          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r linux-x64 -p:PublishAot=true -p:StripSymbols=true -o build_out/linux/online_setup
+          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:PublishTrimmed=true -p:TrimMode=partial -o build_out/linux/online_setup
           mkdir -p dist_online_setup_linux
           cp build_out/linux/online_setup/UniversalDownloader-Setup dist_online_setup_linux/UniversalDownloader-Setup-linux-x64
           chmod +x dist_online_setup_linux/UniversalDownloader-Setup-linux-x64
@@ -257,6 +275,13 @@ jobs:
           SETUP_BIN="./dist_setup_linux/UniversalDownloader-Setup-linux-x64"
 
           sudo apt-get update && sudo apt-get install -y desktop-file-utils
+          mkdir -p /tmp/ud-isolated-smoke
+          cp "$SETUP_BIN" /tmp/ud-isolated-smoke/setup-offline
+          cp ./dist_online_setup_linux/UniversalDownloader-Setup-linux-x64 /tmp/ud-isolated-smoke/setup-online
+          chmod +x /tmp/ud-isolated-smoke/*
+          UD_SETUP_SMOKE_EXIT=1 UD_NO_CRASH_DIALOG=1 xvfb-run -a /tmp/ud-isolated-smoke/setup-offline
+          UD_SETUP_SMOKE_EXIT=1 UD_NO_CRASH_DIALOG=1 xvfb-run -a /tmp/ud-isolated-smoke/setup-online
+          rm -rf /tmp/ud-isolated-smoke
           "$SETUP_BIN" --help
           "$SETUP_BIN" --silent --current-user --install-dir /tmp/ud-test --no-launch
           test -f /tmp/ud-test/UniversalDownloader

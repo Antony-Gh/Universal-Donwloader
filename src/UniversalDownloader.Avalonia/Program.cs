@@ -72,7 +72,11 @@ sealed class Program
             {
                 Core.CrashReporter.RecordCrash(e.Exception, "Desktop");
                 e.Handled = true;
+                return;
             }
+
+            e.Handled = true;
+            HandleFatalCrash(e.Exception, waitForTelemetry: false);
         };
     }
 
@@ -81,18 +85,32 @@ sealed class Program
         if (Interlocked.Exchange(ref _fatalCrashHandled, 1) != 0)
             return;
 
-        var crashLogPath = Core.CrashReporter.WriteLocalCrashLog(ex, "Desktop");
-        if (waitForTelemetry)
+        try
         {
-            Core.CrashReporter.RecordCrashSync(ex, "Desktop", timeoutMs: 2500);
-        }
-        else
-        {
+            var crashLogPath = Core.CrashReporter.WriteLocalCrashLog(ex, "Desktop");
             Core.CrashReporter.RecordCrash(ex, "Desktop");
-        }
 
-        var message = Core.CrashReporter.FormatFatalErrorMessage(ex, crashLogPath);
-        Core.PlatformUtils.ShowFatalErrorDialog("Universal Media Downloader — Fatal Error", message);
+            var message = Core.CrashReporter.FormatFatalErrorMessage(ex, crashLogPath);
+            var fullReport = Core.CrashReporter.BuildFullCrashReport(ex, "Desktop", crashLogPath);
+            var issueUrl = Core.CrashReporter.BuildGitHubIssueUrl(ex, "Desktop", crashLogPath);
+            Core.PlatformUtils.ShowFatalErrorDialog(
+                "Universal Media Downloader — Error Report",
+                message,
+                new Core.FatalErrorDialogOptions
+                {
+                    FullReportText = fullReport,
+                    CrashLogPath = crashLogPath,
+                    IssueUrl = issueUrl,
+                    OnSendReport = () => Core.CrashReporter.SendCrashReportWithStatus(ex, "Desktop"),
+                });
+        }
+        finally
+        {
+            if (!waitForTelemetry)
+            {
+                Interlocked.Exchange(ref _fatalCrashHandled, 0);
+            }
+        }
     }
 
     public static string NormalizeArgumentUrl(string raw)

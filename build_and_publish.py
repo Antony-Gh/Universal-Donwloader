@@ -540,20 +540,26 @@ def build_custom_setup_target(rid: str, payload_dir: Path, output_dir: Path, des
         shutil.rmtree(output_dir, ignore_errors=True)
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    aot_cmd = [
+    # Always publish Setup as self-contained single-file with IncludeNativeLibrariesForSelfExtract=true
+    # so SkiaSharp / HarfBuzzSharp / ANGLE native binaries are bundled inside the single Setup executable.
+    single_file_cmd = [
         "dotnet",
         "publish",
         str(setup_proj),
         "-c", "Release",
         "-r", rid,
-        "-p:PublishAot=true",
-        "-p:StripSymbols=true",
+        "--self-contained", "true",
+        "-p:PublishSingleFile=true",
+        "-p:IncludeNativeLibrariesForSelfExtract=true",
+        "-p:EnableCompressionInSingleFile=true",
+        "-p:PublishTrimmed=true",
+        "-p:TrimMode=partial",
         f"-p:SetupPayloadArchive={payload_archive.resolve()}",
         "-o", str(output_dir),
     ]
-    proc = run_command(aot_cmd, check=False)
+    proc = run_command(single_file_cmd, check=False)
     if proc.returncode != 0:
-        print_warning(f"NativeAOT Setup publish fell back to trimmed single-file for {rid}.")
+        print_warning(f"Trimmed Setup publish fell back to untrimmed single-file for {rid}.")
         fallback_cmd = [
             "dotnet",
             "publish",
@@ -564,8 +570,6 @@ def build_custom_setup_target(rid: str, payload_dir: Path, output_dir: Path, des
             "-p:PublishSingleFile=true",
             "-p:IncludeNativeLibrariesForSelfExtract=true",
             "-p:EnableCompressionInSingleFile=false",
-            "-p:PublishTrimmed=true",
-            "-p:TrimMode=partial",
             f"-p:SetupPayloadArchive={payload_archive.resolve()}",
             "-o", str(output_dir),
         ]

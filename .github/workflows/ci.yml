@@ -41,16 +41,18 @@ jobs:
       - name: Verify Avalonia Desktop Build
         run: dotnet build src/UniversalDownloader.Avalonia/UniversalDownloader.Avalonia.csproj -c Release
 
-      - name: Verify Linux Setup NativeAOT E2E (--silent install/uninstall + desktop-file-validate)
+      - name: Verify Linux Setup E2E (--silent install/uninstall + isolated UI smoke + desktop-file-validate)
         run: |
-          sudo apt-get update && sudo apt-get install -y desktop-file-utils p7zip-full clang zlib1g-dev
-          mkdir -p /tmp/ud-ci-pkg /tmp/ud-ci-setup
+          sudo apt-get update && sudo apt-get install -y desktop-file-utils p7zip-full xvfb
+          mkdir -p /tmp/ud-ci-pkg /tmp/ud-ci-setup /tmp/ud-ci-isolated
           echo '#!/usr/bin/env sh' > /tmp/ud-ci-pkg/UniversalDownloader
           chmod +x /tmp/ud-ci-pkg/UniversalDownloader
           (cd /tmp/ud-ci-pkg && 7z a -t7z -m0=lzma2 /tmp/ud-ci-payload.7z UniversalDownloader)
-          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r linux-x64 -p:PublishAot=true -p:StripSymbols=true "-p:SetupPayloadArchive=/tmp/ud-ci-payload.7z" -o /tmp/ud-ci-setup
-          SETUP_BIN="/tmp/ud-ci-setup/UniversalDownloader-Setup"
+          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:PublishTrimmed=true -p:TrimMode=partial "-p:SetupPayloadArchive=/tmp/ud-ci-payload.7z" -o /tmp/ud-ci-setup
+          cp /tmp/ud-ci-setup/UniversalDownloader-Setup /tmp/ud-ci-isolated/UniversalDownloader-Setup
+          SETUP_BIN="/tmp/ud-ci-isolated/UniversalDownloader-Setup"
           chmod +x "$SETUP_BIN"
+          UD_SETUP_SMOKE_EXIT=1 UD_NO_CRASH_DIALOG=1 xvfb-run -a "$SETUP_BIN"
           "$SETUP_BIN" --help
           "$SETUP_BIN" --silent --current-user --install-dir /tmp/ud-ci-test --no-launch
           test -f /tmp/ud-ci-test/UniversalDownloader
@@ -60,7 +62,7 @@ jobs:
           "$SETUP_BIN" --silent --uninstall --install-dir /tmp/ud-ci-test
           test ! -f /tmp/ud-ci-test/install-manifest.json
           test ! -f ~/.local/share/applications/universal-downloader.desktop
-          rm -rf /tmp/ud-ci-pkg /tmp/ud-ci-setup /tmp/ud-ci-test /tmp/ud-ci-payload.7z
+          rm -rf /tmp/ud-ci-pkg /tmp/ud-ci-setup /tmp/ud-ci-isolated /tmp/ud-ci-test /tmp/ud-ci-payload.7z
 
   test-dotnet-windows:
     name: .NET 9 Windows Headless & Setup Tests
@@ -76,16 +78,26 @@ jobs:
         run: dotnet run --project tests/UniversalDownloader.Core.Tests/UniversalDownloader.Core.Tests.csproj -c Release
       - name: Run UniversalDownloader.Avalonia & Setup Headless Tests (Windows)
         run: dotnet run --project tests/UniversalDownloader.Avalonia.Tests/UniversalDownloader.Avalonia.Tests.csproj -c Release
-      - name: Verify Windows Setup NativeAOT Build & E2E (--silent install/uninstall)
+      - name: Verify Windows Setup Single-File Build, Isolated UI Smoke & E2E (--silent install/uninstall)
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\ud_win_pkg", "$env:RUNNER_TEMP\ud_win_setup" | Out-Null
+          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\ud_win_pkg", "$env:RUNNER_TEMP\ud_win_setup", "$env:RUNNER_TEMP\ud_win_isolated" | Out-Null
           Copy-Item "$env:SystemRoot\System32\where.exe" "$env:RUNNER_TEMP\ud_win_pkg\UniversalDownloader.exe"
           Copy-Item "README.md" "$env:RUNNER_TEMP\ud_win_pkg\README.md"
           $payload7z = "$env:RUNNER_TEMP\ud_win_payload.7z"
           7z a -t7z -m0=lzma2 $payload7z "$env:RUNNER_TEMP\ud_win_pkg\*"
-          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r win-x64 -p:PublishAot=true -p:StripSymbols=true "-p:SetupPayloadArchive=$payload7z" -o "$env:RUNNER_TEMP\ud_win_setup"
-          $setupExe = "$env:RUNNER_TEMP\ud_win_setup\UniversalDownloader-Setup.exe"
+          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:PublishTrimmed=true -p:TrimMode=partial "-p:SetupPayloadArchive=$payload7z" -o "$env:RUNNER_TEMP\ud_win_setup"
+          $setupExe = "$env:RUNNER_TEMP\ud_win_isolated\UniversalDownloader-Setup.exe"
+          Copy-Item "$env:RUNNER_TEMP\ud_win_setup\UniversalDownloader-Setup.exe" $setupExe -Force
+          try {
+            $env:UD_SETUP_SMOKE_EXIT = "1"
+            $env:UD_NO_CRASH_DIALOG = "1"
+            & $setupExe
+            if ($LASTEXITCODE -ne 0) { throw "Isolated Setup UI smoke test failed ($LASTEXITCODE)" }
+          } finally {
+            Remove-Item Env:UD_SETUP_SMOKE_EXIT -ErrorAction SilentlyContinue
+            Remove-Item Env:UD_NO_CRASH_DIALOG -ErrorAction SilentlyContinue
+          }
           & $setupExe --help | Out-Host
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $installDir = "$env:RUNNER_TEMP\ud_win_installed"

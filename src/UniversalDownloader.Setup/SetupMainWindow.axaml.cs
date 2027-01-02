@@ -112,6 +112,11 @@ public partial class SetupMainWindow : Window
         {
             NavigateToStep(WizardStep.Welcome);
         }
+
+        if (string.Equals(Environment.GetEnvironmentVariable("UD_SETUP_SMOKE_EXIT"), "1", StringComparison.OrdinalIgnoreCase))
+        {
+            Opened += (_, _) => Dispatcher.UIThread.Post(Close, DispatcherPriority.Background);
+        }
     }
 
     private bool _isSyncingDir;

@@ -69,6 +69,21 @@
       <LogicalName>ffprobe</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
+  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\..\dist\ud_native.dll') And ('$(RuntimeIdentifier)' == 'win-x64' Or ('$(RuntimeIdentifier)' == '' And '$(OS)' == 'Windows_NT'))">
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)..\..\dist\ud_native.dll">
+      <LogicalName>ud_native.dll</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\..\dist\libud_native.so') And (('$(RuntimeIdentifier)' != '' And $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('linux'))) Or ('$(RuntimeIdentifier)' == '' And '$(OS)' != 'Windows_NT'))">
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)..\..\dist\libud_native.so">
+      <LogicalName>libud_native.so</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\..\dist\libud_native.dylib') And (('$(RuntimeIdentifier)' != '' And $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('osx'))) Or ('$(RuntimeIdentifier)' == '' And '$(OS)' != 'Windows_NT'))">
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)..\..\dist\libud_native.dylib">
+      <LogicalName>libud_native.dylib</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="UniversalDownloader.Avalonia.Tests" />
   </ItemGroup>

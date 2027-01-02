@@ -166,18 +166,18 @@ public static class CrashReporter
         {
             var lines = stackTrace.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
             var previewBuilder = new StringBuilder();
-            int maxLines = Math.Min(lines.Length, 10);
+            int maxLines = Math.Min(lines.Length, 24);
             for (int i = 0; i < maxLines; i++)
             {
                 var line = lines[i].TrimEnd();
-                if (previewBuilder.Length + line.Length + 2 > 900)
+                if (previewBuilder.Length + line.Length + 2 > 2000)
                 {
                     previewBuilder.AppendLine("...");
                     break;
                 }
                 previewBuilder.AppendLine(line);
             }
-            if (lines.Length > maxLines && previewBuilder.Length < 900)
+            if (lines.Length > maxLines && previewBuilder.Length < 2000)
             {
                 previewBuilder.AppendLine("...");
             }
@@ -194,6 +194,62 @@ public static class CrashReporter
         return sb.ToString().Trim();
     }
 
+    public static string BuildFullCrashReport(Exception ex, string clientPlatform = "Desktop", string? crashLogPath = null)
+    {
+        var (errType, errMsg, stackTrace) = ExtractCrashDetails(ex);
+        var appVer = UpdateChecker.GetCurrentVersion();
+        var osName = PlatformUtils.DetectOsDescription();
+        var arch = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture;
+
+        var sb = new StringBuilder();
+        sb.AppendLine($"Universal Media Downloader v{appVer} ({clientPlatform}, {osName}, {arch})");
+        sb.AppendLine($"Error: {errType}: {(string.IsNullOrWhiteSpace(errMsg) ? "(no error message)" : errMsg)}");
+
+        if (!string.IsNullOrWhiteSpace(crashLogPath))
+        {
+            sb.AppendLine($"Crash Log: {SanitizeStackTrace(crashLogPath)}");
+        }
+
+        sb.AppendLine();
+        sb.AppendLine("--- Stack Trace & Inner Exceptions ---");
+        sb.AppendLine(string.IsNullOrWhiteSpace(stackTrace) ? SanitizeStackTrace(ex.ToString()) : stackTrace);
+        return sb.ToString().Trim();
+    }
+
+    public static string BuildGitHubIssueUrl(Exception ex, string clientPlatform = "Desktop", string? crashLogPath = null)
+    {
+        var (errType, errMsg, _) = ExtractCrashDetails(ex);
+        var shortMsg = string.IsNullOrWhiteSpace(errMsg) ? errType : errMsg.Split(new[] { '\r', '\n' }, 2)[0];
+        if (shortMsg.Length > 100) shortMsg = shortMsg[..100] + "...";
+
+        var title = $"[Crash v{UpdateChecker.GetCurrentVersion()} / {clientPlatform}] {errType}: {shortMsg}";
+        var fullReport = BuildFullCrashReport(ex, clientPlatform, crashLogPath);
+        if (fullReport.Length > 2400)
+            fullReport = fullReport[..2400] + "\n... (truncated — attach crash_latest.log if needed)";
+
+        var body = $"### Crash Details\n```\n{fullReport}\n```\n\n### Steps to Reproduce\n1. \n";
+        return $"https://github.com/{UpdateChecker.RepoOwner}/{UpdateChecker.RepoName}/issues/new" +
+               $"?title={Uri.EscapeDataString(title)}&body={Uri.EscapeDataString(body)}";
+    }
+
+    public static (bool Success, string StatusMessage) SendCrashReportWithStatus(
+        Exception ex,
+        string clientPlatform = "Desktop",
+        int timeoutMs = 6000)
+    {
+        try
+        {
+            var task = SendCrashReportInternalAsync(ex, clientPlatform);
+            return task.Wait(Math.Max(500, timeoutMs))
+                ? task.Result
+                : (false, "Crash report upload timed out.");
+        }
+        catch
+        {
+            return (false, "Could not reach telemetry server.");
+        }
+    }
+
     private static string GetDefaultLogsDirectory()
     {
         var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -205,18 +261,26 @@ public static class CrashReporter
     }
 
     private static Task RecordCrashAsync(Exception ex, string clientPlatform)
+        => SendCrashReportInternalAsync(ex, clientPlatform);
+
+    private static Task<(bool Success, string StatusMessage)> SendCrashReportInternalAsync(Exception ex, string clientPlatform)
     {
         if (Environment.GetEnvironmentVariable("UD_NO_TELEMETRY") is "1" or "true")
-            return Task.CompletedTask;
+        {
+            return Task.FromResult((false, "Telemetry is disabled (UD_NO_TELEMETRY)."));
+        }
 
-        return Task.Run(() =>
+        return Task.Run(async () =>
         {
             try
             {
                 var telemetryUrl = Environment.GetEnvironmentVariable("NEON_DATABASE_URL")
                                    ?? Environment.GetEnvironmentVariable("UD_TELEMETRY_URL")
                                    ?? UpdateChecker.TelemetryUrl;
-                if (string.IsNullOrWhiteSpace(telemetryUrl)) return;
+                if (string.IsNullOrWhiteSpace(telemetryUrl))
+                {
+                    return (false, "Telemetry endpoint is not configured.");
+                }
 
                 var token = Environment.GetEnvironmentVariable("NEON_TELEMETRY_KEY");
                 var installId = PlatformUtils.GetOrCreateInstallId();
@@ -238,13 +302,16 @@ public static class CrashReporter
                             $"'{stack}'" +
                             $");";
 
-                using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
+                using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
                 using var req = PlatformUtils.CreateNeonSqlRequest(telemetryUrl, token, query);
-                client.SendAsync(req).GetAwaiter().GetResult();
+                using var resp = await client.SendAsync(req).ConfigureAwait(false);
+                return resp.IsSuccessStatusCode
+                    ? (true, "Crash report sent directly to the developer.")
+                    : (false, $"Developer server returned HTTP {(int)resp.StatusCode}.");
             }
-            catch
+            catch (Exception sendEx)
             {
-                // Crash reporting must never throw or disrupt crash shutdown
+                return (false, $"Upload failed: {sendEx.Message}");
             }
         });
     }

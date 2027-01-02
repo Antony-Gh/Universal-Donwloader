@@ -157,7 +157,11 @@ sealed class Program
             {
                 CrashReporter.RecordCrash(e.Exception, "DesktopSetup");
                 e.Handled = true;
+                return;
             }
+
+            e.Handled = true;
+            HandleFatalCrash(e.Exception, waitForTelemetry: false);
         };
     }
 
@@ -166,18 +170,39 @@ sealed class Program
         if (Interlocked.Exchange(ref _fatalCrashHandled, 1) != 0)
             return;
 
-        var crashLogPath = CrashReporter.WriteLocalCrashLog(ex, "DesktopSetup");
-        if (waitForTelemetry)
+        try
         {
-            CrashReporter.RecordCrashSync(ex, "DesktopSetup", timeoutMs: 2500);
-        }
-        else
-        {
-            CrashReporter.RecordCrash(ex, "DesktopSetup");
-        }
+            var crashLogPath = CrashReporter.WriteLocalCrashLog(ex, "DesktopSetup");
+            if (waitForTelemetry)
+            {
+                CrashReporter.RecordCrash(ex, "DesktopSetup");
+            }
+            else
+            {
+                CrashReporter.RecordCrash(ex, "DesktopSetup");
+            }
 
-        var message = CrashReporter.FormatFatalErrorMessage(ex, crashLogPath);
-        PlatformUtils.ShowFatalErrorDialog("Universal Media Downloader Setup — Error", message);
+            var message = CrashReporter.FormatFatalErrorMessage(ex, crashLogPath);
+            var fullReport = CrashReporter.BuildFullCrashReport(ex, "DesktopSetup", crashLogPath);
+            var issueUrl = CrashReporter.BuildGitHubIssueUrl(ex, "DesktopSetup", crashLogPath);
+            PlatformUtils.ShowFatalErrorDialog(
+                "Universal Media Downloader Setup — Error",
+                message,
+                new FatalErrorDialogOptions
+                {
+                    FullReportText = fullReport,
+                    CrashLogPath = crashLogPath,
+                    IssueUrl = issueUrl,
+                    OnSendReport = () => CrashReporter.SendCrashReportWithStatus(ex, "DesktopSetup"),
+                });
+        }
+        finally
+        {
+            if (!waitForTelemetry)
+            {
+                Interlocked.Exchange(ref _fatalCrashHandled, 0);
+            }
+        }
     }
 
     public static AppBuilder BuildAvaloniaApp()
