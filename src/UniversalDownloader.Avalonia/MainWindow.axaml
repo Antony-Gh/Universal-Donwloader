@@ -112,7 +112,7 @@
                 <Image Source="/Assets/app-icon.png" Width="36" Height="36"/>
                 <TextBlock x:Name="AppTitleText" Text="Universal Media Downloader" FontSize="20" FontWeight="Bold" Foreground="#F4F4F8" VerticalAlignment="Center"/>
                 <Border Background="#27272A" CornerRadius="6" Padding="8,3" VerticalAlignment="Center">
-                    <TextBlock x:Name="AppVersionBadge" Text="v7.2.0" FontSize="11" FontWeight="SemiBold" Foreground="#94A3B8"/>
+                    <TextBlock x:Name="AppVersionBadge" Text="v8.0.0" FontSize="11" FontWeight="SemiBold" Foreground="#94A3B8"/>
                 </Border>
                 <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
                           ToolTip.Tip="Universal Media Downloader runs locally on your machine using yt-dlp, FFmpeg, aria2c, and Whisper AI — zero cloud tracking, ads, or speed caps. Hover any (i) icon for rich documentation."/>
@@ -1715,6 +1715,109 @@
                                     <Button x:Name="AiWhisperRunButton" Grid.Column="0" Padding="16,9" Background="#6366F1" Foreground="White" FontWeight="Bold" FontSize="12" Content="Generate Subtitles &amp; Transcript" Click="AiWhisperRunButton_Click"/>
                                     <TextBlock x:Name="AiWhisperStatusText" Grid.Column="1" VerticalAlignment="Center" Margin="12,0" FontSize="12" Foreground="#94A3B8" TextTrimming="CharacterEllipsis"/>
                                     <Button x:Name="AiWhisperOpenOutButton" Grid.Column="2" Padding="12,7" Background="#1E293B" Foreground="#38BDF8" FontSize="12" Content="Open Folder" IsVisible="False" Click="AiWhisperOpenOutButton_Click"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Card 2: Offline AI Subtitle Translator, Colorful Styler & Track Replacer -->
+                        <Border Background="#1E1E24" BorderBrush="#2E2E3E" BorderThickness="1" CornerRadius="10" Padding="18">
+                            <StackPanel Spacing="12">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <StackPanel Grid.Column="0" Spacing="2">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <TextBlock x:Name="AiSubHeader" Text="AI Subtitle Translator &amp; Colorful Sub Replacer" FontSize="15" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                            <PathIcon Classes="info-icon" Data="{StaticResource InfoCircleIcon}"
+                                                      ToolTip.Tip="Extracts soft captions (or generates them via Whisper), translates offline via on-demand NLLB-200 / MarianMT models, applies colorful styling, strips all old subtitle tracks (-map -0:s), and aligns back to your video."/>
+                                        </StackPanel>
+                                        <TextBlock x:Name="AiSubSubtitle" Text="Extract subtitles (or transcribe speech), translate offline via NLLB-200 / MarianMT to Arabic, French &amp; 15+ languages, style in vivid colors, strip old subs (-map -0:s), and align to video." FontSize="12" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <Border Grid.Column="1" Background="#4C1D95" CornerRadius="6" Padding="8,4" VerticalAlignment="Top">
+                                        <TextBlock Text="NLLB / MARIANMT" FontSize="10" FontWeight="Bold" Foreground="#DDD6FE"/>
+                                    </Border>
+                                </Grid>
+
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBox x:Name="AiSubFileBox" Grid.Column="0" FlowDirection="LeftToRight" Watermark="Select local video (.mp4, .mkv, .webm) or subtitle (.srt, .vtt)..."/>
+                                    <Button x:Name="AiSubBrowseButton" Grid.Column="1" Margin="8,0,0,0" Padding="14,8" Background="#374151" Foreground="White" FontSize="12" FontWeight="SemiBold" Content="Browse..." Click="AiSubBrowseButton_Click"/>
+                                </Grid>
+
+                                <Grid ColumnDefinitions="*,10,*,10,*,10,*,10,120">
+                                    <StackPanel Grid.Column="0" Spacing="4">
+                                        <TextBlock x:Name="AiSubSourceLangLabel" Text="Source Language" FontSize="11" Foreground="#9CA3AF"/>
+                                        <ComboBox x:Name="AiSubSourceLangCombo" SelectedIndex="0" HorizontalAlignment="Stretch">
+                                            <ComboBoxItem Content="English (en)" Tag="en"/>
+                                            <ComboBoxItem Content="Auto / English" Tag="auto"/>
+                                            <ComboBoxItem Content="Arabic (ar)" Tag="ar"/>
+                                            <ComboBoxItem Content="French (fr)" Tag="fr"/>
+                                            <ComboBoxItem Content="Spanish (es)" Tag="es"/>
+                                            <ComboBoxItem Content="German (de)" Tag="de"/>
+                                            <ComboBoxItem Content="Japanese (ja)" Tag="ja"/>
+                                            <ComboBoxItem Content="Korean (ko)" Tag="ko"/>
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Spacing="4">
+                                        <TextBlock x:Name="AiSubTargetLangLabel" Text="Target Language" FontSize="11" Foreground="#9CA3AF"/>
+                                        <ComboBox x:Name="AiSubTargetLangCombo" SelectedIndex="0" HorizontalAlignment="Stretch">
+                                            <ComboBoxItem Content="Arabic — العربية (ar)" Tag="ar"/>
+                                            <ComboBoxItem Content="French — Français (fr)" Tag="fr"/>
+                                            <ComboBoxItem Content="Spanish — Español (es)" Tag="es"/>
+                                            <ComboBoxItem Content="German — Deutsch (de)" Tag="de"/>
+                                            <ComboBoxItem Content="Italian — Italiano (it)" Tag="it"/>
+                                            <ComboBoxItem Content="Portuguese — Português (pt)" Tag="pt"/>
+                                            <ComboBoxItem Content="Russian — Русский (ru)" Tag="ru"/>
+                                            <ComboBoxItem Content="Chinese — 中文 (zh)" Tag="zh"/>
+                                            <ComboBoxItem Content="Japanese — 日本語 (ja)" Tag="ja"/>
+                                            <ComboBoxItem Content="Korean — 한국어 (ko)" Tag="ko"/>
+                                            <ComboBoxItem Content="Turkish — Türkçe (tr)" Tag="tr"/>
+                                            <ComboBoxItem Content="Hindi — हिन्दी (hi)" Tag="hi"/>
+                                            <ComboBoxItem Content="Dutch — Nederlands (nl)" Tag="nl"/>
+                                            <ComboBoxItem Content="Polish — Polski (pl)" Tag="pl"/>
+                                            <ComboBoxItem Content="Indonesian (id)" Tag="id"/>
+                                            <ComboBoxItem Content="Ukrainian — Українська (uk)" Tag="uk"/>
+                                            <ComboBoxItem Content="Persian — فارسی (fa)" Tag="fa"/>
+                                            <ComboBoxItem Content="Urdu — اردو (ur)" Tag="ur"/>
+                                            <ComboBoxItem Content="English (en)" Tag="en"/>
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="4" Spacing="4">
+                                        <TextBlock x:Name="AiSubModelLabel" Text="Offline Model (NLLB / MarianMT)" FontSize="11" Foreground="#9CA3AF"/>
+                                        <ComboBox x:Name="AiSubModelCombo" SelectedIndex="0" HorizontalAlignment="Stretch">
+                                            <ComboBoxItem Content="Auto (NLLB-200 / MarianMT)" Tag="auto"/>
+                                            <ComboBoxItem Content="NLLB-200 Distilled 600M (All Languages)" Tag="nllb"/>
+                                            <ComboBoxItem Content="MarianMT Lightweight (Pair)" Tag="marian"/>
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="6" Spacing="4">
+                                        <TextBlock x:Name="AiSubColorThemeLabel" Text="Colorful Subtitle Style" FontSize="11" Foreground="#9CA3AF"/>
+                                        <ComboBox x:Name="AiSubColorThemeCombo" SelectedIndex="0" HorizontalAlignment="Stretch">
+                                            <ComboBoxItem Content="Vibrant Gold &amp; Cyan" Tag="vibrant"/>
+                                            <ComboBoxItem Content="Cyber Neon (Cyan / Magenta)" Tag="neon"/>
+                                            <ComboBoxItem Content="Emerald Mint" Tag="emerald"/>
+                                            <ComboBoxItem Content="Royal Amber &amp; Violet" Tag="royal"/>
+                                            <ComboBoxItem Content="Coral Sunset" Tag="sunset"/>
+                                            <ComboBoxItem Content="Rainbow Alternating Cues" Tag="rainbow"/>
+                                            <ComboBoxItem Content="Classic High Contrast" Tag="classic"/>
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="8" Spacing="4">
+                                        <TextBlock x:Name="AiSubOffsetLabel" Text="Sync Offset (ms)" FontSize="11" Foreground="#9CA3AF"/>
+                                        <TextBox x:Name="AiSubOffsetBox" FlowDirection="LeftToRight" Text="0" Watermark="0"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <WrapPanel Orientation="Horizontal">
+                                    <CheckBox x:Name="AiSubMuxCheck" Content="Lossless Soft-Mux &amp; Strip Old Subs (-map -0:s)" IsChecked="True" Margin="0,0,16,4"/>
+                                    <CheckBox x:Name="AiSubBurnInCheck" Content="Burn-in Colorful ASS Subtitles" IsChecked="False" Margin="0,0,16,4" IsCheckedChanged="AiSubBurnInCheck_Changed"/>
+                                    <CheckBox x:Name="AiSubCoverBoxCheck" Content="Cover Hardcoded Old Subs (Opaque Box)" IsChecked="False" IsEnabled="False" Margin="0,0,0,4"/>
+                                </WrapPanel>
+
+                                <ProgressBar x:Name="AiSubProgress" IsIndeterminate="True" Height="4" Foreground="#A855F7" IsVisible="False"/>
+
+                                <Grid ColumnDefinitions="Auto,10,Auto,*,Auto">
+                                    <Button x:Name="AiSubRunButton" Grid.Column="0" Padding="16,9" Background="#7C3AED" Foreground="White" FontWeight="Bold" FontSize="12" Content="Translate &amp; Align Subtitles" Click="AiSubRunButton_Click"/>
+                                    <Button x:Name="AiSubDownloadModelButton" Grid.Column="2" Padding="14,9" Background="#312E81" Foreground="#E0E7FF" FontWeight="SemiBold" FontSize="12" Content="Download / Check Model" Click="AiSubDownloadModelButton_Click"/>
+                                    <TextBlock x:Name="AiSubStatusText" Grid.Column="3" VerticalAlignment="Center" Margin="12,0" FontSize="12" Foreground="#94A3B8" TextTrimming="CharacterEllipsis"/>
+                                    <Button x:Name="AiSubOpenOutButton" Grid.Column="4" Padding="12,7" Background="#1E293B" Foreground="#DDD6FE" FontSize="12" Content="Open Folder" IsVisible="False" Click="AiSubOpenOutButton_Click"/>
                                 </Grid>
                             </StackPanel>
                         </Border>

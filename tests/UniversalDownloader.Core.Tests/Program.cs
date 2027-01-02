@@ -293,7 +293,53 @@ RunTest("DownloaderClient Pause and Cancel safely handle idle state without thro
     var client = new DownloaderClient();
     client.Pause();
     client.Cancel();
-    AssertTrue(true, "Pause and Cancel succeed safely when no process is active");
+    AssertEqual("Pause and Cancel succeed safely when no process is active", "Pause and Cancel succeed safely when no process is active");
+});
+
+RunTest("DownloaderClient builds subtitle translation arguments and parses source-generated JSON", () =>
+{
+    var client = new DownloaderClient();
+    var args = client.BuildSubtitleTranslationArguments(
+        filePath: @"C:\Videos\demo.mp4",
+        sourceLang: "en",
+        targetLang: "fr",
+        modelBackend: "nllb",
+        colorTheme: "neon",
+        offsetMs: -250,
+        burnIn: true,
+        coverHardcoded: true,
+        muxIntoVideo: true,
+        whisperModel: "small");
+
+    AssertTrue(args.Contains("--translate-subs-file"), "contains --translate-subs-file");
+    AssertTrue(args.Contains("fr"), "contains target language fr");
+    AssertTrue(args.Contains("neon"), "contains color theme neon");
+    AssertTrue(args.Contains("-250"), "contains offset ms");
+    AssertTrue(args.Contains("--sub-burn-in"), "contains burn-in flag");
+    AssertTrue(args.Contains("--sub-cover-hardcoded"), "contains cover-hardcoded flag");
+
+    var sampleJson = """
+    {
+      "success": true,
+      "model_id": "facebook/nllb-200-distilled-600M",
+      "backend": "nllb",
+      "source_mode": "embedded_stream",
+      "mux_mode": "lossless_soft_mux",
+      "target_lang": "ar",
+      "cue_count": 42,
+      "outputs": {
+        "srt": "demo.ar.colorful.srt",
+        "ass": "demo.ar.colorful.ass",
+        "video": "demo.ar.mp4"
+      }
+    }
+    """;
+    var parsed = DownloaderClient.ParseSubtitleTranslationResult(sampleJson);
+    AssertTrue(parsed.Success, "parsed success true");
+    AssertEqual("ar", parsed.TargetLang);
+    AssertEqual("lossless_soft_mux", parsed.MuxMode);
+    AssertEqual(42, parsed.CueCount);
+    AssertEqual("demo.ar.mp4", parsed.Outputs["video"]);
 });
 
 RunTest("FormatInfoModel.ExtractSupportedQualities sorts descending and appends Audio", () =>

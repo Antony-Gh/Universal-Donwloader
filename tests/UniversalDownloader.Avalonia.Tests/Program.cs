@@ -535,6 +535,18 @@ internal static class Program
                 AssertTrue(!win.PauseResumeButton.IsVisible, "Pause/Resume hidden after canceling paused download");
                 AssertTrue(!win.CancelButton.IsEnabled, "Cancel disabled after canceling paused download");
                 AssertEqual(global::UniversalDownloader.Avalonia.Localization.Get("en", "DownloadCanceled"), win.StatusLabel.Text);
+
+                // Verify AI Subtitle Translator & Replacer controls & burn-in / localization state
+                AssertTrue(win.AiSubMuxCheck.IsChecked == true, "Lossless soft-mux (-map -0:s) enabled by default");
+                AssertTrue(win.AiSubBurnInCheck.IsChecked == false && !win.AiSubCoverBoxCheck.IsEnabled, "Cover-hardcoded disabled until Burn-in checked");
+                win.AiSubBurnInCheck.IsChecked = true;
+                Dispatcher.UIThread.RunJobs();
+                AssertTrue(win.AiSubCoverBoxCheck.IsEnabled, "Cover-hardcoded enables when Burn-in is checked");
+                win.ApplyLanguage("ar");
+                Dispatcher.UIThread.RunJobs();
+                AssertEqual(global::UniversalDownloader.Avalonia.Localization.Get("ar", "AiSubHeader"), win.AiSubHeader.Text);
+                win.ApplyLanguage("en");
+                Dispatcher.UIThread.RunJobs();
             }
             finally
             {

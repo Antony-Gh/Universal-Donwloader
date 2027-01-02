@@ -770,6 +770,67 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Re-encode instead of lossless stream copy when using --trim-file (slower, frame-exact).",
     )
+    ai_group.add_argument(
+        "--translate-subs-file",
+        type=Path,
+        default=None,
+        metavar="PATH",
+        help="Extract subtitles (embedded or Whisper), translate offline via NLLB/MarianMT with colorful styling, and strip old subtitles.",
+    )
+    ai_group.add_argument(
+        "--sub-source-lang",
+        type=str,
+        default="en",
+        help="Source subtitle language code for --translate-subs-file (default: en).",
+    )
+    ai_group.add_argument(
+        "--sub-target-lang",
+        type=str,
+        default="ar",
+        help="Target subtitle language code (e.g. ar, fr, es, de, it, pt, ru, zh, ja, ko, tr, hi, fa, ur).",
+    )
+    ai_group.add_argument(
+        "--sub-model-backend",
+        type=str,
+        default="auto",
+        choices=["auto", "nllb", "marian"],
+        help="Offline translation engine: auto, nllb (NLLB-200 all languages), or marian (MarianMT fast pair).",
+    )
+    ai_group.add_argument(
+        "--sub-color-theme",
+        type=str,
+        default="vibrant",
+        choices=["vibrant", "neon", "emerald", "royal", "sunset", "rainbow", "classic"],
+        help="Colorful subtitle palette preset (default: vibrant).",
+    )
+    ai_group.add_argument(
+        "--sub-offset-ms",
+        type=int,
+        default=0,
+        help="Subtitle timing sync shift in milliseconds (e.g. -500 or 1200).",
+    )
+    ai_group.add_argument(
+        "--sub-burn-in",
+        action="store_true",
+        help="Burn colorful ASS subtitles into video pixels instead of lossless soft-muxing (-map -0:s).",
+    )
+    ai_group.add_argument(
+        "--sub-cover-hardcoded",
+        action="store_true",
+        help="Draw an opaque dark box behind burned-in subtitles to cover old hardcoded subtitles.",
+    )
+    ai_group.add_argument(
+        "--sub-no-mux",
+        action="store_true",
+        help="Only export colorful .srt and .ass files without remuxing into a new video file.",
+    )
+    ai_group.add_argument(
+        "--download-sub-model",
+        type=str,
+        default=None,
+        choices=["auto", "nllb", "marian"],
+        help="Pre-download the offline NLLB/MarianMT translation model on demand and exit.",
+    )
 
     # Authentication & Cookies
     auth_group = parser.add_argument_group("Authentication & Cookies")
@@ -1944,6 +2005,97 @@ def main(argv: Optional[list[str]] = None) -> int:
                     print(json.dumps({"success": False, "error": str(exc)}))
                 else:
                     failure(f"Stem separation failed: {exc}", config)
+                return 1
+
+        # Pre-download offline NLLB / MarianMT subtitle translation model (--download-sub-model)
+        if getattr(args, "download_sub_model", None):
+            from universal_downloader.subtitle_translator import (
+                download_translation_model,
+                resolve_translation_model_id,
+            )
+
+            src_lang = str(getattr(args, "sub_source_lang", "en") or "en")
+            tgt_lang = str(getattr(args, "sub_target_lang", "ar") or "ar")
+            req_backend = str(getattr(args, "download_sub_model", "auto") or "auto")
+            try:
+                backend_used, repo_id = resolve_translation_model_id(
+                    source_lang=src_lang,
+                    target_lang=tgt_lang,
+                    backend=req_backend,
+                )
+                local_dir = download_translation_model(repo_id)
+                outputs = {"model_dir": str(local_dir)}
+                if config.json_output or config.json_stream:
+                    print(
+                        json.dumps(
+                            {
+                                "success": True,
+                                "model_id": repo_id,
+                                "backend": backend_used,
+                                "outputs": outputs,
+                            },
+                            indent=2,
+                        )
+                    )
+                else:
+                    print_banner(config)
+                    success(f"Offline translation model ready ({repo_id}): {local_dir}", config)
+                return 0
+            except Exception as exc:
+                if config.json_output or config.json_stream:
+                    print(json.dumps({"success": False, "error": str(exc)}))
+                else:
+                    failure(f"Offline model download failed: {exc}", config)
+                return 1
+
+        # Offline subtitle extraction, NLLB/MarianMT translation, colorful styling & mux (--translate-subs-file)
+        if getattr(args, "translate_subs_file", None):
+            from universal_downloader.subtitle_translator import translate_and_align_video_subtitles
+
+            src_media = Path(args.translate_subs_file).expanduser().resolve()
+            try:
+                out_dir = Path(args.output).expanduser().resolve() if getattr(args, "output", None) else src_media.parent
+                result = translate_and_align_video_subtitles(
+                    src_media,
+                    source_lang=str(getattr(args, "sub_source_lang", "en") or "en"),
+                    target_lang=str(getattr(args, "sub_target_lang", "ar") or "ar"),
+                    backend=str(getattr(args, "sub_model_backend", "auto") or "auto"),
+                    color_theme=str(getattr(args, "sub_color_theme", "vibrant") or "vibrant"),
+                    offset_ms=int(getattr(args, "sub_offset_ms", 0) or 0),
+                    burn_in=bool(getattr(args, "sub_burn_in", False)),
+                    cover_hardcoded=bool(getattr(args, "sub_cover_hardcoded", False)),
+                    mux_into_video=not bool(getattr(args, "sub_no_mux", False)),
+                    whisper_model=str(getattr(args, "whisper_model", "base") or "base"),
+                    output_dir=out_dir,
+                )
+                report_feature_used("ai_subtitles", config=config)
+                if config.json_output or config.json_stream:
+                    print(
+                        json.dumps(
+                            {
+                                "success": True,
+                                "outputs": result["outputs"],
+                                "model_id": result["model_id"],
+                                "backend": result["backend"],
+                                "source_mode": result["source_mode"],
+                                "mux_mode": result["mux_mode"],
+                                "target_lang": result["target_lang"],
+                                "cue_count": result["cue_count"],
+                            },
+                            indent=2,
+                            ensure_ascii=False,
+                        )
+                    )
+                else:
+                    print_banner(config)
+                    for k, v in result["outputs"].items():
+                        success(f"[{k.upper()}] {v}", config)
+                return 0
+            except Exception as exc:
+                if config.json_output or config.json_stream:
+                    print(json.dumps({"success": False, "error": str(exc)}))
+                else:
+                    failure(f"Subtitle translation failed: {exc}", config)
                 return 1
 
         # Direct local media shrink mode (--shrink-file)

@@ -24,7 +24,7 @@
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <TextBlock x:Name="WhatsNewTitleText" Text="What's New" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF"/>
                         <Border Background="#4F46E5" CornerRadius="12" Padding="8,2" VerticalAlignment="Center">
-                            <TextBlock x:Name="VersionBadgeText" Text="v7.2.0" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF"/>
+                            <TextBlock x:Name="VersionBadgeText" Text="v8.0.0" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF"/>
                         </Border>
                     </StackPanel>
                     <TextBlock x:Name="WhatsNewSubtitleText" Text="Universal Media Downloader has been updated. Here are the latest improvements and features." FontSize="12" Foreground="#94A3B8" TextWrapping="Wrap"/>
@@ -46,10 +46,10 @@
                         <StackPanel Spacing="4">
                             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                             <PathIcon Data="M11,21H10L11,14H7.5C6.92,14 6.93,13.68 7.12,13.34C7.31,13 7.17,13.25 7.19,13.22C8.48,10.94 10.42,7.54 13,3H14L13,10H16.5C17,10 17.06,10.33 16.9,10.66L16.83,10.81C12.94,17.6 11,21 11,21Z" Width="15" Height="15" Foreground="#A5B4FC" VerticalAlignment="Center"/>
-                            <TextBlock x:Name="ReleaseSummaryTitle" Text="Pause/Resume Downloads, Cleaner HLS Logs &amp; Stream Resolution" FontSize="14" FontWeight="Bold" Foreground="#A5B4FC" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="ReleaseSummaryTitle" Text="AI Subtitle Translator (Offline NLLB/MarianMT) &amp; Colorful Track Replacer" FontSize="14" FontWeight="Bold" Foreground="#A5B4FC" TextWrapping="Wrap" VerticalAlignment="Center"/>
                         </StackPanel>
                             <TextBlock x:Name="ReleaseSummaryDesc" FontSize="12" Foreground="#CBD5E1" TextWrapping="Wrap"
-                                       Text="Version 7.2.0 introduces full Pause/Resume controls alongside Cancel, hides misleading VOD HLS native-downloader warnings, emits immediate embedded-player scan feedback, and carries forward v7.1.0 generic Chrome TLS 403 recovery and iframe resolution."/>
+                                       Text="Version 8.0.0 adds an end-to-end offline AI Subtitle Translator in AI Studio: extract or transcribe English subtitles, translate on-demand via NLLB-200 / MarianMT to Arabic, French &amp; 15+ languages, style in vivid colors, strip all old subtitle tracks (-map -0:s), and align back to your video."/>
                         </StackPanel>
                     </Border>
 
@@ -62,8 +62,8 @@
                             <Grid ColumnDefinitions="Auto,12,*">
                                 <PathIcon Grid.Column="0" Data="M12,1L3,5V11C3,16.55 6.84,21.74 12,23C17.16,21.74 21,16.55 21,11V5L12,1Z" Width="18" Height="18" Foreground="#38BDF8" VerticalAlignment="Top"/>
                                 <StackPanel Grid.Column="2" Spacing="2">
-                                    <TextBlock x:Name="Feature1Title" Text="Automatic Chrome TLS 403 Retry" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
-                                    <TextBlock x:Name="Feature1Desc" Text="Automatically retries with bundled curl_cffi Chrome TLS impersonation when generic sites reject Python's default TLS handshake." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="Feature1Title" Text="Offline NLLB-200 / MarianMT Translation (EN → AR, FR, 18+)" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                    <TextBlock x:Name="Feature1Desc" Text="Downloads Hugging Face NLLB-200 or MarianMT models on-demand for 100% offline translation into Arabic RTL, French, Spanish, German, Japanese, and more while preserving timestamps." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
@@ -73,8 +73,8 @@
                             <Grid ColumnDefinitions="Auto,12,*">
                                 <PathIcon Grid.Column="0" Data="M10.59,13.41C11,13.8 11,14.44 10.59,14.83C10.2,15.22 9.56,15.22 9.17,14.83C7.22,12.88 7.22,9.71 9.17,7.76L12.71,4.22C14.66,2.27 17.83,2.27 19.78,4.22C21.73,6.17 21.73,9.34 19.78,11.29L18.29,12.78C18.3,11.96 18.17,11.14 17.89,10.36L18.36,9.89C19.54,8.71 19.54,6.81 18.36,5.64C17.19,4.46 15.29,4.46 14.11,5.64L10.59,9.17C9.41,10.34 9.41,12.24 10.59,13.41Z" Width="18" Height="18" Foreground="#4ADE80" VerticalAlignment="Top"/>
                                 <StackPanel Grid.Column="2" Spacing="2">
-                                    <TextBlock x:Name="Feature2Title" Text="Pause/Resume Downloads, JS Unpacker, &amp; HLS Progress Fix" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
-                                    <TextBlock x:Name="Feature2Desc" Text="Pause and resume active downloads without losing fragments, unpack JWPlayer scripts, follow nested iframes, suppress spurious HLS warnings, and fix float byte-estimate progress bars." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="Feature2Title" Text="Colorful Subtitles, -map -0:s Strip, &amp; Hardcoded Cover" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                    <TextBlock x:Name="Feature2Desc" Text="Renders Vibrant, Neon, Rainbow &amp; Emerald ASS/SRT themes, strips all old subtitle tracks via lossless remux (-map -0:s), and offers optional Burn-in with opaque box cover." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Grid>
                         </Border>

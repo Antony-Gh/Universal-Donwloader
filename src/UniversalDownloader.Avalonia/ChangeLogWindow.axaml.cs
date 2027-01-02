@@ -11,7 +11,7 @@ public partial class ChangeLogWindow : Window
 {
     private readonly bool _isArabic;
 
-    public ChangeLogWindow() : this("7.2.0", false)
+    public ChangeLogWindow() : this("8.0.0", false)
     {
     }
 
@@ -36,14 +36,14 @@ public partial class ChangeLogWindow : Window
             WhatsNewSubtitleText.Text = "تم تحديث برنامج Universal Media Downloader بنجاح. إليك أبرز المزايا والإصلاحات الجديدة.";
             ReleaseStatusBadge.Text = "أحدث إصدار";
             HighlightsHeader.Text = "أبرز التحسينات والمزايا الجديدة";
-            ReleaseSummaryTitle.Text = "إيقاف مؤقت/استئناف التحميل وتنظيف سجلات HLS";
-            ReleaseSummaryDesc.Text = "يضيف الإصدار 7.2.0 أزرار الإيقاف المؤقت والاستئناف دون فقدان الأجزاء المحملة، ويخفي تحذيرات HLS المضللة، ويُظهر حالة فحص المشغلات المضمنة فوراً، مع كافة تحسينات 403 وتضمينات v7.1.0.";
+            ReleaseSummaryTitle.Text = "مترجم الترجمات أوفلاين والألوان الاحترافية وإزالة الترجمات القديمة";
+            ReleaseSummaryDesc.Text = "يقدم الإصدار 8.0.0 استوديو ترجمة الفيديوهات بالذكاء الاصطناعي أوفلاين (NLLB-200 / MarianMT) للعربية والفرنسية وأكثر من 15 لغة بألوان متعددة، مع حذف جميع مسارات الترجمة القديمة (-map -0:s) ومزامنة التوقيت بدقة.";
 
-            Feature1Title.Text = "إعادة محاولة تلقائية ببصمة Chrome TLS";
-            Feature1Desc.Text = "استخدام مكتبة curl_cffi تلقائياً عند رفض الاتصال بـ 403 مع احترام صفحات التحقق وعدم تجاوز CAPTCHA.";
+            Feature1Title.Text = "ترجمة أوفلاين عبر NLLB-200 / MarianMT (عربي، فرنسي...)";
+            Feature1Desc.Text = "تنزيل النماذج عند الطلب للترجمة المحلية الكاملة مع الحفاظ على التوقيت الأصلي وعلامات الاتجاه RTL للغة العربية.";
 
-            Feature2Title.Text = "إيقاف مؤقت/استئناف وفك التضمينات وشريط HLS";
-            Feature2Desc.Text = "إيقاف التحميل مؤقتاً واستئنافه دون فقدان الأجزاء، متابعة إطارات المشغلات وفك p,a,c,k,e,d، إخفاء تحذيرات HLS المضللة وإصلاح شريط التقدم العشري.";
+            Feature2Title.Text = "ترجمات ملونة وإزالة القديمة وخيار حرق وتغطية المدمج";
+            Feature2Desc.Text = "أنماط ألوان متعددة (نيون، قوس قزح، ذهبي، زمردي) ودمج سريع بدون إعادة ترميز (-map -0:s) مع خيار حرق الترجمة وتغطية النصوص المدمجة.";
 
             Feature3Title.Text = "روابط downloader:// ومنع تكرار العمليات";
             Feature3Desc.Text = "فتح الروابط مباشرة في نافذة واحدة عبر Mutex موحد وتشغيل بدون تعارض صلاحيات UAC.";

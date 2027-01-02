@@ -13,6 +13,7 @@ namespace UniversalDownloader.Avalonia;
 public partial class MainWindow
 {
     private string? _lastAiWhisperOutputPath;
+    private string? _lastAiSubOutputPath;
     private string? _lastAiStemsOutputPath;
     private string? _lastShrinkOutputPath;
     private string? _lastTrimOutputPath;
@@ -393,5 +394,158 @@ public partial class MainWindow
         {
             RegisterNativeHostButton.IsEnabled = true;
         }
+    }
+
+    internal void ApplyAiStudioLanguage(Func<string, string> t)
+    {
+        if (AiSubHeader == null) return;
+        AiSubHeader.Text = t("AiSubHeader");
+        AiSubSubtitle.Text = t("AiSubSubtitle");
+        AiSubFileBox.Watermark = t("AiSubFileWatermark");
+        AiSubBrowseButton.Content = t("AiSubBrowse");
+        AiSubSourceLangLabel.Text = t("AiSubSourceLang");
+        AiSubTargetLangLabel.Text = t("AiSubTargetLang");
+        AiSubModelLabel.Text = t("AiSubModelEngine");
+        AiSubColorThemeLabel.Text = t("AiSubColorTheme");
+        AiSubOffsetLabel.Text = t("AiSubOffsetMs");
+        AiSubMuxCheck.Content = t("AiSubLosslessMux");
+        AiSubBurnInCheck.Content = t("AiSubBurnIn");
+        AiSubCoverBoxCheck.Content = t("AiSubCoverHardcoded");
+        AiSubDownloadModelButton.Content = t("AiSubDownloadModel");
+        AiSubRunButton.Content = t("AiSubRun");
+        AiSubOpenOutButton.Content = t("AiSubOpenOut");
+    }
+
+    private static string GetSelectedComboTag(ComboBox combo, string fallback)
+    {
+        if (combo?.SelectedItem is ComboBoxItem item && item.Tag is string tag && !string.IsNullOrWhiteSpace(tag))
+            return tag;
+        return fallback;
+    }
+
+    private void AiSubBurnInCheck_Changed(object? sender, RoutedEventArgs e)
+    {
+        bool burnIn = AiSubBurnInCheck.IsChecked == true;
+        AiSubCoverBoxCheck.IsEnabled = burnIn;
+        if (!burnIn)
+            AiSubCoverBoxCheck.IsChecked = false;
+    }
+
+    private async void AiSubBrowseButton_Click(object? sender, RoutedEventArgs e)
+    {
+        var topLevel = TopLevel.GetTopLevel(this);
+        if (topLevel == null) return;
+        var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Select video or subtitle file (.mp4, .mkv, .srt, .vtt)",
+            AllowMultiple = false,
+        });
+        var path = files.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path))
+            AiSubFileBox.Text = path;
+    }
+
+    private async void AiSubDownloadModelButton_Click(object? sender, RoutedEventArgs e)
+    {
+        var srcLang = GetSelectedComboTag(AiSubSourceLangCombo, "en");
+        var tgtLang = GetSelectedComboTag(AiSubTargetLangCombo, "ar");
+        var backend = GetSelectedComboTag(AiSubModelCombo, "auto");
+
+        AiSubDownloadModelButton.IsEnabled = false;
+        AiSubRunButton.IsEnabled = false;
+        AiSubProgress.IsVisible = true;
+        AiSubStatusText.Text = $"Downloading / verifying offline {backend.ToUpperInvariant()} model ({srcLang}->{tgtLang})...";
+        BeginGlobalActivity("Preparing offline subtitle translation model...");
+        OnRawOutputReceived(this, $"[AI Subtitles] Checking offline {backend} model for {srcLang} -> {tgtLang}...");
+
+        try
+        {
+            var res = await _client.DownloadSubtitleTranslationModelAsync(srcLang, tgtLang, backend);
+            var modelDir = res.Outputs.Values.FirstOrDefault() ?? "";
+            AiSubStatusText.Text = $"Offline model ready: {res.ModelId}";
+            OnRawOutputReceived(this, $"[Success] Offline translation model ready ({res.ModelId}): {modelDir}");
+            GlobalStatusText.Text = $"Offline model ready: {res.ModelId}";
+        }
+        catch (Exception ex)
+        {
+            AiSubStatusText.Text = ex.Message;
+            OnRawOutputReceived(this, $"[Error] Model download failed: {ex.Message}");
+            GlobalStatusText.Text = $"Model download failed: {ex.Message}";
+        }
+        finally
+        {
+            AiSubDownloadModelButton.IsEnabled = true;
+            AiSubRunButton.IsEnabled = true;
+            AiSubProgress.IsVisible = false;
+            EndGlobalActivity();
+        }
+    }
+
+    private async void AiSubRunButton_Click(object? sender, RoutedEventArgs e)
+    {
+        var filePath = AiSubFileBox.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+        {
+            AiSubStatusText.Text = "Please select a valid local video or subtitle file first.";
+            return;
+        }
+
+        var srcLang = GetSelectedComboTag(AiSubSourceLangCombo, "en");
+        var tgtLang = GetSelectedComboTag(AiSubTargetLangCombo, "ar");
+        var backend = GetSelectedComboTag(AiSubModelCombo, "auto");
+        var colorTheme = GetSelectedComboTag(AiSubColorThemeCombo, "vibrant");
+        int offsetMs = int.TryParse(AiSubOffsetBox.Text?.Trim(), out var parsedOffset) ? parsedOffset : 0;
+        bool muxVideo = AiSubMuxCheck.IsChecked == true;
+        bool burnIn = AiSubBurnInCheck.IsChecked == true;
+        bool coverHardcoded = AiSubCoverBoxCheck.IsChecked == true;
+
+        AiSubRunButton.IsEnabled = false;
+        AiSubDownloadModelButton.IsEnabled = false;
+        AiSubProgress.IsVisible = true;
+        AiSubOpenOutButton.IsVisible = false;
+        PlatformUtils.RecordFeatureUsed("ai_subtitles");
+        AiSubStatusText.Text = $"Translating subtitles ({srcLang} -> {tgtLang}, {colorTheme})...";
+        BeginGlobalActivity($"Translating & aligning subtitles ({tgtLang})...");
+        OnRawOutputReceived(this, $"[AI Subtitles] Starting offline subtitle pipeline: {filePath} -> {tgtLang} (theme={colorTheme}, mux={muxVideo}, burnIn={burnIn})");
+
+        try
+        {
+            var res = await _client.TranslateVideoSubtitlesAsync(
+                filePath: filePath,
+                sourceLang: srcLang,
+                targetLang: tgtLang,
+                modelBackend: backend,
+                colorTheme: colorTheme,
+                offsetMs: offsetMs,
+                burnIn: burnIn,
+                coverHardcoded: coverHardcoded,
+                muxIntoVideo: muxVideo || burnIn,
+                outputDirectory: Path.GetDirectoryName(filePath));
+
+            _lastAiSubOutputPath = res.Outputs.TryGetValue("video", out var vidPath) ? vidPath : (res.Outputs.Values.FirstOrDefault() ?? filePath);
+            AiSubOpenOutButton.IsVisible = true;
+            AiSubStatusText.Text = $"Done ({res.CueCount} cues, {res.MuxMode}): {Path.GetFileName(_lastAiSubOutputPath)}";
+            OnRawOutputReceived(this, $"[Complete] Subtitles translated ({res.Backend}: {res.ModelId}), old tracks stripped, saved: {_lastAiSubOutputPath}");
+            GlobalStatusText.Text = $"Translated {res.CueCount} cues -> {Path.GetFileName(_lastAiSubOutputPath)}";
+        }
+        catch (Exception ex)
+        {
+            AiSubStatusText.Text = ex.Message;
+            OnRawOutputReceived(this, $"[Error] Subtitle translation failed: {ex.Message}");
+            GlobalStatusText.Text = $"Subtitle translation failed: {ex.Message}";
+        }
+        finally
+        {
+            AiSubRunButton.IsEnabled = true;
+            AiSubDownloadModelButton.IsEnabled = true;
+            AiSubProgress.IsVisible = false;
+            EndGlobalActivity();
+        }
+    }
+
+    private void AiSubOpenOutButton_Click(object? sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(_lastAiSubOutputPath))
+            PlatformUtils.OpenFolder(_lastAiSubOutputPath);
     }
 }

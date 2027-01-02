@@ -43,6 +43,8 @@ namespace UniversalDownloader.Core;
 [JsonSerializable(typeof(List<SponsorBlockSegment>))]
 [JsonSerializable(typeof(SponsorBlockPrefixItem))]
 [JsonSerializable(typeof(TelemetrySamplePayload))]
+[JsonSerializable(typeof(SubtitleTranslationResult))]
+[JsonSerializable(typeof(Dictionary<string, string>))]
 [JsonSerializable(typeof(string[]))]
 public partial class DownloaderJsonContext : JsonSerializerContext
 {
@@ -88,4 +90,34 @@ public sealed class TelemetrySamplePayload
 
     [JsonPropertyName("friend_tag")]
     public string FriendTag { get; set; } = string.Empty;
+}
+
+public sealed class SubtitleTranslationResult
+{
+    [JsonPropertyName("success")]
+    public bool Success { get; set; }
+
+    [JsonPropertyName("error")]
+    public string? Error { get; set; }
+
+    [JsonPropertyName("model_id")]
+    public string? ModelId { get; set; }
+
+    [JsonPropertyName("backend")]
+    public string? Backend { get; set; }
+
+    [JsonPropertyName("source_mode")]
+    public string? SourceMode { get; set; }
+
+    [JsonPropertyName("mux_mode")]
+    public string? MuxMode { get; set; }
+
+    [JsonPropertyName("target_lang")]
+    public string? TargetLang { get; set; }
+
+    [JsonPropertyName("cue_count")]
+    public int CueCount { get; set; }
+
+    [JsonPropertyName("outputs")]
+    public Dictionary<string, string> Outputs { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }

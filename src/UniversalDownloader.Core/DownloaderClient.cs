@@ -1850,6 +1850,129 @@ public class DownloaderClient
         return map.Values.FirstOrDefault() ?? throw new Exception("Clip trim completed without an output path.");
     }
 
+    public List<string> BuildSubtitleTranslationArguments(
+        string filePath,
+        string sourceLang = "en",
+        string targetLang = "ar",
+        string modelBackend = "auto",
+        string colorTheme = "vibrant",
+        int offsetMs = 0,
+        bool burnIn = false,
+        bool coverHardcoded = false,
+        bool muxIntoVideo = true,
+        string whisperModel = "base",
+        string? outputDirectory = null)
+    {
+        var arguments = new List<string>();
+        if (_scriptPath != null) arguments.Add($"\"{_scriptPath}\"");
+        arguments.Add("--translate-subs-file");
+        arguments.Add($"\"{filePath}\"");
+        arguments.Add("--sub-source-lang");
+        arguments.Add(string.IsNullOrWhiteSpace(sourceLang) ? "en" : sourceLang.Trim());
+        arguments.Add("--sub-target-lang");
+        arguments.Add(string.IsNullOrWhiteSpace(targetLang) ? "ar" : targetLang.Trim());
+        arguments.Add("--sub-model-backend");
+        arguments.Add(string.IsNullOrWhiteSpace(modelBackend) ? "auto" : modelBackend.Trim());
+        arguments.Add("--sub-color-theme");
+        arguments.Add(string.IsNullOrWhiteSpace(colorTheme) ? "vibrant" : colorTheme.Trim());
+        if (offsetMs != 0)
+        {
+            arguments.Add("--sub-offset-ms");
+            arguments.Add(offsetMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+        if (burnIn) arguments.Add("--sub-burn-in");
+        if (burnIn && coverHardcoded) arguments.Add("--sub-cover-hardcoded");
+        if (!muxIntoVideo) arguments.Add("--sub-no-mux");
+        arguments.Add("--whisper-model");
+        arguments.Add(string.IsNullOrWhiteSpace(whisperModel) ? "base" : whisperModel.Trim());
+        if (!string.IsNullOrWhiteSpace(outputDirectory))
+        {
+            arguments.Add("--output");
+            arguments.Add($"\"{outputDirectory}\"");
+        }
+        arguments.Add("--json");
+        return arguments;
+    }
+
+    public static SubtitleTranslationResult ParseSubtitleTranslationResult(string output, string defaultError = "Subtitle translation failed.")
+    {
+        if (string.IsNullOrWhiteSpace(output))
+            throw new Exception(defaultError);
+
+        var jsonStart = output.IndexOf('{');
+        var candidate = jsonStart >= 0 ? output[jsonStart..] : output;
+        try
+        {
+            var parsed = JsonSerializer.Deserialize(candidate, DownloaderJsonContext.Default.SubtitleTranslationResult);
+            if (parsed != null)
+            {
+                if (parsed.Success) return parsed;
+                throw new Exception(string.IsNullOrWhiteSpace(parsed.Error) ? defaultError : parsed.Error);
+            }
+        }
+        catch (JsonException) { }
+
+        throw new Exception(output.Trim());
+    }
+
+    /// <summary>
+    /// Download an offline NLLB-200 or MarianMT subtitle translation model on-demand.
+    /// </summary>
+    public async Task<SubtitleTranslationResult> DownloadSubtitleTranslationModelAsync(
+        string sourceLang = "en",
+        string targetLang = "ar",
+        string modelBackend = "auto",
+        CancellationToken cancellationToken = default)
+    {
+        var arguments = new List<string>();
+        if (_scriptPath != null) arguments.Add($"\"{_scriptPath}\"");
+        arguments.Add("--download-sub-model");
+        arguments.Add(string.IsNullOrWhiteSpace(modelBackend) ? "auto" : modelBackend.Trim());
+        arguments.Add("--sub-source-lang");
+        arguments.Add(string.IsNullOrWhiteSpace(sourceLang) ? "en" : sourceLang.Trim());
+        arguments.Add("--sub-target-lang");
+        arguments.Add(string.IsNullOrWhiteSpace(targetLang) ? "ar" : targetLang.Trim());
+        arguments.Add("--json");
+
+        var output = await RunProcessAndCaptureOutputAsync(arguments, cancellationToken);
+        return ParseSubtitleTranslationResult(output, "Offline translation model download failed.");
+    }
+
+    /// <summary>
+    /// Extract subtitles (embedded or Whisper), translate offline via NLLB/MarianMT, apply colorful styles,
+    /// strip old subtitles (-map -0:s), and align/remux back to video.
+    /// </summary>
+    public async Task<SubtitleTranslationResult> TranslateVideoSubtitlesAsync(
+        string filePath,
+        string sourceLang = "en",
+        string targetLang = "ar",
+        string modelBackend = "auto",
+        string colorTheme = "vibrant",
+        int offsetMs = 0,
+        bool burnIn = false,
+        bool coverHardcoded = false,
+        bool muxIntoVideo = true,
+        string whisperModel = "base",
+        string? outputDirectory = null,
+        CancellationToken cancellationToken = default)
+    {
+        var arguments = BuildSubtitleTranslationArguments(
+            filePath: filePath,
+            sourceLang: sourceLang,
+            targetLang: targetLang,
+            modelBackend: modelBackend,
+            colorTheme: colorTheme,
+            offsetMs: offsetMs,
+            burnIn: burnIn,
+            coverHardcoded: coverHardcoded,
+            muxIntoVideo: muxIntoVideo,
+            whisperModel: whisperModel,
+            outputDirectory: outputDirectory);
+
+        var output = await RunProcessAndCaptureOutputAsync(arguments, cancellationToken);
+        return ParseSubtitleTranslationResult(output, "Subtitle translation failed.");
+    }
+
     private static Dictionary<string, string> ParseAiOutputsJson(string output, string defaultError)
     {
         if (string.IsNullOrWhiteSpace(output))

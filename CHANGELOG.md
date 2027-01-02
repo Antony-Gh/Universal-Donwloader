@@ -2,6 +2,26 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [8.0.0] - 2027-01-02
+
+### AI Subtitle Translator Studio (Offline NLLB-200 / MarianMT), Colorful Subtitles, & Track Replacement
+
+Universal Media Downloader v8.0.0 introduces an end-to-end **AI Subtitle Translator & Colorful Sub Replacer** in AI Studio and the CLI (`--translate-subs-file`), allowing you to extract English subtitles (or auto-transcribe speech), translate offline to Arabic, French, and 15+ top languages, render vivid colorful captions, strip all old subtitle streams (`-map -0:s`), and re-align cleanly to your video.
+
+### Fixed & Added
+
+- **Offline NLLB-200 / MarianMT On-Demand Translation Engine (`subtitle_translator.py`, `DownloaderClient.cs`, `MainWindow.AiStudio.cs`)**:
+  - Added on-demand Hugging Face model downloader (`--download-sub-model`) caching `facebook/nllb-200-distilled-600M` or lightweight `Helsinki-NLP/opus-mt-en-*` pairs directly into the user data directory with local-only offline inference once downloaded.
+  - Supports **Arabic (`ar` + RTL)**, **French (`fr`)**, Spanish (`es`), German (`de`), Italian (`it`), Portuguese (`pt`), Russian (`ru`), Chinese (`zh`), Japanese (`ja`), Korean (`ko`), Turkish (`tr`), Hindi (`hi`), Dutch (`nl`), Polish (`pl`), Indonesian (`id`), Ukrainian (`uk`), Persian (`fa`), Urdu (`ur`), and English (`en`).
+- **Subtitle Extraction, Colorful SRT/ASS Styling, & Alignment (`subtitles.py`)**:
+  - Extracts soft English/target subtitle tracks via `ffprobe` + `ffmpeg`, falling back automatically to local Whisper AI transcription (`transcribe_media`) when no embedded subtitle stream exists.
+  - Renders rich colorful `.ass` & `.srt` subtitles across 7 curated palettes (`Vibrant Gold & Cyan`, `Cyber Neon`, `Emerald Mint`, `Royal Amber & Violet`, `Coral Sunset`, `Rainbow Alternating Cues`, and `Classic`), with Unicode RLM punctuation safety (`\u200F`) for Arabic/Persian/Urdu RTL lines and millisecond sync offset (`--sub-offset-ms`).
+- **Lossless Old-Subtitle Stripping & Optional Burn-In Box (`-map -0:s`)**:
+  - Defaults to fast lossless container remuxing (`-c:v copy -c:a copy -map -0:s`) to delete all old subtitle streams and attach the new aligned track (`ass` in `.mkv`, `mov_text` in `.mp4` + companion `.ass`/`.srt`).
+  - Optional **Burn-in Colorful ASS** (`--sub-burn-in`) and **Cover Hardcoded Old Subs** (`--sub-cover-hardcoded`, opaque `BorderStyle=3` dark box) toggles when masking burned-in captions on video frames.
+
+---
+
 ## [7.2.0] - 2027-01-02
 
 ### Pause & Resume Downloads, Cleaner HLS Logs, & Faster Embedded-Stream Feedback

@@ -191,6 +191,23 @@ public static class Localization
         ["QuickHudTip"] = "Tip: Press Enter to download video immediately, or Esc to dismiss.",
         ["QuickHudDismiss"] = "Dismiss",
 
+        // AI Subtitle Translator Studio
+        ["AiSubHeader"] = "AI Subtitle Translator & Colorful Sub Replacer",
+        ["AiSubSubtitle"] = "Extract subtitles (or transcribe speech), translate offline via NLLB-200 / MarianMT to Arabic, French & 15+ languages, style in vivid colors, strip old subs (-map -0:s), and align to video.",
+        ["AiSubFileWatermark"] = "Select local video (.mp4, .mkv, .webm) or subtitle (.srt, .vtt)...",
+        ["AiSubBrowse"] = "Browse...",
+        ["AiSubSourceLang"] = "Source Language",
+        ["AiSubTargetLang"] = "Target Language",
+        ["AiSubModelEngine"] = "Offline Model (NLLB / MarianMT)",
+        ["AiSubColorTheme"] = "Colorful Subtitle Style",
+        ["AiSubOffsetMs"] = "Sync Offset (ms)",
+        ["AiSubLosslessMux"] = "Lossless Soft-Mux & Strip Old Subs (-map -0:s)",
+        ["AiSubBurnIn"] = "Burn-in Colorful ASS Subtitles",
+        ["AiSubCoverHardcoded"] = "Cover Hardcoded Old Subs (Opaque Box)",
+        ["AiSubDownloadModel"] = "Download / Check Model",
+        ["AiSubRun"] = "Translate & Align Subtitles",
+        ["AiSubOpenOut"] = "Open Folder",
+
         // General Status
         ["Ready"] = "Ready",
     };
@@ -378,6 +395,23 @@ public static class Localization
         ["QuickHudAddToQueue"] = "إضافة للقائمة",
         ["QuickHudTip"] = "تلميح: اضغط Enter لتحميل الفيديو فوراً، أو Esc للإغلاق.",
         ["QuickHudDismiss"] = "إغلاق",
+
+        // AI Subtitle Translator Studio
+        ["AiSubHeader"] = "مترجم الترجمات الذكي وتلوينها واستبدال القديمة",
+        ["AiSubSubtitle"] = "استخرج ترجمة الفيديو (أو فرّغ الصوت)، وترجمها أوفلاين عبر NLLB-200 / MarianMT للعربية والفرنسية وأكثر من 15 لغة بألوان جذابة مع إزالة الترجمات القديمة ومزامنة التوقيت.",
+        ["AiSubFileWatermark"] = "اختر ملف فيديو محلي (.mp4, .mkv, .webm) أو ملف ترجمة (.srt, .vtt)...",
+        ["AiSubBrowse"] = "استعراض...",
+        ["AiSubSourceLang"] = "لغة المصدر",
+        ["AiSubTargetLang"] = "اللغة المستهدفة",
+        ["AiSubModelEngine"] = "نموذج الأوفلاين (NLLB / MarianMT)",
+        ["AiSubColorTheme"] = "نمط ألوان الترجمة",
+        ["AiSubOffsetMs"] = "إزاحة التوقيت (ms)",
+        ["AiSubLosslessMux"] = "دمج سريع بدون إعادة ترميز وإزالة القديمة (-map -0:s)",
+        ["AiSubBurnIn"] = "حرق الترجمة الملونة ASS داخل الفيديو",
+        ["AiSubCoverHardcoded"] = "تغطية الترجمة القديمة المدمجة بصندوق معتم",
+        ["AiSubDownloadModel"] = "تنزيل / فحص النموذج",
+        ["AiSubRun"] = "ترجمة ومزامنة الترجمة",
+        ["AiSubOpenOut"] = "فتح المجلد",
 
         // General Status
         ["Ready"] = "جاهز",

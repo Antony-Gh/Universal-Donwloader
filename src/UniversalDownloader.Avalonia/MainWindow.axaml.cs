@@ -1119,6 +1119,8 @@ public partial class MainWindow : Window
         OpenSourceTechHeader.Text = T("OpenSourceTechHeader");
         LicenseFooterText.Text = T("LicenseFooter");
 
+        ApplyAiStudioLanguage(T);
+
         // Footer
         GlobalStatusText.Text = T("Ready");
     }
