@@ -412,6 +412,30 @@ class YTDLPExtractor:
         return {}
 
     @staticmethod
+    def get_chrome_impersonate_target() -> Any:
+        try:
+            import curl_cffi  # noqa: F401
+            from yt_dlp.networking.impersonate import ImpersonateTarget
+            return ImpersonateTarget("chrome")
+        except Exception:
+            return None
+
+    @staticmethod
+    def _is_forbidden_or_tls_error(exc: Exception) -> bool:
+        lowered = str(exc).lower()
+        if any(marker in lowered for marker in ("captcha", "turnstile", "login required", "sign in")):
+            return False
+        return any(
+            token in lowered
+            for token in (
+                "http error 403",
+                "403: forbidden",
+                "cloudflare",
+                "unable to download webpage",
+            )
+        )
+
+    @staticmethod
     def _is_network_transport_error(exc: Exception) -> bool:
         lowered = str(exc).lower()
         return any(
@@ -476,9 +500,27 @@ class YTDLPExtractor:
                         return info
                     raise ExtractionError(_extract_error_message(ipv4_options))
                 except self.yt_dlp.utils.DownloadError as retry_exc:
-                    raise ExtractionError(clean_error_message(str(retry_exc))) from retry_exc
+                    exc = retry_exc
                 except Exception as retry_exc:
                     exc = retry_exc
+
+            if platform != Platform.YOUTUBE and "impersonate" not in options and self._is_forbidden_or_tls_error(exc):
+                impersonate_target = self.get_chrome_impersonate_target()
+                if impersonate_target is not None:
+                    LOGGER.info("Retrying extraction with Chrome TLS impersonation after 403/forbidden...")
+                    imp_options = dict(options)
+                    imp_options["impersonate"] = impersonate_target
+                    imp_options["logger"] = YTDLPLogger(self.config)
+                    try:
+                        with self.yt_dlp.YoutubeDL(imp_options) as ydl:
+                            info = ydl.extract_info(url, download=download)
+                        if isinstance(info, dict):
+                            return info
+                        raise ExtractionError(_extract_error_message(imp_options))
+                    except self.yt_dlp.utils.DownloadError as imp_exc:
+                        exc = imp_exc
+                    except Exception as imp_exc:
+                        exc = imp_exc
 
             if isinstance(exc, ExtractionError):
                 raise
@@ -496,6 +538,7 @@ class YTDLPExtractor:
         platform: Platform = Platform.UNKNOWN,
         attempt: int = 1,
         is_playlist: bool = False,
+        extra: Optional[dict[str, Any]] = None,
     ) -> dict[str, Any]:
         options = self.base_options()
         options.update(self.platform_extra_options(platform, attempt=attempt))
@@ -719,6 +762,9 @@ class YTDLPExtractor:
         if postprocessors:
             options["postprocessors"] = postprocessors
 
+        if extra:
+            options.update(extra)
+
         LOGGER.info(
             "Downloading URL=%s format=%s",
             url,
@@ -735,6 +781,20 @@ class YTDLPExtractor:
             return info
 
         except self.yt_dlp.utils.DownloadError as exc:
+            if platform != Platform.YOUTUBE and "impersonate" not in options and self._is_forbidden_or_tls_error(exc):
+                impersonate_target = self.get_chrome_impersonate_target()
+                if impersonate_target is not None:
+                    LOGGER.info("Retrying download with Chrome TLS impersonation after 403/forbidden...")
+                    imp_options = dict(options)
+                    imp_options["impersonate"] = impersonate_target
+                    imp_options["logger"] = YTDLPLogger(self.config)
+                    try:
+                        with self.yt_dlp.YoutubeDL(imp_options) as ydl:
+                            info = ydl.extract_info(url, download=True)
+                        if isinstance(info, dict):
+                            return info
+                    except self.yt_dlp.utils.DownloadError as imp_exc:
+                        exc = imp_exc
             raise DownloadError(clean_error_message(str(exc))) from exc
         except Exception as exc:
             LOGGER.exception("Unexpected download failure.")

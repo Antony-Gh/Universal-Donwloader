@@ -2945,8 +2945,11 @@ public partial class MainWindow : Window
                     ThumbnailSpinner.IsVisible = false;
                 }
 
+                var logStatus = (meta.Platform == "media" && qualities.Count <= 2 && meta.Formats.Count == 0)
+                    ? "[Info] Loaded OpenGraph page preview (stream discovery will run when downloading)."
+                    : "[Success] Media metadata loaded.";
                 GlobalStatusText.Text = $"Loaded media preview: {meta.Title}";
-                OnRawOutputReceived(this, "[Success] Media metadata loaded.");
+                OnRawOutputReceived(this, logStatus);
             }
             else
             {

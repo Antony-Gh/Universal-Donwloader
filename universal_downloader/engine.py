@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 import random
+import re
 import tempfile
 import time
 from typing import Any, Optional
@@ -174,6 +175,10 @@ class DownloadEngine:
                     fb = self._fallback_tiktok_inspect(url)
                     if fb:
                         return fb
+                if platform == Platform.UNKNOWN and self._is_generic_recoverable_error(str(exc)):
+                    fb_generic = self._fallback_generic_inspect(url)
+                    if fb_generic:
+                        return fb_generic
                 if platform != Platform.YOUTUBE or attempt >= max_attempts:
                     raise
                 lowered = str(exc).lower()
@@ -457,6 +462,178 @@ class DownloadEngine:
         except Exception as e:
             LOGGER.debug("YouTube oEmbed fallback failed: %s", e)
         return None
+
+    @staticmethod
+    def _is_generic_recoverable_error(message: str) -> bool:
+        lowered = clean_error_message(message).lower()
+        if any(marker in lowered for marker in ("captcha", "human verification", "login required", "sign in to view")):
+            return False
+        return any(
+            marker in lowered
+            for marker in (
+                "http error 403",
+                "403: forbidden",
+                "unsupported url",
+                "unable to extract webpage",
+                "unable to download webpage",
+                "no video formats found",
+                "no usable metadata",
+            )
+        )
+
+    @staticmethod
+    def _build_referer_headers(referer: Optional[str]) -> dict[str, str]:
+        headers: dict[str, str] = {}
+        if referer:
+            headers["Referer"] = referer
+            import urllib.parse
+            parsed = urllib.parse.urlparse(referer)
+            if parsed.scheme and parsed.netloc:
+                headers["Origin"] = f"{parsed.scheme}://{parsed.netloc}"
+        return headers
+
+    def _fallback_generic_inspect(self, url: str) -> Optional[dict[str, Any]]:
+        try:
+            from universal_downloader.sniffer import resolve_embedded_media_recursive
+            resolved = resolve_embedded_media_recursive(
+                url,
+                max_depth=3,
+                timeout=min(20, max(10, int(self.config.timeout or 20))),
+            )
+        except ExtractionError as exc:
+            if "captcha" in str(exc).lower() or "verification" in str(exc).lower():
+                raise
+            return None
+        except Exception as exc:
+            LOGGER.debug("Generic embed inspect fallback skipped: %s", exc)
+            return None
+
+        if not resolved.media:
+            return None
+
+        best = resolved.media[0]
+        extra: dict[str, Any] = {
+            "skip_download": True,
+            "ignoreerrors": True,
+        }
+        headers = self._build_referer_headers(best.referer or resolved.referer)
+        if headers:
+            extra["http_headers"] = headers
+        impersonate_target = self.extractor.get_chrome_impersonate_target()
+        if impersonate_target is not None:
+            extra["impersonate"] = impersonate_target
+
+        import urllib.parse
+        host = urllib.parse.urlparse(url).netloc or "media"
+        try:
+            stream_info = self.extractor.extract_info(
+                best.url,
+                download=False,
+                extra=extra,
+                platform=Platform.UNKNOWN,
+            )
+            if isinstance(stream_info, dict) and (stream_info.get("formats") or stream_info.get("url")):
+                enriched = dict(stream_info)
+                if resolved.title and (
+                    not enriched.get("title")
+                    or str(enriched.get("title")).strip().lower() in {"master", "index", "playlist", "video"}
+                ):
+                    enriched["title"] = resolved.title
+                if not enriched.get("uploader"):
+                    enriched["uploader"] = host
+                if resolved.thumbnail and not enriched.get("thumbnail"):
+                    enriched["thumbnail"] = resolved.thumbnail
+                enriched["webpage_url"] = url
+                enriched["_fallback_stream_url"] = best.url
+                enriched["_fallback_referer"] = best.referer or resolved.referer
+                return enriched
+        except Exception as exc:
+            LOGGER.debug("Stream format probing via embed URL failed (%s); returning direct sniffed format.", exc)
+
+        ext = "mp3" if best.media_type == "audio" else "mp4"
+        return {
+            "title": resolved.title or host,
+            "uploader": host,
+            "thumbnail": resolved.thumbnail,
+            "webpage_url": url,
+            "extractor": "generic_embed",
+            "extractor_key": "GenericEmbed",
+            "_fallback_stream_url": best.url,
+            "_fallback_referer": best.referer or resolved.referer,
+            "formats": [
+                {
+                    "format_id": f"embed_{best.media_type}",
+                    "ext": ext,
+                    "url": best.url,
+                    "format_note": f"Discovered {best.media_type.upper()} stream",
+                    "vcodec": "none" if best.media_type == "audio" else "h264",
+                    "acodec": "aac",
+                }
+            ],
+        }
+
+    def _fallback_generic_download(
+        self,
+        target: DetectedTarget,
+        output_template: str,
+        selector: str,
+        progress: ProgressRenderer,
+        attempt: int,
+    ) -> dict[str, Any]:
+        from universal_downloader.sniffer import resolve_embedded_media_recursive
+
+        resolved = resolve_embedded_media_recursive(
+            target.normalized_url,
+            max_depth=3,
+            timeout=max(15, int(self.config.timeout or 20)),
+        )
+        if not resolved.media:
+            raise DownloadError("Could not discover playable video/audio streams from embedded players.")
+
+        last_err: Optional[Exception] = None
+        for candidate in resolved.media[:4]:
+            referer = candidate.referer or resolved.referer
+            extra: dict[str, Any] = {}
+            headers = self._build_referer_headers(referer)
+            if headers:
+                extra["http_headers"] = headers
+            impersonate_target = self.extractor.get_chrome_impersonate_target()
+            if impersonate_target is not None:
+                extra["impersonate"] = impersonate_target
+
+            safe_title = re.sub(r'[\\/*?:"<>|]', "_", (resolved.title or "")).strip().replace("%", "%%")
+            custom_outtmpl = output_template
+            if safe_title and "%(title)" in output_template:
+                custom_outtmpl = output_template.replace("%(title).150B", safe_title[:150]).replace("%(title)s", safe_title[:150])
+
+            progress.reset()
+            try:
+                info = self.extractor.download(
+                    candidate.url,
+                    custom_outtmpl,
+                    selector,
+                    progress,
+                    platform=Platform.UNKNOWN,
+                    attempt=attempt,
+                    is_playlist=False,
+                    extra=extra,
+                )
+                if resolved.title and (
+                    not info.get("title")
+                    or str(info.get("title")).strip().lower() in {"master", "index", "playlist", "video"}
+                ):
+                    info["title"] = resolved.title
+                if resolved.thumbnail and not info.get("thumbnail"):
+                    info["thumbnail"] = resolved.thumbnail
+                info["webpage_url"] = target.normalized_url
+                return info
+            except Exception as exc:
+                last_err = exc
+                LOGGER.debug("Discovered stream candidate %s failed (%s); trying next if available.", candidate.url, exc)
+
+        if last_err:
+            raise last_err
+        raise DownloadError("All discovered embedded media streams failed to download.")
 
     def download_once(self, target: DetectedTarget, attempt: int = 1) -> DownloadResult:
         if getattr(self.config, "refresh_url", None):
@@ -751,15 +928,32 @@ class DownloadEngine:
             )
 
         if target.platform != Platform.TIKTOK:
-            return self.extractor.download(
-                target.normalized_url,
-                output_template,
-                selector,
-                progress,
-                platform=target.platform,
-                attempt=attempt,
-                is_playlist=(target.content_type == ContentType.PLAYLIST),
-            )
+            try:
+                return self.extractor.download(
+                    target.normalized_url,
+                    output_template,
+                    selector,
+                    progress,
+                    platform=target.platform,
+                    attempt=attempt,
+                    is_playlist=(target.content_type == ContentType.PLAYLIST),
+                )
+            except (DownloadError, ExtractionError) as exc:
+                if target.platform == Platform.UNKNOWN and self._is_generic_recoverable_error(str(exc)):
+                    LOGGER.info("Generic webpage extraction hit %s; trying embedded-player stream resolution...", exc)
+                    try:
+                        return self._fallback_generic_download(
+                            target,
+                            output_template,
+                            selector,
+                            progress,
+                            attempt=attempt,
+                        )
+                    except ExtractionError as fb_exc:
+                        if "captcha" in str(fb_exc).lower() or "verification" in str(fb_exc).lower():
+                            raise
+                        raise exc from fb_exc
+                raise
 
         if target.platform == Platform.TIKTOK:
             # If no cookies provided, use fast direct fallback first to avoid Cloudflare/Akamai bot blocking

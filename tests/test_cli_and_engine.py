@@ -596,6 +596,75 @@ def test_youtube_ejs_and_format_recovery(monkeypatch, tmp_path):
     assert retry_attempts == [1, 2, 3]
 
 
+def test_generic_403_and_nested_embed_fallback_for_inspect_and_download(monkeypatch, tmp_path):
+    from universal_downloader.exceptions import DownloadError, ExtractionError
+    from universal_downloader.sniffer import ResolvedEmbedResult, SniffedMedia
+
+    cfg = AppConfig(output_dir=tmp_path, retries=1, no_history=True, json_output=True)
+    engine = DownloadEngine(cfg)
+
+    resolved = ResolvedEmbedResult(
+        page_url="https://unknown.example/play.php?vid=1",
+        title="Sample Movie 100% HD",
+        thumbnail="https://unknown.example/poster.jpg",
+        referer="https://embed-host.example/e/1.html",
+        media=[
+            SniffedMedia(
+                url="https://cdn.embed-host.example/hls/master.m3u8",
+                media_type="hls",
+                source="packed_js",
+                referer="https://embed-host.example/e/1.html",
+            )
+        ],
+    )
+    monkeypatch.setattr("universal_downloader.sniffer.resolve_embedded_media_recursive", lambda *_a, **_kw: resolved)
+
+    # 1. Inspect falls back from generic 403 -> resolved stream + page title
+    def fake_extract_info(url, download=False, extra=None, platform=Platform.UNKNOWN):
+        if url == "https://unknown.example/play.php?vid=1":
+            raise ExtractionError("[generic] play: Unable to download webpage: HTTP Error 403: Forbidden")
+        assert url == "https://cdn.embed-host.example/hls/master.m3u8"
+        assert (extra or {}).get("http_headers", {}).get("Referer") == "https://embed-host.example/e/1.html"
+        return {
+            "title": "master",
+            "formats": [{"format_id": "981", "ext": "mp4", "height": 720, "vcodec": "avc1", "acodec": "mp4a"}],
+        }
+
+    monkeypatch.setattr(engine.extractor, "extract_info", fake_extract_info)
+    inspected = engine.inspect("https://unknown.example/play.php?vid=1", platform=Platform.UNKNOWN)
+    assert inspected["title"] == "Sample Movie 100% HD"
+    assert inspected["thumbnail"] == "https://unknown.example/poster.jpg"
+    assert inspected["uploader"] == "unknown.example"
+    assert len(inspected["formats"]) == 1
+
+    # 2. Download falls back from generic 403 -> resolved stream with escaped title template and Referer
+    out_file = tmp_path / "unknown" / "Sample Movie 100% HD [1].mp4"
+    out_file.parent.mkdir(parents=True, exist_ok=True)
+    out_file.write_bytes(b"\x00\x00\x00\x18ftypmp42" + b"0" * 1024)
+    seen_download_calls = []
+
+    def fake_extractor_download(url, out_tmpl, selector, prog, platform=Platform.UNKNOWN, attempt=1, is_playlist=False, extra=None):
+        seen_download_calls.append((url, out_tmpl, extra))
+        if url == "https://unknown.example/play.php?vid=1":
+            raise DownloadError("[generic] play: HTTP Error 403: Forbidden")
+        assert url == "https://cdn.embed-host.example/hls/master.m3u8"
+        assert "100%% HD" in out_tmpl
+        assert (extra or {}).get("http_headers", {}).get("Referer") == "https://embed-host.example/e/1.html"
+        return {
+            "title": "master",
+            "_filename": str(out_file),
+            "requested_downloads": [{"filepath": str(out_file)}],
+        }
+
+    monkeypatch.setattr(engine.extractor, "download", fake_extractor_download)
+    dl_res = engine.download("https://unknown.example/play.php?vid=1")
+    assert dl_res.success is True
+    assert dl_res.metadata["title"] == "Sample Movie 100% HD"
+    assert dl_res.files == [out_file.resolve()]
+    assert len(seen_download_calls) == 2
+
+
+
 
 
 
