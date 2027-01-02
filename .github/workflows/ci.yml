@@ -41,14 +41,14 @@ jobs:
       - name: Verify Avalonia Desktop Build
         run: dotnet build src/UniversalDownloader.Avalonia/UniversalDownloader.Avalonia.csproj -c Release
 
-      - name: Verify Linux Setup E2E (--silent install/uninstall + desktop-file-validate)
+      - name: Verify Linux Setup NativeAOT E2E (--silent install/uninstall + desktop-file-validate)
         run: |
-          sudo apt-get update && sudo apt-get install -y desktop-file-utils p7zip-full
+          sudo apt-get update && sudo apt-get install -y desktop-file-utils p7zip-full clang zlib1g-dev
           mkdir -p /tmp/ud-ci-pkg /tmp/ud-ci-setup
           echo '#!/usr/bin/env sh' > /tmp/ud-ci-pkg/UniversalDownloader
           chmod +x /tmp/ud-ci-pkg/UniversalDownloader
           (cd /tmp/ud-ci-pkg && 7z a -t7z -m0=lzma2 /tmp/ud-ci-payload.7z UniversalDownloader)
-          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:PublishTrimmed=true -p:TrimMode=partial "-p:SetupPayloadArchive=/tmp/ud-ci-payload.7z" -o /tmp/ud-ci-setup
+          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r linux-x64 -p:PublishAot=true -p:StripSymbols=true "-p:SetupPayloadArchive=/tmp/ud-ci-payload.7z" -o /tmp/ud-ci-setup
           SETUP_BIN="/tmp/ud-ci-setup/UniversalDownloader-Setup"
           chmod +x "$SETUP_BIN"
           "$SETUP_BIN" --help
@@ -76,6 +76,25 @@ jobs:
         run: dotnet run --project tests/UniversalDownloader.Core.Tests/UniversalDownloader.Core.Tests.csproj -c Release
       - name: Run UniversalDownloader.Avalonia & Setup Headless Tests (Windows)
         run: dotnet run --project tests/UniversalDownloader.Avalonia.Tests/UniversalDownloader.Avalonia.Tests.csproj -c Release
+      - name: Verify Windows Setup NativeAOT Build & E2E (--silent install/uninstall)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\ud_win_pkg", "$env:RUNNER_TEMP\ud_win_setup" | Out-Null
+          Set-Content -Path "$env:RUNNER_TEMP\ud_win_pkg\UniversalDownloader.exe" -Value "STUB" -Encoding Ascii
+          $payload7z = "$env:RUNNER_TEMP\ud_win_payload.7z"
+          7z a -t7z -m0=lzma2 $payload7z "$env:RUNNER_TEMP\ud_win_pkg\*"
+          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r win-x64 -p:PublishAot=true -p:StripSymbols=true "-p:SetupPayloadArchive=$payload7z" -o "$env:RUNNER_TEMP\ud_win_setup"
+          $setupExe = "$env:RUNNER_TEMP\ud_win_setup\UniversalDownloader-Setup.exe"
+          & $setupExe --help
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $installDir = "$env:RUNNER_TEMP\ud_win_installed"
+          & $setupExe --silent --current-user --install-dir $installDir --no-desktop --no-start-menu --no-protocols --no-native-messaging --no-launch
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path "$installDir\UniversalDownloader.exe")) { throw "Missing extracted UniversalDownloader.exe" }
+          if (-not (Test-Path "$installDir\install-manifest.json")) { throw "Missing install-manifest.json" }
+          & $setupExe --silent --uninstall --install-dir $installDir
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (Test-Path "$installDir\install-manifest.json") { throw "Uninstall left install-manifest.json behind" }
 
   test-android:
     name: Android Unit Tests (JUnit)

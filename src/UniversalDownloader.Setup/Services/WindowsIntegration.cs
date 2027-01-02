@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 using System.Runtime.Versioning;
 using System.Security.Principal;
 using System.Text.Json;
@@ -12,9 +13,10 @@ using UniversalDownloader.Core;
 namespace UniversalDownloader.Setup.Services;
 
 /// <summary>
-/// Native Windows COM shell-link creation, registry Add/Remove Programs entries, protocol handlers, and UAC elevation.
+/// Native Windows COM shell-link creation (source-generated for NativeAOT), registry Add/Remove Programs entries,
+/// protocol handlers, and UAC elevation.
 /// </summary>
-internal static class WindowsIntegration
+internal static partial class WindowsIntegration
 {
     private const string UninstallSubKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\UniversalMediaDownloader";
 
@@ -96,14 +98,26 @@ internal static class WindowsIntegration
             if (!string.IsNullOrWhiteSpace(dir))
                 Directory.CreateDirectory(dir);
 
-            var link = (IShellLinkW)new ShellLink();
-            link.SetPath(targetPath);
-            link.SetWorkingDirectory(workingDirectory);
-            link.SetDescription(description);
-            link.SetIconLocation(string.IsNullOrWhiteSpace(iconPath) ? targetPath : iconPath, 0);
+            var clsidShellLink = new Guid("00021401-0000-0000-C000-000000000046");
+            var iidShellLinkW = new Guid("000214F9-0000-0000-C000-000000000046");
+            int hr = CoCreateInstance(clsidShellLink, IntPtr.Zero, 1 /* CLSCTX_INPROC_SERVER */, iidShellLinkW, out IntPtr linkPtr);
+            Marshal.ThrowExceptionForHR(hr);
+            try
+            {
+                var comObj = ShortcutComWrappers.GetOrCreateObjectForComInstance(linkPtr, CreateObjectFlags.None);
+                var link = (IShellLinkW)comObj;
+                link.SetPath(targetPath);
+                link.SetWorkingDirectory(workingDirectory);
+                link.SetDescription(description);
+                link.SetIconLocation(string.IsNullOrWhiteSpace(iconPath) ? targetPath : iconPath, 0);
 
-            var file = (IPersistFile)link;
-            file.Save(shortcutPath, false);
+                var file = (IPersistFile)comObj;
+                file.Save(shortcutPath, false);
+            }
+            finally
+            {
+                Marshal.Release(linkPtr);
+            }
         }
 
         if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)
@@ -305,48 +319,52 @@ internal static class WindowsIntegration
         catch { }
     }
 
-    [ComImport]
-    [Guid("00021401-0000-0000-C000-000000000046")]
-    private class ShellLink
-    {
-    }
+    private static readonly StrategyBasedComWrappers ShortcutComWrappers = new();
 
-    [ComImport]
+    [LibraryImport("ole32.dll")]
+    private static partial int CoCreateInstance(
+        in Guid rclsid,
+        IntPtr pUnkOuter,
+        uint dwClsContext,
+        in Guid riid,
+        out IntPtr ppv);
+
+    [GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16)]
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     [Guid("000214F9-0000-0000-C000-000000000046")]
-    private interface IShellLinkW
+    internal partial interface IShellLinkW
     {
-        void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder pszFile, int cchMaxPath, IntPtr pfd, int fFlags);
+        void GetPath(IntPtr pszFile, int cchMaxPath, IntPtr pfd, int fFlags);
         void GetIDList(out IntPtr ppidl);
         void SetIDList(IntPtr pidl);
-        void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder pszName, int cchMaxName);
-        void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string pszName);
-        void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder pszDir, int cchMaxPath);
-        void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string pszDir);
-        void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder pszArgs, int cchMaxPath);
-        void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string pszArgs);
+        void GetDescription(IntPtr pszName, int cchMaxName);
+        void SetDescription(string pszName);
+        void GetWorkingDirectory(IntPtr pszDir, int cchMaxPath);
+        void SetWorkingDirectory(string pszDir);
+        void GetArguments(IntPtr pszArgs, int cchMaxPath);
+        void SetArguments(string pszArgs);
         void GetHotkey(out short pwHotkey);
         void SetHotkey(short wHotkey);
         void GetShowCmd(out int piShowCmd);
         void SetShowCmd(int iShowCmd);
-        void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder pszIconPath, int cchIconPath, out int piIcon);
-        void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string pszIconPath, int iIcon);
-        void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string pszPathRel, int dwReserved);
+        void GetIconLocation(IntPtr pszIconPath, int cchIconPath, out int piIcon);
+        void SetIconLocation(string pszIconPath, int iIcon);
+        void SetRelativePath(string pszPathRel, int dwReserved);
         void Resolve(IntPtr hwnd, int fFlags);
-        void SetPath([MarshalAs(UnmanagedType.LPWStr)] string pszFile);
+        void SetPath(string pszFile);
     }
 
-    [ComImport]
+    [GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16)]
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     [Guid("0000010b-0000-0000-C000-000000000046")]
-    private interface IPersistFile
+    internal partial interface IPersistFile
     {
         void GetClassID(out Guid pClassID);
         [PreserveSig]
         int IsDirty();
-        void Load([MarshalAs(UnmanagedType.LPWStr)] string pszFileName, uint dwMode);
-        void Save([MarshalAs(UnmanagedType.LPWStr)] string pszFileName, [MarshalAs(UnmanagedType.Bool)] bool fRemember);
-        void SaveCompleted([MarshalAs(UnmanagedType.LPWStr)] string pszFileName);
-        void GetCurFile([MarshalAs(UnmanagedType.LPWStr)] out string ppszFileName);
+        void Load(string pszFileName, uint dwMode);
+        void Save(string pszFileName, [MarshalAs(UnmanagedType.Bool)] bool fRemember);
+        void SaveCompleted(string pszFileName);
+        void GetCurFile(out IntPtr ppszFileName);
     }
 }

@@ -7,6 +7,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+    <IsAotCompatible>true</IsAotCompatible>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
     <EnableAotAnalyzer>true</EnableAotAnalyzer>
     <ApplicationTitle>Universal Media Downloader Setup</ApplicationTitle>
@@ -16,8 +18,8 @@
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
-    <EnableCompressionInSingleFile Condition="'$(EnableCompressionInSingleFile)' == ''">true</EnableCompressionInSingleFile>
-    <TrimMode>partial</TrimMode>
+    <EnableCompressionInSingleFile Condition="'$(EnableCompressionInSingleFile)' == '' And '$(PublishAot)' != 'true'">true</EnableCompressionInSingleFile>
+    <TrimMode Condition="'$(PublishAot)' != 'true'">partial</TrimMode>
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>

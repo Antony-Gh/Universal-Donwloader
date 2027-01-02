@@ -540,23 +540,39 @@ def build_custom_setup_target(rid: str, payload_dir: Path, output_dir: Path, des
         shutil.rmtree(output_dir, ignore_errors=True)
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    cmd = [
+    aot_cmd = [
         "dotnet",
         "publish",
         str(setup_proj),
         "-c", "Release",
         "-r", rid,
-        "--self-contained", "true",
-        "-p:PublishSingleFile=true",
-        "-p:IncludeNativeLibrariesForSelfExtract=true",
-        "-p:EnableCompressionInSingleFile=false",
+        "-p:PublishAot=true",
+        "-p:StripSymbols=true",
         f"-p:SetupPayloadArchive={payload_archive.resolve()}",
         "-o", str(output_dir),
     ]
-    proc = run_command(cmd, check=False)
+    proc = run_command(aot_cmd, check=False)
     if proc.returncode != 0:
-        print_warning(f"Custom Setup publish failed for {rid}.")
-        return None
+        print_warning(f"NativeAOT Setup publish fell back to trimmed single-file for {rid}.")
+        fallback_cmd = [
+            "dotnet",
+            "publish",
+            str(setup_proj),
+            "-c", "Release",
+            "-r", rid,
+            "--self-contained", "true",
+            "-p:PublishSingleFile=true",
+            "-p:IncludeNativeLibrariesForSelfExtract=true",
+            "-p:EnableCompressionInSingleFile=false",
+            "-p:PublishTrimmed=true",
+            "-p:TrimMode=partial",
+            f"-p:SetupPayloadArchive={payload_archive.resolve()}",
+            "-o", str(output_dir),
+        ]
+        proc = run_command(fallback_cmd, check=False)
+        if proc.returncode != 0:
+            print_warning(f"Custom Setup publish failed for {rid}.")
+            return None
 
     src_name = "UniversalDownloader-Setup.exe" if rid.startswith("win") else "UniversalDownloader-Setup"
     built = output_dir / src_name

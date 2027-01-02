@@ -691,6 +691,17 @@ internal static class Program
                 AssertTrue(unixCreated.Count >= 4, "Unix Native Messaging created launcher + browser JSONs");
                 global::UniversalDownloader.Setup.Services.UnixIntegration.UnregisterNativeMessaging(homeRootOverride: nmUnixHome);
                 AssertTrue(!System.IO.File.Exists(System.IO.Path.Combine(nmUnixHome, ".mozilla", "native-messaging-hosts", "com.universaldownloader.coapp.json")), "Unix Native Messaging cleaned up");
+
+                if (OperatingSystem.IsWindows())
+                {
+                    var lnkPath = System.IO.Path.Combine(tempRoot, "Universal Media Downloader.lnk");
+                    global::UniversalDownloader.Setup.Services.WindowsIntegration.CreateShortcut(
+                        lnkPath,
+                        installedExe,
+                        installDir,
+                        "Universal Media Downloader Test Shortcut");
+                    AssertTrue(System.IO.File.Exists(lnkPath) && new System.IO.FileInfo(lnkPath).Length > 0, "Source-generated COM created non-empty Windows .lnk shortcut");
+                }
             }
             finally
             {

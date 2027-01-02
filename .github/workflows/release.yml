@@ -98,11 +98,11 @@ jobs:
           $payload7z = Join-Path $PWD "setup_payload_win.7z"
           if (Test-Path $payload7z) { Remove-Item $payload7z -Force }
           7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on $payload7z .\dist_win_portable\*
-          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:PublishTrimmed=true -p:TrimMode=partial "-p:SetupPayloadArchive=$payload7z" -o build_out/windows_setup
+          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r win-x64 -p:PublishAot=true -p:StripSymbols=true "-p:SetupPayloadArchive=$payload7z" -o build_out/windows_setup
           Copy-Item build_out/windows_setup/UniversalDownloader-Setup.exe UniversalDownloader-Setup-x64.exe -Force
 
-          # Lightweight Slim Online Setup (~23 MB standalone; downloads portable payload from GitHub Releases)
-          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:PublishTrimmed=true -p:TrimMode=partial -o build_out/windows_online_setup
+          # NativeAOT Slim Online Setup (zero-JIT standalone; downloads portable payload from GitHub Releases)
+          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r win-x64 -p:PublishAot=true -p:StripSymbols=true -o build_out/windows_online_setup
           $onlineExe = "UniversalDownloader-v$ver-windows-online-setup-x64.exe"
           Copy-Item build_out/windows_online_setup/UniversalDownloader-Setup.exe $onlineExe -Force
 
@@ -151,7 +151,7 @@ jobs:
       - name: Install system tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y p7zip-full
+          sudo apt-get install -y p7zip-full clang zlib1g-dev
 
       - name: Install Python dependencies
         run: |
@@ -194,7 +194,7 @@ jobs:
           PAYLOAD_7Z="$ROOT_WS/setup_payload_linux.7z"
           rm -f "$PAYLOAD_7Z"
           (cd dist_package/UniversalDownloader-linux-x64 && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "$PAYLOAD_7Z" .)
-          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:PublishTrimmed=true -p:TrimMode=partial "-p:SetupPayloadArchive=$PAYLOAD_7Z" -o build_out/linux/setup
+          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r linux-x64 -p:PublishAot=true -p:StripSymbols=true "-p:SetupPayloadArchive=$PAYLOAD_7Z" -o build_out/linux/setup
           mkdir -p dist_setup_linux
           cp build_out/linux/setup/UniversalDownloader-Setup dist_setup_linux/UniversalDownloader-Setup-linux-x64
           chmod +x dist_setup_linux/UniversalDownloader-Setup-linux-x64
@@ -202,7 +202,7 @@ jobs:
           (cd dist_setup_linux && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=64m -ms=on -mmt=on "$ROOT_WS/$LINUX_SETUP_7Z" .)
           7z t "$LINUX_SETUP_7Z"
 
-          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:PublishTrimmed=true -p:TrimMode=partial -o build_out/linux/online_setup
+          dotnet publish src/UniversalDownloader.Setup/UniversalDownloader.Setup.csproj -c Release -r linux-x64 -p:PublishAot=true -p:StripSymbols=true -o build_out/linux/online_setup
           mkdir -p dist_online_setup_linux
           cp build_out/linux/online_setup/UniversalDownloader-Setup dist_online_setup_linux/UniversalDownloader-Setup-linux-x64
           chmod +x dist_online_setup_linux/UniversalDownloader-Setup-linux-x64
