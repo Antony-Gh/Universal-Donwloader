@@ -2,6 +2,23 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [7.1.0] - 2027-01-02
+
+### Generic TLS 403 Recovery, Packed Player Unpacker, & Recursive Embed Stream Resolution
+
+Universal Media Downloader v7.1.0 resolves `HTTP Error 403: Forbidden` and `Unsupported URL` failures on standalone/generic streaming sites that gate Python's default TLS stack or hide HLS/MP4 playlists inside nested `<iframe>` layers and Dean Edwards `p,a,c,k,e,d` scripts.
+
+### Fixed & Added
+
+- **Browser TLS Impersonation Fallback (`sniffer.py`, `extractor.py`)**:
+  - Added automatic `ImpersonateTarget("chrome")` retry in `YTDLPExtractor.extract_info()` and `YTDLPExtractor.download()` when non-YouTube requests encounter 403/Cloudflare TLS rejections without CAPTCHA challenges.
+  - Upgraded `sniffer.fetch_page_html()` to fall back cleanly to bundled `curl_cffi` (`impersonate="chrome"`) on HTTP 403/transport errors while failing fast with a clear prompt if an interactive CAPTCHA/Turnstile gate is present.
+- **Dean Edwards Packed JS Unpacker & Recursive `<iframe>` Stream Discovery (`sniffer.py`, `engine.py`)**:
+  - Added `unpack_packed_js()`, `extract_embed_urls_from_html()`, and `resolve_embedded_media_recursive()` (bounded depth, tracker-filtered, priority-sorted HLS/DASH/MP4 selection with accurate `Referer` / `Origin` tracking).
+  - Wired `_fallback_generic_inspect()` and `_fallback_generic_download()` into `DownloadEngine` for `Platform.UNKNOWN`, enabling `--metadata`, `--formats`, and downloads to extract real video titles, streams, and thumbnails cleanly while clarifying OpenGraph fallback status in [MainWindow.axaml.cs](file:///e:/Projects/Universal_Downloader/src/UniversalDownloader.Avalonia/MainWindow.axaml.cs).
+
+---
+
 ## [7.0.0] - 2027-01-02
 
 ### Deep-Link Protocol Loading (`downloader://`), Single-Instance Mutex/De-Elevation, & Theme Persistence Fix

@@ -11,7 +11,7 @@ public partial class ChangeLogWindow : Window
 {
     private readonly bool _isArabic;
 
-    public ChangeLogWindow() : this("7.0.0", false)
+    public ChangeLogWindow() : this("7.1.0", false)
     {
     }
 
@@ -36,20 +36,20 @@ public partial class ChangeLogWindow : Window
             WhatsNewSubtitleText.Text = "تم تحديث برنامج Universal Media Downloader بنجاح. إليك أبرز المزايا والإصلاحات الجديدة.";
             ReleaseStatusBadge.Text = "أحدث إصدار";
             HighlightsHeader.Text = "أبرز التحسينات والمزايا الجديدة";
-            ReleaseSummaryTitle.Text = "إصلاح روابط البروتوكول ومنع تكرار العمليات وحفظ الثيم";
-            ReleaseSummaryDesc.Text = "يصلح الإصدار 7.0.0 فتح روابط downloader:// لتحميل الفيديو مباشرة في نافذة واحدة دون ترك عمليات خلفية في شريط المهام، مع الحفاظ الدائم على الثيم الذي اخترته.";
+            ReleaseSummaryTitle.Text = "حل أخطاء 403 للمواقع العامة واستخراج البث من التضمينات";
+            ReleaseSummaryDesc.Text = "يعالج الإصدار 7.1.0 أخطاء HTTP 403 Forbidden وUnsupported URL في المواقع العامة عبر إعادة المحاولة ببصمة متصفح Chrome وفك التضمينات المتعددة والسكربتات المشفرة تلقائياً.";
 
-            Feature1Title.Text = "تحميل فوري لروابط downloader:// وudloader://";
-            Feature1Desc.Text = "إعادة إضافة https:// تلقائياً للروابط بدون بروتوكول والانتقال مباشرة لتبويب التحميل لفحص الوسائط.";
+            Feature1Title.Text = "إعادة محاولة تلقائية ببصمة Chrome TLS";
+            Feature1Desc.Text = "استخدام مكتبة curl_cffi تلقائياً عند رفض الاتصال بـ 403 مع احترام صفحات التحقق وعدم تجاوز CAPTCHA.";
 
-            Feature2Title.Text = "نسخة واحدة نشطة وتنظيف شريط النظام";
-            Feature2Desc.Text = "استخدام Mutex موحد وإلغاء رفع الصلاحيات عند التشغيل من المثبت لمنع تعدد النوافذ والعمليات الخلفية.";
+            Feature2Title.Text = "فك تضمينات iframe وسكربتات المشغلات";
+            Feature2Desc.Text = "متابعة إطارات المشغلات المتداخلة وفك حزم p,a,c,k,e,d للوصول إلى روابط HLS/MP4 مع تمرير ترويسة Referer الصحيحة.";
 
-            Feature3Title.Text = "الحفاظ على الثيم المفضل للمستخدم";
-            Feature3Desc.Text = "منع إعادة ضبط السمة إلى Emerald أثناء التحديث أو الاختبارات والاحتفاظ بآخر مظهر اخترته.";
+            Feature3Title.Text = "روابط downloader:// ومنع تكرار العمليات";
+            Feature3Desc.Text = "فتح الروابط مباشرة في نافذة واحدة عبر Mutex موحد وتشغيل بدون تعارض صلاحيات UAC.";
 
-            Feature4Title.Text = "مسار Program Files بدون مسافات وتنظيف القديم";
-            Feature4Desc.Text = "توجيه All Users إلى Program Files\\Universal-Media-Downloader وإزالة التثبيتات القديمة تلقائياً.";
+            Feature4Title.Text = "حفظ ثيم المستخدم وتثبيت All Users النظيف";
+            Feature4Desc.Text = "الحفاظ على الثيم المختار وتوجيه التثبيت إلى Program Files\\Universal-Media-Downloader وإزالة النسخ القديمة.";
 
             FullChangelogHeader.Text = "سجل التغييرات الكامل";
             ViewOnlineButton.Content = "عرض السجل كاملاً على GitHub";
