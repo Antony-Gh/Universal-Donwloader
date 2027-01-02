@@ -11,7 +11,7 @@ public partial class ChangeLogWindow : Window
 {
     private readonly bool _isArabic;
 
-    public ChangeLogWindow() : this("6.7.0", false)
+    public ChangeLogWindow() : this("6.8.0", false)
     {
     }
 
@@ -36,20 +36,20 @@ public partial class ChangeLogWindow : Window
             WhatsNewSubtitleText.Text = "تم تحديث برنامج Universal Media Downloader بنجاح. إليك أبرز المزايا والإصلاحات الجديدة.";
             ReleaseStatusBadge.Text = "أحدث إصدار";
             HighlightsHeader.Text = "أبرز التحسينات والمزايا الجديدة";
-            ReleaseSummaryTitle.Text = "تثبيت NativeAOT واختصارات COM المولدة وقت الترجمة";
-            ReleaseSummaryDesc.Text = "يعمل الإصدار 6.7.0 على ترجمة مثبت التطبيق مباشرة إلى كود آلي أصلي عبر .NET NativeAOT على ويندوز ولينكس، مع استبدال COM التقليدي بواجهات مولدة وقت الترجمة.";
+            ReleaseSummaryTitle.Text = "كشف التكرار ببصمة C++17 واختبارات المكتبة الأصلية";
+            ReleaseSummaryDesc.Text = "يربط الإصدار 6.8.0 بصمة الملفات السريعة في C++17 بسجل التنزيلات وكشف التكرار للملفات المنقولة أو المعاد تسميتها، ويضيف اختبارات ud_native_tests وبناء ماك الموحد.";
 
-            Feature1Title.Text = "ترجمة NativeAOT للمثبت (إقلاع فوري)";
-            Feature1Desc.Text = "بناء مثبتات ويندوز ولينكس المجمعة والخفيفة عبر PublishAot=true مع حذف الرموز لتقليل الحجم وبدء فوري.";
+            Feature1Title.Text = "كشف الملفات المكررة حتى بعد تغيير الاسم";
+            Feature1Desc.Text = "حفظ بصمة file_fingerprint السريعة في قاعدة SQLite (مع ترقية القواعد القديمة تلقائياً) لاكتشاف الوسائط المكررة بدقة.";
 
-            Feature2Title.Text = "اختصارات ويندوز عبر COM المولد وقت الترجمة";
-            Feature2Desc.Text = "استبدال [ComImport] بواجهات [GeneratedComInterface] وStrategyBasedComWrappers لضمان التوافق التام مع التقليص وNativeAOT.";
+            Feature2Title.Text = "اختبارات C++17 الأصلية وبناء ماك الموحد";
+            Feature2Desc.Text = "إضافة ud_native_tests مع CTest وbuild_native.py --test، وبناء libud_native.dylib موحداً لمعالجات arm64 وx86_64.";
 
-            Feature3Title.Text = "اختبارات تثبيت صامتة عبر ويندوز ولينكس";
-            Feature3Desc.Text = "توسيع اختبارات CI للتحقق التلقائي من التثبيت وإلغاء التثبيت الصامت وإنشاء الاختصارات عبر المنصات.";
+            Feature3Title.Text = "تحسين فحص المستخرجات واستقرار اختبارات ويندوز";
+            Feature3Desc.Text = "تحديث فحص يوتيوب اليومي في CI لتمييز حظر 403 عبر oEmbed واستقرار اختبارات تثبيت ويندوز الصامتة.";
 
-            Feature4Title.Text = "سطح مكتب مقلص + مكتبة C++17 ud_native";
-            Feature4Desc.Text = "بناء متكامل مع ربط XAML المترجم، وتوليد JSON الآمن، وتسريع C++17 المدمج.";
+            Feature4Title.Text = "مثبت NativeAOT فائق السرعة";
+            Feature4Desc.Text = "يشمل ترجمة NativeAOT لمثبتي ويندوز ولينكس واختصارات COM المولدة وقت الترجمة.";
 
             FullChangelogHeader.Text = "سجل التغييرات الكامل";
             ViewOnlineButton.Content = "عرض السجل كاملاً على GitHub";

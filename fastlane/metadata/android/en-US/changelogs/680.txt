@@ -1,0 +1,4 @@
+Universal Media Downloader v6.8.0
+- Integrated C++17 fast media fingerprinting into SQLite history & duplicate detection for moved/renamed files.
+- Added standalone C++17 ud_native_tests and universal macOS arm64+x86_64 libud_native.dylib packaging.
+- Hardened Daily Extractor Health Monitor against AWS CI YouTube 403 soft-blocks via live oEmbed verification.

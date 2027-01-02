@@ -2,6 +2,26 @@
 
 All notable changes to **Universal Media Downloader** are documented in this file.
 
+## [6.8.0] - 2027-01-02
+
+### C++17 Fingerprint Deduplication, Native Unit Tests, & Extractor Health Hardening
+
+Universal Media Downloader v6.8.0 wires the C++17 `ud_native` fast file fingerprinting into SQLite history & duplicate detection for renamed/moved media, adds a standalone C++17 unit test suite (`ud_native_tests`), builds universal ARM64+x64 `libud_native.dylib` on macOS, and hardens CI extractor health checks.
+
+### Added & Improved
+
+- **Fast Fingerprint Deduplication (`history.py`, `duplicate_detector.py`)**:
+  - Added automatic `file_fingerprint` SQLite column migration (`PRAGMA table_info(downloads)`) + index and stored O(sample_bytes) C++17 `compute_fast_fingerprint()` digests on completed downloads.
+  - Extended `find_existing_duplicate()` to detect renamed/moved files in `output_dir` using byte-size prefiltering + `file_fingerprint` matching (`source="fingerprint"`).
+- **Standalone C++17 Test Suite & Universal macOS Native Build (`ud_native_tests.cpp`, `CMakeLists.txt`, `build_native.py`, `release.yml`)**:
+  - Added `native/ud_native_tests.cpp` + CTest target and `scripts/build_native.py --test` verification across Linux & Windows CI.
+  - Added `scripts/build_native.py --arch universal` (`lipo` arm64 + x86_64) for macOS standalone `downloader` packages.
+- **CI Hardening (`check_extractor_health.py`, `ci.yml`)**:
+  - Added YouTube CI datacenter `HTTP Error 403` / `Video unavailable` detection backed by live oEmbed verification so AWS IP soft-blocks are accurately reported without false failures.
+  - Updated `test-dotnet-windows` E2E test payload in `ci.yml` to use a valid signed Windows binary stub and piped output.
+
+---
+
 ## [6.7.0] - 2027-01-02
 
 ### NativeAOT Installer & Source-Generated Windows COM Shortcuts
